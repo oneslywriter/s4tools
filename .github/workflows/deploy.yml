@@ -26,6 +26,8 @@ jobs:
       # the site's folder as the FTP account sees it: "/" when the account's home is the site's folder,
       # else its path, e.g. /www/s4tools (repository variable FTP_DIR)
       FTP_DIR: ${{ vars.FTP_DIR || '/' }}
+      # optional HTML the site's owner adds to every page (repository secret SITE_SNIPPET); never in the code
+      SITE_SNIPPET: ${{ secrets.SITE_SNIPPET }}
       # TLS for the login and the files, with the server's certificate checked
       LFTP_TLS: set ftp:ssl-force true; set ftp:ssl-protect-data true; set ssl:verify-certificate yes; set net:max-retries 2; set net:timeout 30
     steps:
@@ -48,6 +50,20 @@ jobs:
           sed -i "s|<meta name=\"s4tools-version\" content=\"dev\">|<meta name=\"s4tools-version\" content=\"$v\">|" site/index.html
           grep -q "content=\"$v\"" site/index.html
           printf '{"version": "%s"}\n' "$v" > site/version.json
+          # the owner's snippet, if set: added at the end of each page's body (never printed)
+          if [ -n "$SITE_SNIPPET" ]; then
+            python3 - $(find site -name '*.html') <<'PY'
+          import os, sys
+          snippet = os.environ['SITE_SNIPPET']
+          for p in sys.argv[1:]:
+              s = open(p, encoding='utf-8').read()
+              i = s.rfind('</body>')
+              if i < 0:
+                  sys.exit(p + ': no </body> to add the snippet before')
+              open(p, 'w', encoding='utf-8').write(s[:i] + snippet + '\n' + s[i:])
+          print('SITE_SNIPPET added to', len(sys.argv) - 1, 'pages')
+          PY
+          fi
           find site -type f | sort
 
       - name: Install lftp

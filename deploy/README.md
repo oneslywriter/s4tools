@@ -34,6 +34,8 @@ In the repository, go to **Settings › Secrets and variables › Actions**. Und
 
 Only if the FTP account's home is **not** the site's folder: add a repository **variable** (not a secret) `FTP_DIR` with the site's folder as that account sees it, e.g. `/www/s4tools`. The safety check stops the upload if that folder holds anything that isn't part of s4tools.
 
+Optional: a secret `SITE_SNIPPET` holds HTML of your own, such as links to your website, that the deploy adds at the end of every page's body. It stays in the secret, so it never appears in the code. A script in it can place links in a page's header (`#hdr` in the app, `body > header` on the guide pages) and style them with the app's colours (`var(--ink)`, `var(--rule)`…). Without the secret, nothing is added.
+
 ### 3. Run it
 
 Push to `main`, or open **Actions › Deploy to the website › Run workflow**. Until the three secrets exist, the workflow skips the upload with a notice.
