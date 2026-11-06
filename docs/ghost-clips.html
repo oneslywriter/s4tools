@@ -44,6 +44,7 @@
     section:nth-of-type(2) h2 { border-color: var(--t2); }
     section:nth-of-type(3) h2 { border-color: var(--t3); }
     section:nth-of-type(4) h2 { border-color: var(--t4); }
+    section:nth-of-type(5) h2 { border-color: var(--t1); }
     .lede { margin: 12px 0 0; font-size: 18px; color: var(--ink); max-width: 64ch; }
     p { margin: 10px 0; max-width: 68ch; }
     a { color: var(--learn); }
@@ -136,6 +137,11 @@
       <div class="aside">
         <p><strong>One check first.</strong> With KEEP SAMPLE on, a track in another scene can play this same file. If that track still needs it, leave the file where it is. The tool below checks this for you.</p>
       </div>
+    </section>
+
+    <section>
+      <h2>Fix it with s4tools</h2>
+      <p>In <a href="../">s4tools</a>, open the project in Build: <strong>Project › Open a project from the S-4…</strong>, with the S-4 in USB storage mode. The report lists each clip like this, and Build leaves its file out. Export the project under a new name and load that one on the S-4: it has everything else as it was, without the leftover files.</p>
     </section>
 
     <section>

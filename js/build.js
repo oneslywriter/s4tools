@@ -1934,6 +1934,9 @@
         report('S-4 project opened', [
           `${pick.name} · ${r.proj.bpm} BPM · ${used} scene${used === 1 ? '' : 's'}`,
           'Some of the project isn\'t shown in Build (its MIDI and audio settings, routings and more). Those parts stay in the project, and Export puts them back on the S-4 exactly as they were.',
+          ...(r.ghosts && r.ghosts.length ? [h('span', null,
+            `This project has ${r.ghosts.length === 1 ? 'a clip' : r.ghosts.length + ' clips'} you deleted on the S-4 that ${r.ghosts.length === 1 ? 'keeps' : 'keep'} coming back: the S-4 left the file${r.ghosts.length === 1 ? '' : 's'} in the project. Build leaves ${r.ghosts.length === 1 ? 'it' : 'them'} out, so exporting this project under a new name gets rid of ${r.ghosts.length === 1 ? 'it' : 'them'}. `,
+            h('a', { href: 'docs/ghost-clips.html', target: '_blank', rel: 'noopener' }, 'Why it happens'), '.')] : []),
         ], r.warnings, r.missing);
       }
       return r;

@@ -738,7 +738,8 @@
           tr.lvl = S4.clamp(val('level', 0), -100, 12);
           tr.xfade = Math.round(val('xfade', 0) * 127);
           tr.loopMode = LOOP_MODES[pl.loop_mode ? pl.loop_mode.value : 0] || 'off';
-          const path = fileOf(pl, 'tapes', '_poly') || (pl.sample_path ? libLookup(pl.sample_path, lib) : null);
+          // as with DISC, a POLY without a sample name has none: a file under its name is a deleted one's (ghostFiles)
+          const path = pl.sample_title || pl.sample_path ? fileOf(pl, 'tapes', '_poly') || (pl.sample_path ? libLookup(pl.sample_path, lib) : null) : null;
           if (path) {
             const meta = await store(path, pl.sample_title);
             tr.sample = Object.assign({}, meta, { bpm: null, bpmSrc: null, key: keyFrom(meta.name) });
@@ -821,17 +822,42 @@
     proj.s4mixIn = { tracks: proj.mix.tracks.map(t => ({ lvl: t.lvl, pan: t.pan, fltr: t.fltr, mute: t.mute })), comp: proj.mix.comp };
     // Audio the tracks above did not take in: locked GRANULAR buffers (granular_buffers/trackN.wav) and the
     // stored audio of each track's inactive material devices. Kept and written back on export.
+    // Files the S-4 left behind for deleted DISC / POLY samples: it finds audio by file name, so it plays the
+    // deleted clip again (tools/s4doctor.py, docs/ghost-clips.html). Build leaves them out, so an export has none.
+    const ghosts = ghostFiles(d, found.prefix, entries);
+    ghosts.forEach(([f, where]) => warnings.push(`${where.join(', ')}: a deleted sample's file (${f}) is still in the project, so the S-4 plays the clip again. Build leaves it out, so an export won't have it.`));
+    const ghostSet = new Set(ghosts.map(([f]) => f));
     proj.s4extra = [];
     for (const [path, e] of entries) {
       if (!path.startsWith(found.prefix) || ids.has(path)) continue;
       const rel = path.slice(found.prefix.length);
-      if (!/^(granular_buffers|tapes|discs)\/[^/]+\.wav$/i.test(rel)) continue;
+      if (!/^(granular_buffers|tapes|discs)\/[^/]+\.wav$/i.test(rel) || ghostSet.has(rel)) continue;
       const id = 'X' + hash(found.name + '|' + rel + '|' + e.size);
       await S4.idb.put({ id, name: rel.split('/').pop(), folder: '', bytes: await e.read(), type: 'audio/wav' });
       proj.s4extra.push({ path: rel, id });
     }
-    return { proj, warnings, missing, selected: d.selected_scene || 0 };
+    return { proj, warnings, missing, selected: d.selected_scene || 0, ghosts: ghosts.map(([f]) => f) };
   };
+
+  // A ghost: the file a DISC or POLY track without a sample name points at, when no track with a sample (with
+  // KEEP SAMPLE, possibly in another scene) points at it too. A TAPE is a recording without a name: never one.
+  // -> [[file, [where...]]], files relative to the project folder. The same rule as tools/s4doctor.py.
+  function ghostFiles(d, prefix, entries) {
+    const named = new Set(), unnamed = new Map();
+    for (const [key, sc] of Object.entries(d.scenes || {})) {
+      ((sc && sc.tracks) || []).forEach((rt, t) => {
+        const m = (rt && rt.material) || {};
+        for (const [kind, folder, suffix] of [['disc', 'discs', ''], ['tape', 'tapes', '_tape'], ['poly', 'tapes', '_poly']]) {
+          const b = m[kind];
+          if (!b || typeof b !== 'object' || (kind === 'disc' && b.library_sample_path)) continue;
+          const f = `${folder}/${fileTag(b, +key, t)}${suffix}.wav`;
+          if (kind === 'tape' || b.sample_title || b.sample_path) named.add(f);
+          else (unnamed.get(f) || unnamed.set(f, []).get(f)).push(`scene ${S4.pad3(+key + 1)} T${t + 1}`);
+        }
+      });
+    }
+    return [...unnamed].filter(([f]) => !named.has(f) && entries.has(prefix + f));
+  }
 
   function keyFrom(name) {
     const m = /(?:^|[_\-\s])key([A-G][#b]?m?)(?:[_\-\s]|$)/.exec(name || '');

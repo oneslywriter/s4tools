@@ -1248,6 +1248,31 @@
     take();
   });
 
+  await section('ghost files', async () => {
+    // a DISC track with its own file loses its sample name, as on the S-4 when the sample is deleted
+    const entries = S4.s4p.entriesFromZip(await S4.zip.read(new File([zipBlob], 'v5.zip')));
+    const pj = [...entries.keys()].find(k => /project\.json$/.test(k)), prefix = pj.replace(/project\.json$/, '');
+    const d = JSON.parse(new TextDecoder().decode(await entries.get(pj).read()));
+    let target = null;
+    for (const [k, sc] of Object.entries(d.data.scenes)) {
+      sc.tracks.forEach((tr, t) => {
+        const b = tr.material && tr.material.disc;
+        if (!target && tr.material.selected === 0 && b && b.sample_title && !b.library_sample_path && b.scene_index === +k && b.track_index === t) target = { k: +k, t, b, f: `discs/scene${+k + 1}_track${t + 1}.wav` };
+      });
+    }
+    ok(!!target && entries.has(prefix + target.f), 'a DISC track with its own file', target && target.f);
+    if (!target) return;
+    delete target.b.sample_title;
+    const bytes = new TextEncoder().encode(JSON.stringify(d));
+    const ghosty = new Map(entries);
+    ghosty.set(pj, { size: bytes.length, read: async () => bytes.buffer });
+    const r = await S4.build.importEntries(ghosty, { noConfirm: true, quiet: true });
+    ok(r.ghosts.includes(target.f) && r.warnings.some(w => w.includes(target.f)), 'the import reports the deleted sample\'s file', r.ghosts);
+    ok(!S4.cr.proj.scenes[target.k].tracks[target.t].sample, 'and leaves the track empty');
+    const out = await S4.s4p.build(S4.cr.proj);
+    ok(!out.files.some(f => f.name.endsWith(target.f)), 'an export doesn\'t have the file');
+  });
+
   await section('update notice', async () => {
     const U = S4.update, bar = $('#updateBar'), realFetch = window.fetch, was = { mine: U.mine, latest: U.latest, later: U.later };
     let served = null; // the version.json the "site" has (null: none)
