@@ -1,21 +1,24 @@
 'use strict';
 // Live: the four tracks as lanes, a tile per device with a skyline of its values; the inspector on the right holds
 // the knobs of the picked tile, or the macros. Everything goes through S4.ctl, so Learn and MIDI follow along.
+// Clicking a tile widens the inspector and the lanes go compact; the grip between them drags the split back.
 (function (S4) {
   const h = S4.h;
   const st = S4.state;
-  let topEl, lanesEl, inspEl, sceneNo, macBtn;
+  let lvEl, topEl, lanesEl, gripEl, inspEl, sceneNo, macBtn;
   let macros = false;           // the inspector shows the macros instead of a device
   const bars = new Map();       // control id -> its skyline bar
   const SHORT = { WAVE: 'WAVE', RANDOM: 'RND', ADSR: 'ADSR', FOLLOW: 'FLW' };
 
   S4.live = {
     mount(el) {
-      el.append(h('div', { class: 'lv' },
+      el.append(lvEl = h('div', { class: 'lv' },
         topEl = h('div', { class: 'lv-top' }),
         lanesEl = h('div', { class: 'lv-lanes' }),
+        gripEl = h('div', { class: 'lv-grip', tabindex: 0, role: 'separator', 'aria-orientation': 'vertical', title: 'Drag to share the width between the tracks and the knobs. Double-click to swap between the two.' }),
         inspEl = h('aside', { class: 'lv-insp' }),
         h('div', { class: 'lv-bottom' }, S4.rec.bar())));
+      split.init();
       renderTop();
       renderAll();
       S4.on('sel', () => { macros = false; renderAll(); });
@@ -28,6 +31,61 @@
   };
 
   const barH = id => 6 + (S4.ctl.get(id) / 127) * 94 + '%';
+
+  // ---------- the split between the lanes and the inspector ----------
+  // The inspector's share of the width: null is its narrow default; picking a tile opens it to the wide share,
+  // the one last dragged to (most of the screen at first). The CSS keeps both sides above their minimum.
+  const NARROW = 0.3, WIDE = 0.62;
+  const split = {
+    share: S4.store.get('liveSplit', null),
+    wide: S4.store.get('liveWide', WIDE),
+    init() {
+      this.apply();
+      gripEl.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        gripEl.setPointerCapture(e.pointerId);
+        lvEl.classList.add('dragging');
+        const move = ev => {
+          const r = lvEl.getBoundingClientRect();
+          this.set((r.right - ev.clientX) / r.width, false);
+        };
+        const up = () => {
+          gripEl.removeEventListener('pointermove', move);
+          lvEl.classList.remove('dragging');
+          this.save();
+        };
+        gripEl.addEventListener('pointermove', move);
+        gripEl.addEventListener('pointerup', up, { once: true });
+        gripEl.addEventListener('pointercancel', up, { once: true });
+      });
+      gripEl.addEventListener('dblclick', () => { this.set(this.isWide() ? null : this.wide); this.save(); });
+      gripEl.addEventListener('keydown', e => {
+        const d = { ArrowLeft: 0.05, ArrowRight: -0.05 }[e.key];
+        if (!d) return;
+        e.preventDefault();
+        this.set((this.share ?? this.measured()) + d);
+        this.save();
+      });
+    },
+    measured() { return inspEl.getBoundingClientRect().width / (lvEl.getBoundingClientRect().width || 1); },
+    isWide() { return this.share != null && this.share >= this.wide - 0.02; },
+    set(f) {
+      this.share = f == null ? null : S4.clamp(f, 0.15, 0.85);
+      this.apply();
+    },
+    apply() { lvEl.style.setProperty('--insp', this.share == null ? '340px' : (this.share * 100).toFixed(2) + '%'); },
+    save() {
+      // a split dragged past the middle is the new wide one
+      if (this.share != null && this.share >= 0.45) this.wide = this.share;
+      S4.store.set('liveSplit', this.share);
+      S4.store.set('liveWide', this.wide);
+    },
+    // a tile was picked: give the knobs the room
+    focus() {
+      if (this.isWide()) return;
+      if ((this.share ?? NARROW) < this.wide) { this.set(this.wide); this.save(); }
+    },
+  };
   const renderAll = () => { renderLanes(); renderInsp(); };
 
   // ---------- top row: scene, master, macros ----------
@@ -39,7 +97,7 @@
     };
     const pick = h('button', { class: 'scn-btn', title: 'Pick one of the 128 scenes' }, h('span', { class: 'lbl' }, 'Scene'), sceneNo = h('span', { class: 'scn-no' }), S4.icon('chev'));
     pick.addEventListener('click', () => scenePads(pick));
-    macBtn = h('button', { class: 'btn', title: 'Show the twelve macros in the inspector', onclick: () => { macros = !macros; renderAll(); } }, 'Macros');
+    macBtn = h('button', { class: 'btn', title: 'Show the twelve macros in the inspector', onclick: () => { macros = !macros; if (macros) split.focus(); renderAll(); } }, 'Macros');
     topEl.append(
       h('div', { class: 'scn-box' }, nav('scene.prev', 'prev', 'Previous scene'), pick, nav('scene.next', 'next', 'Next scene')),
       h('div', { class: 'lv-master' }, h('span', { class: 'lbl' }, 'Master'),
@@ -99,7 +157,7 @@
     const dev = st.tracks[t].devices[slot.id], ids = S4.ctl.paramIds(t, slot.id);
     const off = S4.ctl.isBypassed(t, slot.id);
     const sel = !macros && st.sel.mod < 0 && st.sel.track === t && st.sel.slot === slot.id;
-    return h('button', { class: 'tile' + (sel ? ' sel' : '') + (off || !dev ? ' off' : ''), onclick: () => S4.ctl.select(t, slot.id) },
+    return h('button', { class: 'tile' + (sel ? ' sel' : '') + (off || !dev ? ' off' : ''), onclick: () => { split.focus(); S4.ctl.select(t, slot.id); } },
       h('span', { class: 'tile-slot' }, slot.label),
       h('span', { class: 'tile-dev' }, dev || 'Empty', off ? h('span', { class: 'tag-off' }, 'OFF') : null),
       ids.length ? skyline(ids) : h('span', { class: 'sky-note' }, dev === 'BYPASS' ? 'live input' : 'not set'));
@@ -116,7 +174,7 @@
     return h('button', {
       class: 'tile' + (sel ? ' sel' : ''),
       title: tr.modTypes.map((k, m) => `MOD ${m + 1}: ${k}`).join('\n'),
-      onclick: () => S4.ctl.select(t, null, st.sel.track === t && st.sel.mod >= 0 ? st.sel.mod : 0),
+      onclick: () => { split.focus(); S4.ctl.select(t, null, st.sel.track === t && st.sel.mod >= 0 ? st.sel.mod : 0); },
     }, h('span', { class: 'tile-slot' }, 'MODS'), h('span', { class: 'tile-dev' }, tr.modTypes.map(k => SHORT[k] || k).join(' ')), skyline(ids));
   }
 

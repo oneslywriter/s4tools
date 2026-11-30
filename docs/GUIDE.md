@@ -66,7 +66,7 @@ Live shows the S-4's four tracks as four coloured lanes.
 - Six tiles: MATERIAL, GRANULAR, FILTER, COLOR, SPACE and MODS. The little bars on a tile are its knobs at a glance. A tile turns pale when the device is switched off.
 - At the end: the track's LVL, PAN and FLTR from the S-4's mixer.
 
-**The inspector** on the right holds the knobs of the tile you clicked (keys **1–4** jump between tracks).
+**The inspector** on the right holds the knobs of the tile you clicked (keys **1–4** jump between tracks). Clicking a tile gives the inspector most of the screen and the tracks go compact on the left. Drag the grip between them to share the width your way, or double-click it to swap between the narrow and the wide inspector; s4tools remembers where you left it.
 
 - Its name is a menu. Set it to the device your S-4 really has in that slot, since MIDI can't tell s4tools, or change it on the S-4. For MODS, the menu sets each modulator's type (WAVE, RANDOM, FOLLOW, ADSR).
 - The three buttons switch the device off, put its knobs back to their defaults, and roll random values. Switching off turns its WET (or LEVEL) down to zero and remembers where it was, because MIDI has no bypass.

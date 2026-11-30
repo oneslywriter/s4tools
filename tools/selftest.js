@@ -153,6 +153,20 @@
     ok($('.lv-master') && $$('.lv-master .knob').length === 2, 'master knobs');
     ok(!!$('.recbar'), 'recorder bar');
     ok(overflow().length === 0, 'live: nothing overflows', overflow());
+    // the split: a tile widens the inspector, the grip gives the width back
+    const lv = $('.lv'), insp = $('.lv-insp');
+    lv.style.transition = 'none';
+    $('.lv-grip').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    if (insp.offsetWidth > 400) $('.lv-grip').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    const narrow = insp.offsetWidth;
+    $$('.lane')[0].querySelector('.tile').click();
+    await sleep(50);
+    ok(insp.offsetWidth > lv.offsetWidth * 0.55 && insp.offsetWidth > narrow, 'a tile widens the inspector', [narrow, insp.offsetWidth]);
+    ok(overflow().length === 0, 'compact lanes: nothing overflows', overflow());
+    $('.lv-grip').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await sleep(50);
+    ok(insp.offsetWidth === narrow, 'double-clicking the grip narrows it again', insp.offsetWidth);
+    lv.style.transition = '';
   });
 
   await section('live knobs send', async () => {
