@@ -1,6 +1,8 @@
 # s4tools
 
-Browser tools for the Torso S-4. Open the page in Chrome or Edge, plug the S-4 in over USB, and:
+Browser tools for the Torso S-4. **Use it at [slywriter.net/s4tools](https://slywriter.net/s4tools/)**, nothing to install.
+
+Open the page in Chrome or Edge, plug the S-4 in over USB, and:
 
 - **Live**: play the S-4 from your computer. Four lanes for the four tracks, a tile per device, knobs in an inspector. Teach it any MIDI controller with a right-click (**Learn**), and keep a control map per controller.
 - **Record** the S-4's main out to WAV files, or start a take on a threshold or after a pre-click, on the computer or on the S-4.
