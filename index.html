@@ -9,15 +9,20 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 18 18%22%3E%3Crect x=%221%22 y=%221%22 width=%227%22 height=%227%22 rx=%222%22 fill=%22%23e4572e%22/%3E%3Crect x=%2210%22 y=%221%22 width=%227%22 height=%227%22 rx=%223.5%22 fill=%22%23c98a12%22/%3E%3Crect x=%221%22 y=%2210%22 width=%227%22 height=%227%22 rx=%223.5%22 fill=%22%2316907c%22/%3E%3Crect x=%2210%22 y=%2210%22 width=%227%22 height=%227%22 rx=%222%22 fill=%22%236a58c9%22/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap">
   <link rel="stylesheet" href="css/themes.css">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/s4.css">
   <script>
-    // the theme before anything is drawn (Settings > Theme; "system" follows the OS: Paper or Night)
+    // the look and the theme before anything is drawn (Settings > Theme; "system" follows the OS)
     (function () {
-      let t = 'system';
+      let t = 'system', l = 'screen';
       try { t = JSON.parse(localStorage.getItem('s4tools.theme') || '"system"'); } catch (e) { /* the default */ }
-      document.documentElement.dataset.theme = t === 'system' || !t ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : t;
+      try { l = JSON.parse(localStorage.getItem('s4tools.look') || '"screen"'); } catch (e) { /* the default */ }
+      if (!/^(screen|panel|classic)$/.test(l)) l = 'screen';
+      const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.dataset.look = l;
+      document.documentElement.dataset.theme = t === 'system' || !t ? (l === 'classic' ? (dark ? 'dark' : 'light') : dark ? 's4black' : 's4white') : t;
     })();
   </script>
 </head>

@@ -77,6 +77,8 @@
               row('Resend', 'The S-4 can\'t tell s4tools where its knobs are, so Live shows what was last sent. This sends all of it again so the two match.',
                 S4.btn('Send every value to the S-4', () => { const n = S4.ctl.dumpAll(); S4.toast(`${n} values sent`); }, 'sm'))),
             pane('look',
+              row('Look', 'Screen draws everything like the S-4\'s display. Panel draws it like the S-4 itself, with the display in the inspector and the dialogs. Classic is the earlier page.',
+                S4.seg(S4.look.LIST.map(l => ({ label: l.label, value: l.id })), S4.look.get(), v => { S4.look.set(v); render(); })),
               row('Theme', 'The colours of s4tools and its guide. System follows your computer: Paper by day, Night after dark.', themePicker())),
             pane('monitor',
               h('div', { class: 'set-mon' },

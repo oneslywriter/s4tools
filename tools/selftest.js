@@ -1024,11 +1024,19 @@
     ok($$('.modal .set-tab').length === 4 && $$('.modal .set-pane:not([hidden])').length === 1, 'one category shown at a time');
     $('.modal .set-tab[data-tab="look"]').click();
     ok(!$('.modal .set-pane[data-pane="look"]').hidden && $('.modal .set-pane[data-pane="ports"]').hidden && S4.store.get('settingsTab') === 'look', 'a category opens its page and is remembered');
-    const sw = $$('.modal .swatch')[3];
+    const sw = $('.modal .swatch[data-pick="mono"]');
     sw.click();
     ok(document.documentElement.dataset.theme === 'mono' && sw.classList.contains('on') && $$('.modal .swatch.on').length === 1, 'a swatch picks its theme');
     $$('.modal .swatch')[0].click();
-    ok(['light', 'dark'].includes(document.documentElement.dataset.theme) && S4.theme.get() === 'system', 'System resolves to Paper or Night');
+    const sysPair = S4.look.get() === 'classic' ? ['light', 'dark'] : ['s4white', 's4black'];
+    ok(sysPair.includes(document.documentElement.dataset.theme) && S4.theme.get() === 'system', 'System resolves to the look\'s white or black', document.documentElement.dataset.theme);
+    // the looks: each one goes onto <html> and is kept
+    const look0 = S4.look.get();
+    for (const l of S4.look.LIST.map(x => x.id)) {
+      S4.look.set(l);
+      ok(document.documentElement.dataset.look === l && S4.store.get('look') === l, `look ${l}`);
+    }
+    S4.look.set(look0);
     const tr = $$('.modal .seg').find(s => s.textContent.includes('MIDI start'));
     tr.children[1].click();
     ok(M.settings.transport === 'realtime', 'start / stop: MIDI start');
@@ -1049,9 +1057,12 @@
   });
 
   await section('themes', async () => {
-    const res = {};
-    for (const th of S4.theme.LIST.map(x => x.id).filter(x => x !== 'system')) {
-      S4.theme.set(th);
+    const res = {}, look0 = S4.look.get();
+    // every theme in every look: the S-4 looks redraw the whole page
+    for (const lk of S4.look.LIST.map(x => x.id)) for (const th0 of S4.theme.LIST.map(x => x.id).filter(x => x !== 'system')) {
+      S4.look.set(lk);
+      S4.theme.set(th0);
+      const th = `${lk}/${th0}`;
       await sleep(250); // past the colour transitions
       const ink = tok('--ink'), bg = tok('--bg'), card = tok('--card'), mute = tok('--mute'), oa = tok('--on-accent'), ot = tok('--on-t');
       const c = {
@@ -1066,6 +1077,7 @@
       ok(c.accent >= 3, `${th}: text on accent fills`, c.accent);
       ok(c.onTrack >= 2.4, `${th}: numbers on track colours`, c.onTrack);
       ok(c.trackOnCard >= 2.2, `${th}: track colours on panels`, c.trackOnCard);
+      ok(overflow().length === 0, `${th}: nothing overflows`, overflow());
       for (const v of ['live', 'build']) {
         view(v);
         const low = audit(3);
@@ -1081,6 +1093,7 @@
       key(document, 'Escape');
     }
     T.notes.contrast = res;
+    S4.look.set(look0);
     S4.theme.set('system');
   });
 

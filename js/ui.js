@@ -205,19 +205,26 @@
         add('circle', 'k-step', { cx: x.toFixed(2), cy: y.toFixed(2), r: 0.9 });
       }
     }
+    add('circle', 'k-cap', { cx: 20, cy: 20, r: 11 }); // the encoder's cap (Panel look)
     const arc = add('path', 'k-arc'), ptr = add('path', 'k-ptr');
+    // the same value as a bar, as the S-4's screen draws it (Screen look; css/s4.css shows one or the other)
+    const bfill = h('i', { class: 'k-bfill' }), bmark = h('i', { class: 'k-bmark' });
+    const bar = h('span', { class: 'k-bar' }, bfill, bmark);
     const val = h('span', { class: 'k-val' });
     const el = h('div', {
       class: 'knob' + (opts.size ? ' k-' + opts.size : '') + (model.bi ? ' bi' : '') + (model.disabled ? ' disabled' : '') + (opts.cls ? ' ' + opts.cls : ''),
       tabindex: model.disabled ? null : 0,
       'data-target': model.id || null,
       title: model.ccLabel || null,
-    }, h('span', { class: 'k-label' }, model.label), svg, val);
+    }, h('span', { class: 'k-label' }, model.label), svg, bar, val);
 
     const upd = el._update = () => {
       const v = model.get(), a = A0 + (A1 - A0) * posOf(v);
       arc.setAttribute('d', arcPath(model.bi ? A0 + (A1 - A0) * posOf(center) : A0, a, 15));
       ptr.setAttribute('d', pointerPath(a));
+      const f = posOf(v);
+      bfill.style.width = (f * 100).toFixed(2) + '%';
+      bmark.style.left = (f * 100).toFixed(2) + '%';
       // hollow while the knob shows a value the S-4 has exactly (a project's, a default), solid once a CC went out
       el.classList.toggle('exact', !!(model.exact && model.exact()));
       val.textContent = model.fmt ? model.fmt(v) : String(v);
@@ -250,7 +257,7 @@
       });
     }
 
-    // drag: up / right raises the value; 180 px for the whole range, 900 px with Shift
+    // drag: up / right raises the value; 180 px for the whole range, 900 px with Shift (a bar takes sideways at full speed)
     el.addEventListener('pointerdown', e => {
       if (e.button !== 0 || model.disabled) return;
       e.preventDefault();
@@ -259,7 +266,7 @@
       S4.capture(el, e.pointerId);
       el.classList.add('drag');
       const move = ev => {
-        const d = (lastY - ev.clientY) + (ev.clientX - lastX) * 0.5;
+        const d = (lastY - ev.clientY) + (ev.clientX - lastX) * (document.documentElement.dataset.look === 'screen' ? 1 : 0.5);
         lastY = ev.clientY;
         lastX = ev.clientX;
         f = S4.clamp(f + d / (ev.shiftKey ? 900 : 180), 0, 1);

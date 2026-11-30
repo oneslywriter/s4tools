@@ -141,6 +141,8 @@ main { flex: 1; min-height: 0; display: flex; }
 .k-ptr { fill: var(--ink); stroke: none; }
 .knob.exact .k-ptr { fill: none; stroke: var(--ink); stroke-width: .9; } /* the S-4 has this value exactly: no CC sent yet */
 .k-step { fill: var(--faint); }
+/* the bar and the encoder cap belong to the S-4 looks (s4.css) */
+.k-bar, .k-cap { display: none; }
 .k-val { font-size: 10.5px; color: var(--ink); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .k-val.k-edit { cursor: text; }
 .k-val.k-edit:hover { text-decoration: underline dotted; }
