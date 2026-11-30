@@ -33,7 +33,7 @@ In the S-4's MIDI settings, switch these on:
 | CC CONTROL | so knobs in Live reach it |
 | PROGRAM CHANGE | so picking a scene in Live changes it |
 | SYNC OUT | so s4tools sees its tempo and knows it heard start / stop |
-| START STOP | only if Settings › Start / stop is set to MIDI start / stop |
+| START STOP | only if Settings › Scenes and transport › Start / stop is set to MIDI start / stop |
 
 The browser asks before s4tools may use:
 
@@ -71,7 +71,7 @@ Live shows the S-4's four tracks as four coloured lanes.
 - Its name is a menu. Set it to the device your S-4 really has in that slot, since MIDI can't tell s4tools, or change it on the S-4. For MODS, the menu sets each modulator's type (WAVE, RANDOM, FOLLOW, ADSR).
 - The three buttons switch the device off, put its knobs back to their defaults, and roll random values. Switching off turns its WET (or LEVEL) down to zero and remembers where it was, because MIDI has no bypass.
 
-**What the knobs show.** The S-4 never reports its knobs, so Live shows what s4tools last sent. When you pick a scene, **Follow the project** (on by default) moves the knobs to that scene's values in the Build project, so open your S-4's project in Build first. The mixer and the macros belong to the whole project, not to a scene, so Live takes them once: on the first scene you pick after exporting or opening a project. After that they stay as you set them, as they do on the S-4. **Settings › Resend** goes the other way and sends every value to the S-4.
+**What the knobs show.** The S-4 never reports its knobs, so Live shows what s4tools last sent. When you pick a scene, **Follow the project** (on by default) moves the knobs to that scene's values in the Build project, so open your S-4's project in Build first. The mixer and the macros belong to the whole project, not to a scene, so Live takes them once: on the first scene you pick after exporting or opening a project. After that they stay as you set them, as they do on the S-4. **Settings › Scenes and transport › Resend** goes the other way and sends every value to the S-4.
 
 **Units.** The knobs show values as the S-4 has them: dB, Hz, seconds, note lengths, semitones, percent. A knob starts at the exact value the project sets, or a fresh device's default. Once Live sends it a CC (you move it, reset it, or Resend), it shows what that CC sets on the S-4, on the measured curves. The two can differ by a hair: PAN starts at 0, but no CC gives exactly 0, so the middle CC reads +0.8. A **hollow pointer** means the knob shows the S-4's exact value; it fills in once Live has sent that knob a CC. Where a parameter has modes (a rate in FREE, a wet as a SEND, a speed in a scale), Live shows the mode the Build project sets; without a project, the S-4's default mode. DISC START and LENGTH show beats or seconds once the project's sample is known, and a share of the sample before. MAIN shows its CC, since an S-4 project doesn't store it.
 
@@ -86,7 +86,7 @@ Live shows the S-4's four tracks as four coloured lanes.
 
 ## 3. Learning your controller
 
-Plug your MIDI controller in and tick it under **Settings › Controllers**.
+Plug your MIDI controller in and tick it under **Settings › MIDI ports › Controllers**.
 
 **One control:** right-click anything in Live (a knob, a button, a scene pad) and choose **Learn from controller**. Then move a knob or press a pad on your controller. That's it.
 
@@ -275,19 +275,15 @@ Samples are written as 48 kHz, 24-bit WAV. TAPE and POLY tracks share the S-4's 
 
 ## 9. Settings
 
-The sliders button at the top right.
+The sliders button at the top right. The categories down the left side each open their own page; Settings opens on the one you used last.
 
 | | |
 |---|---|
+| **MIDI ports** | **S-4 output / S-4 input**: the MIDI ports. Left alone, s4tools finds the S-4 by name ("MIDI function" on Windows). **Controllers**: the inputs Learn and your control maps listen to. |
+| **Scenes and transport** | **Scene channel**: the channel for program changes (16 unless you changed it on the S-4). **Start / stop**: note C0 on channel 16 (the default), or MIDI start / stop. **Follow the project**: picking a scene in Live shows its values from the Build project. **Resend**: sends every value in Live to the S-4. |
 | **Theme** | The colours: Paper (light), Night (dark), Mono and Chalk (shades of grey), Slate and Meadow. System picks Paper or Night to match your computer. |
-| **S-4 output / S-4 input** | The MIDI ports. Left alone, s4tools finds the S-4 by name ("MIDI function" on Windows). |
-| **Controllers** | The inputs Learn and your control maps listen to. |
-| **Scene channel** | The channel for program changes (16 unless you changed it on the S-4). |
-| **Start / stop** | Note C0 on channel 16 (the default), or MIDI start / stop. |
-| **Follow the project** | Picking a scene in Live shows its values from the Build project. |
-| **Resend** | Sends every value in Live to the S-4. |
-| **Guide** | This page. |
 | **MIDI monitor** | What went out and came in, newest first. |
+| **Guide** | This page. |
 
 **Keys:** **Space** starts and stops the S-4 in Live and the preview in Build. In Live, **L** toggles Learn and **1–4** pick a track. **Esc** ends Learn and closes menus and windows.
 
@@ -295,7 +291,7 @@ The sliders button at the top right.
 
 ## 10. When things go wrong
 
-**Not connected.** The S-4 isn't plugged in, or another program holds its MIDI port. Close your DAW and other MIDI software, check the cable, and if needed choose the port under **Settings › S-4 output**.
+**Not connected.** The S-4 isn't plugged in, or another program holds its MIDI port. Close your DAW and other MIDI software, check the cable, and if needed choose the port under **Settings › MIDI ports › S-4 output**.
 
 **No MIDI.** The browser blocked MIDI. Allow it in the site settings (the icon left of the address), then press **Try again** in Settings. Firefox and Safari have no Web MIDI.
 

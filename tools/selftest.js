@@ -1007,6 +1007,9 @@
     ok($('.set-status').textContent.includes('Talking to MIDI function'), 'status names the S-4', $('.set-status').textContent);
     ok($$('.modal .swatch').length === S4.theme.LIST.length, 'a swatch per theme');
     ok($$('.modal select').length === 3, 'two ports and the scene channel');
+    ok($$('.modal .set-tab').length === 5 && $$('.modal .set-pane:not([hidden])').length === 1, 'one category shown at a time');
+    $('.modal .set-tab[data-tab="look"]').click();
+    ok(!$('.modal .set-pane[data-pane="look"]').hidden && $('.modal .set-pane[data-pane="ports"]').hidden && S4.store.get('settingsTab') === 'look', 'a category opens its page and is remembered');
     const sw = $$('.modal .swatch')[3];
     sw.click();
     ok(document.documentElement.dataset.theme === 'mono' && sw.classList.contains('on') && $$('.modal .swatch.on').length === 1, 'a swatch picks its theme');
