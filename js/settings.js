@@ -20,9 +20,19 @@
       list.map(p => h('option', { value: p.id, selected: p.id === current || null }, p.name + (p.state !== 'connected' ? ' (unplugged)' : ''))));
   }
 
+  // the categories down the side of the dialog, one pane each
+  const TABS = [
+    { id: 'ports', label: 'MIDI ports' },
+    { id: 'play', label: 'Scenes and transport' },
+    { id: 'look', label: 'Theme' },
+    { id: 'monitor', label: 'MIDI monitor' },
+  ];
+
   S4.settings = {
     open() {
       const body = h('div', { class: 'settings' });
+      let tab = S4.store.get('settingsTab', 'ports');
+      if (!TABS.some(t => t.id === tab)) tab = 'ports';
       const logEl = h('div', { class: 'mon-list' });
       const renderLog = () => {
         logEl.innerHTML = '';
@@ -36,29 +46,42 @@
         const autoOut = M.settings.outId ? null : M.out;
         const autoIn = M.settings.inId ? null : M.s4in;
         const proj = S4.follow.project();
+        const pane = (id, ...rows) => h('div', { class: 'set-pane', 'data-pane': id, hidden: id !== tab || null }, rows);
+        const nav = h('nav', { class: 'set-nav' }, TABS.map(t => h('button', {
+          class: 'set-tab' + (t.id === tab ? ' on' : ''), 'data-tab': t.id,
+          onclick: () => {
+            tab = t.id;
+            S4.store.set('settingsTab', tab);
+            nav.querySelectorAll('.set-tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+            body.querySelectorAll('.set-pane').forEach(el => { el.hidden = el.dataset.pane !== tab; });
+          },
+        }, t.label)));
         body.append(
           h('div', { class: 'set-status ' + kind }, h('i', { class: 'dot' }), h('span', null, txt), M.status === 'denied' ? S4.btn('Try again', () => M.init(), 'sm')
             : M.connected() && M.answer === 'none' ? S4.btn('Reload', () => location.reload(), 'sm') : null),
-          row('Theme', 'The colours of s4tools and its guide. System follows your computer: Paper by day, Night after dark.', themePicker()),
-          row('S-4 output', 'Knobs, notes and scene changes go out here.',
-            portSelect(M.outputs(), M.settings.outId, autoOut, v => { M.settings.outId = v; M.saveSettings(); })),
-          row('S-4 input', 'The S-4\'s clock and start / stop come in here (SYNC OUT on in the S-4\'s MIDI settings).',
-            portSelect(M.inputs(), M.settings.inId, autoIn, v => { M.settings.inId = v; M.saveSettings(); })),
-          row('Controllers', 'The MIDI inputs Learn and your control maps listen to.', ctrlList()),
-          row('Scene channel', 'The channel of the program change that picks a scene.',
-            h('select', { onchange: e => { M.settings.pcCh = +e.target.value; M.saveSettings(); } },
-              Array.from({ length: 16 }, (_, i) => h('option', { value: i + 1, selected: M.settings.pcCh === i + 1 || null }, 'Channel ' + (i + 1))))),
-          row('Start / stop', 'Note C0 on channel 16 toggles the transport. MIDI start / stop needs START STOP on in the S-4\'s MIDI settings. Once the S-4 has replied to one, s4tools tells you when a start or stop gets no reply.',
-            S4.seg([{ label: 'Note C0, channel 16', value: 'note' }, { label: 'MIDI start / stop', value: 'realtime' }], M.settings.transport, v => { M.settings.transport = v; M.saveSettings(); })),
-          row('Follow the project', `When you pick a scene in Live, its knobs jump to that scene's values in the Build project${proj ? ` (${proj.name || 'untitled'})` : ''}. Nothing is sent, the S-4 loads the scene by itself. Values whose curve isn't measured yet (mixer levels, pans and filters, MAIN, COMPRESS, the macros, SPEED, START and LENGTH) stay where they were.`,
-            S4.onoff(S4.follow.settings.on, v => { S4.follow.settings.on = v; S4.follow.save(); })),
-          row('Resend', 'The S-4 can\'t tell s4tools where its knobs are, so Live shows what was last sent. This sends all of it again so the two match.',
-            S4.btn('Send every value to the S-4', () => { const n = S4.ctl.dumpAll(); S4.toast(`${n} values sent`); }, 'sm')),
-          row('Guide', 'Setting up, each view, recording, building projects, and what to do when something goes wrong.',
-            h('a', { class: 'btn sm', href: 'docs/guide.html', target: '_blank', rel: 'noopener' }, 'Read the guide')),
-          h('div', { class: 'set-mon' },
-            h('div', { class: 'map-opts-head' }, h('span', { class: 'lbl' }, 'MIDI monitor'), h('span', { class: 'sp' }), S4.btn('Clear', () => { M.log.length = 0; renderLog(); }, 'sm')),
-            logEl));
+          h('div', { class: 'set-split' }, nav, h('div', { class: 'set-panes' },
+            pane('ports',
+              row('S-4 output', 'Knobs, notes and scene changes go out here.',
+                portSelect(M.outputs(), M.settings.outId, autoOut, v => { M.settings.outId = v; M.saveSettings(); })),
+              row('S-4 input', 'The S-4\'s clock and start / stop come in here (SYNC OUT on in the S-4\'s MIDI settings).',
+                portSelect(M.inputs(), M.settings.inId, autoIn, v => { M.settings.inId = v; M.saveSettings(); })),
+              row('Controllers', 'The MIDI inputs Learn and your control maps listen to.', ctrlList())),
+            pane('play',
+              row('Scene channel', 'The channel of the program change that picks a scene.',
+                h('select', { onchange: e => { M.settings.pcCh = +e.target.value; M.saveSettings(); } },
+                  Array.from({ length: 16 }, (_, i) => h('option', { value: i + 1, selected: M.settings.pcCh === i + 1 || null }, 'Channel ' + (i + 1))))),
+              row('Start / stop', 'Note C0 on channel 16 toggles the transport. MIDI start / stop needs START STOP on in the S-4\'s MIDI settings. Once the S-4 has replied to one, s4tools tells you when a start or stop gets no reply.',
+                S4.seg([{ label: 'Note C0, channel 16', value: 'note' }, { label: 'MIDI start / stop', value: 'realtime' }], M.settings.transport, v => { M.settings.transport = v; M.saveSettings(); })),
+              row('Follow the project', `When you pick a scene in Live, its knobs jump to that scene's values in the Build project${proj ? ` (${proj.name || 'untitled'})` : ''}. Nothing is sent, the S-4 loads the scene by itself. Values whose curve isn't measured yet (mixer levels, pans and filters, MAIN, COMPRESS, the macros, SPEED, START and LENGTH) stay where they were.`,
+                S4.onoff(S4.follow.settings.on, v => { S4.follow.settings.on = v; S4.follow.save(); })),
+              row('Resend', 'The S-4 can\'t tell s4tools where its knobs are, so Live shows what was last sent. This sends all of it again so the two match.',
+                S4.btn('Send every value to the S-4', () => { const n = S4.ctl.dumpAll(); S4.toast(`${n} values sent`); }, 'sm'))),
+            pane('look',
+              row('Theme', 'The colours of s4tools and its guide. System follows your computer: Paper by day, Night after dark.', themePicker())),
+            pane('monitor',
+              h('div', { class: 'set-mon' },
+                h('div', { class: 'map-opts-head' }, h('span', { class: 'lbl' }, 'Every MIDI message s4tools sends and receives, newest first.'), h('span', { class: 'sp' }), S4.btn('Clear', () => { M.log.length = 0; renderLog(); }, 'sm')),
+                logEl)))));
         renderLog();
       };
       // the inside of each swatch wears its own theme (data-theme), so it shows that theme's real colours
