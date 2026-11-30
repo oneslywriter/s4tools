@@ -1,0 +1,33 @@
+#!/bin/sh
+#
+# s4tools auto-backup to USB sticks. See /opt/s4tools/autobackup/README.md.
+#
+
+DIR=/opt/s4tools/autobackup
+PIDFILE=/var/run/s4-autobackup.pid
+
+start() {
+  [ -f "$DIR/s4-autobackup.sh" ] || return 0
+  [ -f /persistent/s4-autobackup.off ] && { echo "s4-autobackup: off (/persistent/s4-autobackup.off)"; return 0; }
+  # recovery mode (CTRL held at power-on): leave the S-4 alone
+  ps | grep -q "[S]4-recovery" && return 0
+  ctrl-button-check >/dev/null 2>&1 && return 0
+  printf "Starting s4-autobackup: "
+  start-stop-daemon -b -S -m -p "$PIDFILE" -x /bin/sh -- "$DIR/s4-autobackup.sh"
+  echo "OK"
+}
+
+stop() {
+  printf "Stopping s4-autobackup: "
+  start-stop-daemon -K -q -p "$PIDFILE" 2>/dev/null
+  rm -f "$PIDFILE"
+  echo "OK"
+}
+
+case "$1" in
+start) start ;;
+stop) stop ;;
+restart | reload) stop; start ;;
+*) echo "Usage: $0 {start|stop|restart}"; exit 1 ;;
+esac
+exit 0

@@ -42,6 +42,10 @@ python tools/s4doctor.py "D:/PROJECTS" --move-to "C:/s4-moved"
 
 [device/midi-bridge](device/midi-bridge/README.md) is a small service for the S-4 itself. It shares CC values between the S-4's USB and TRS MIDI ports, so a controller on the TRS jacks and Live in s4tools follow each other's changes.
 
+[device/autobackup](device/autobackup/README.md) copies the S-4's projects to a USB stick in the background whenever one with an `S4-BACKUP` folder is plugged in. **Project > USB stick for the S-4** in Build gets a stick ready for it, or writes an S-4 USB installer (such as the Launcher's) onto a stick from its release zip.
+
+[device/backup](device/backup/s4-backup.sh) copies the S-4's whole eMMC to the computer and checks it. [docs/S4-SAFETY.md](docs/S4-SAFETY.md) says what was changed on the S-4, how to undo each part, and how to recover a broken S-4. [docs/S4-INTEGRATION.md](docs/S4-INTEGRATION.md) collects ideas for what s4tools could do next with the device.
+
 ## Measurements
 
 Units, modes, defaults and the export format were measured on an S-4: test projects with known material, recorded over its ten USB channels and analysed, plus readings from its screen. [VERIFY.md](VERIFY.md) lists the results and `tools/` holds the scripts (`tools/devserver.py` is a local server that also accepts their uploads). [S4-TODO.md](S4-TODO.md) tracks what is still open.

@@ -43,6 +43,7 @@ An OS update removes all of it, because it lives on the root filesystem.
 ## Turn off or remove
 
 - **Off without removing:** create `/persistent/s4-midi-bridge.off`, then reboot.
+- **Off for one boot:** hold CTRL at power-on (Torso's recovery mode). The bridge doesn't start, and the app uses the real ports.
 - **Remove:** `sh /opt/s4tools/midi-bridge/uninstall.sh`. It also restarts the S-4 app on the real ports.
 - **Without feedback** (pass-through only): set `S4MB_ECHO=0` for the service.
 

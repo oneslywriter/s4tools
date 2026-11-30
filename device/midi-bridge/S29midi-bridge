@@ -13,6 +13,11 @@ virmidi_card() { sed -n 's/^ *\([0-9]*\) \[VirMIDI *\].*/\1/p' /proc/asound/card
 start() {
   [ -f "$DIR/s4-midi-bridge.py" ] || return 0
   [ -f /persistent/s4-midi-bridge.off ] && { echo "s4-midi-bridge: off (/persistent/s4-midi-bridge.off)"; return 0; }
+  # CTRL held at power-on (Torso's recovery mode, which also skips the app): start nothing
+  if ps | grep -q "[S]4-recovery" || { command -v ctrl-button-check >/dev/null && ctrl-button-check >/dev/null 2>&1; }; then
+    echo "s4-midi-bridge: not started, control button pressed"
+    return 0
+  fi
   printf "Starting s4-midi-bridge: "
   # four virtual ports: 0 and 1 for the app (USB, TRS), 2 and 3 for the bridge
   if [ -d /sys/module/snd_virmidi ] && [ ! -e "/dev/snd/midiC$(virmidi_card)D3" ]; then

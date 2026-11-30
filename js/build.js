@@ -374,6 +374,7 @@
       { label: 'Export to the S-4', hint: S4.drive.label, action: exportToS4 },
       { label: 'Open a project from the S-4…', action: openFromS4 },
       { label: 'Choose the S-4 folder…', action: chooseS4Folder },
+      { label: 'USB stick for the S-4…', hint: 'backup, installer', action: S4.stick.open },
       { sep: true },
     ] : [];
     S4.menu(anchor, [
