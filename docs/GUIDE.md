@@ -281,7 +281,7 @@ The sliders button at the top right. The categories down the left side each open
 |---|---|
 | **MIDI ports** | **S-4 output / S-4 input**: the MIDI ports. Left alone, s4tools finds the S-4 by name ("MIDI function" on Windows). **Controllers**: the inputs Learn and your control maps listen to. |
 | **Scenes and transport** | **Scene channel**: the channel for program changes (16 unless you changed it on the S-4). **Start / stop**: note C0 on channel 16 (the default), or MIDI start / stop. **Follow the project**: picking a scene in Live shows its values from the Build project. **Resend**: sends every value in Live to the S-4. |
-| **Theme** | The colours: Paper (light), Night (dark), Mono and Chalk (shades of grey), Slate and Meadow. System picks Paper or Night to match your computer. |
+| **Theme** | Black or White, the S-4's screen and its white theme. System picks one to match your computer. The four tracks wear the shapes and colours of the S-4's track keys: triangle blue, square amber, hexagon green, circle red. |
 | **MIDI monitor** | What went out and came in, newest first. |
 
 **Keys:** **Space** starts and stops the S-4 in Live and the preview in Build. In Live, **L** toggles Learn and **1–4** pick a track. **Esc** ends Learn and closes menus and windows.

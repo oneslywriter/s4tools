@@ -1024,11 +1024,11 @@
     ok($$('.modal .set-tab').length === 4 && $$('.modal .set-pane:not([hidden])').length === 1, 'one category shown at a time');
     $('.modal .set-tab[data-tab="look"]').click();
     ok(!$('.modal .set-pane[data-pane="look"]').hidden && $('.modal .set-pane[data-pane="ports"]').hidden && S4.store.get('settingsTab') === 'look', 'a category opens its page and is remembered');
-    const sw = $$('.modal .swatch')[3];
+    const sw = $('.modal .swatch[data-pick="white"]');
     sw.click();
-    ok(document.documentElement.dataset.theme === 'mono' && sw.classList.contains('on') && $$('.modal .swatch.on').length === 1, 'a swatch picks its theme');
+    ok(document.documentElement.dataset.theme === 'white' && sw.classList.contains('on') && $$('.modal .swatch.on').length === 1, 'a swatch picks its theme');
     $$('.modal .swatch')[0].click();
-    ok(['light', 'dark'].includes(document.documentElement.dataset.theme) && S4.theme.get() === 'system', 'System resolves to Paper or Night');
+    ok(['white', 'black'].includes(document.documentElement.dataset.theme) && S4.theme.get() === 'system', 'System resolves to white or black', document.documentElement.dataset.theme);
     const tr = $$('.modal .seg').find(s => s.textContent.includes('MIDI start'));
     tr.children[1].click();
     ok(M.settings.transport === 'realtime', 'start / stop: MIDI start');
@@ -1066,6 +1066,7 @@
       ok(c.accent >= 3, `${th}: text on accent fills`, c.accent);
       ok(c.onTrack >= 2.4, `${th}: numbers on track colours`, c.onTrack);
       ok(c.trackOnCard >= 2.2, `${th}: track colours on panels`, c.trackOnCard);
+      ok(overflow().length === 0, `${th}: nothing overflows`, overflow());
       for (const v of ['live', 'build']) {
         view(v);
         const low = audit(3);

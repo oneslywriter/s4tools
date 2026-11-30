@@ -16,7 +16,7 @@
       const apply = () => {
         let t = 'system';
         try { t = JSON.parse(localStorage.getItem('s4tools.theme') || '"system"'); } catch (e) { /* the default */ }
-        document.documentElement.dataset.theme = t === 'system' || !t ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : t;
+        document.documentElement.dataset.theme = t === 'black' || t === 'white' ? t : matchMedia('(prefers-color-scheme: dark)').matches ? 'black' : 'white';
       };
       apply();
       matchMedia('(prefers-color-scheme: dark)').addEventListener('change', apply);
