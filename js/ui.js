@@ -158,31 +158,14 @@
   };
 
   /**
-   * Rotary knob: the same model as S4.fader. A 270° arc in the surrounding --kc colour. Drag up or down
-   * (Shift for fine moves), wheel, arrow keys, Home / End; double-click resets; click the value to type one.
-   * opts.size: 'sm' | 'lg' | 'inline' (label, dial and value in a row; default medium); opts.cls
+   * Knob: the same model as S4.fader, drawn as the S-4's screen draws a value: its name and value over a bar,
+   * filled from the left, or a marker for a value either side of a centre (bi). Drag up / right (Shift for
+   * fine moves), wheel, arrow keys, Home / End; double-click resets; click the value to type one.
+   * opts.size: 'sm' (a mixer row) | 'inline' (name, bar and value in a row; default a cell); opts.cls
    */
-  const NS = 'http://www.w3.org/2000/svg';
-  const A0 = -135, A1 = 135;
-  const polar = (a, r) => { const t = ((a - 90) * Math.PI) / 180; return [20 + r * Math.cos(t), 20 + r * Math.sin(t)]; };
-  const arcPath = (a, b, r) => {
-    if (b < a) [a, b] = [b, a];
-    if (b - a < 0.5) return '';
-    const [x0, y0] = polar(a, r), [x1, y1] = polar(b, r);
-    return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 ${b - a > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
-  };
-  // the pointer: a capsule from radius 6 to 12 at angle a, filled, or only outlined (hollow, .knob.exact)
-  const PW = 1.4;
-  const pointerPath = a => {
-    const t = ((a - 90) * Math.PI) / 180, nx = -Math.sin(t) * PW, ny = Math.cos(t) * PW;
-    const [x0, y0] = polar(a, 6), [x1, y1] = polar(a, 12), f = n => n.toFixed(2);
-    return `M${f(x0 + nx)} ${f(y0 + ny)}L${f(x1 + nx)} ${f(y1 + ny)}A${PW} ${PW} 0 0 0 ${f(x1 - nx)} ${f(y1 - ny)}`
-      + `L${f(x0 - nx)} ${f(y0 - ny)}A${PW} ${PW} 0 0 0 ${f(x0 + nx)} ${f(y0 + ny)}Z`;
-  };
   S4.knob = function (model, opts = {}) {
     const step = model.step || 1;
     const tp = model.taper || null;
-    const center = model.center != null ? model.center : model.detent != null ? model.detent : (model.min < 0 && model.max > 0 ? 0 : model.min);
     const range = () => (model.max - model.min) || 1;
     const posOf = v => (tp ? tp.pos(v) : S4.clamp((v - model.min) / range(), 0, 1));
     const valOf = f => (tp ? tp.val(f) : model.min + f * range());
@@ -193,39 +176,26 @@
     };
     const detent = v => (model.detent != null && Math.abs(posOf(v) - posOf(model.detent)) < 0.015 ? model.detent : v);
 
-    const svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 40 40');
-    svg.setAttribute('class', 'k-dial');
-    const add = (tag, cls, attrs) => { const e = document.createElementNS(NS, tag); e.setAttribute('class', cls); for (const k in attrs || {}) e.setAttribute(k, attrs[k]); svg.append(e); return e; };
-    add('path', 'k-track', { d: arcPath(A0, A1, 15) });
-    if (model.ticks) {
-      const n = Math.round((model.max - model.min) / step);
-      if (n <= 24) for (let i = 0; i <= n; i++) {
-        const [x, y] = polar(A0 + (A1 - A0) * posOf(model.min + i * step), 19);
-        add('circle', 'k-step', { cx: x.toFixed(2), cy: y.toFixed(2), r: 0.9 });
-      }
-    }
-    add('circle', 'k-cap', { cx: 20, cy: 20, r: 11 }); // the encoder's cap (Panel look)
-    const arc = add('path', 'k-arc'), ptr = add('path', 'k-ptr');
-    // the same value as a bar, as the S-4's screen draws it (Screen look; css/s4.css shows one or the other)
     const bfill = h('i', { class: 'k-bfill' }), bmark = h('i', { class: 'k-bmark' });
     const bar = h('span', { class: 'k-bar' }, bfill, bmark);
+    // a few steps (OFF / LOOP / PING-PONG, whole octaves): a notch at each
+    if (model.ticks) {
+      const n = Math.round((model.max - model.min) / step);
+      if (n <= 24) for (let i = 1; i < n; i++) bar.append(h('i', { class: 'k-step', style: { left: (posOf(model.min + i * step) * 100).toFixed(2) + '%' } }));
+    }
     const val = h('span', { class: 'k-val' });
     const el = h('div', {
       class: 'knob' + (opts.size ? ' k-' + opts.size : '') + (model.bi ? ' bi' : '') + (model.disabled ? ' disabled' : '') + (opts.cls ? ' ' + opts.cls : ''),
       tabindex: model.disabled ? null : 0,
       'data-target': model.id || null,
       title: model.ccLabel || null,
-    }, h('span', { class: 'k-label' }, model.label), svg, bar, val);
+    }, h('span', { class: 'k-label' }, model.label), bar, val);
 
     const upd = el._update = () => {
-      const v = model.get(), a = A0 + (A1 - A0) * posOf(v);
-      arc.setAttribute('d', arcPath(model.bi ? A0 + (A1 - A0) * posOf(center) : A0, a, 15));
-      ptr.setAttribute('d', pointerPath(a));
-      const f = posOf(v);
-      bfill.style.width = (f * 100).toFixed(2) + '%';
-      bmark.style.left = (f * 100).toFixed(2) + '%';
-      // hollow while the knob shows a value the S-4 has exactly (a project's, a default), solid once a CC went out
+      const v = model.get(), f = (posOf(v) * 100).toFixed(2) + '%';
+      bfill.style.width = f;
+      bmark.style.left = f;
+      // dimmed while the knob shows a value the S-4 has exactly (a project's, a default), full once a CC went out
       el.classList.toggle('exact', !!(model.exact && model.exact()));
       val.textContent = model.fmt ? model.fmt(v) : String(v);
     };
@@ -257,7 +227,7 @@
       });
     }
 
-    // drag: up / right raises the value; 180 px for the whole range, 900 px with Shift (a bar takes sideways at full speed)
+    // drag: up / right raises the value; 180 px for the whole range, 900 px with Shift
     el.addEventListener('pointerdown', e => {
       if (e.button !== 0 || model.disabled) return;
       e.preventDefault();
@@ -266,7 +236,7 @@
       S4.capture(el, e.pointerId);
       el.classList.add('drag');
       const move = ev => {
-        const d = (lastY - ev.clientY) + (ev.clientX - lastX) * (document.documentElement.dataset.look === 'screen' ? 1 : 0.5);
+        const d = (lastY - ev.clientY) + (ev.clientX - lastX);
         lastY = ev.clientY;
         lastX = ev.clientX;
         f = S4.clamp(f + d / (ev.shiftKey ? 900 : 180), 0, 1);

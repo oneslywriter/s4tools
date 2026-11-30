@@ -1024,19 +1024,11 @@
     ok($$('.modal .set-tab').length === 4 && $$('.modal .set-pane:not([hidden])').length === 1, 'one category shown at a time');
     $('.modal .set-tab[data-tab="look"]').click();
     ok(!$('.modal .set-pane[data-pane="look"]').hidden && $('.modal .set-pane[data-pane="ports"]').hidden && S4.store.get('settingsTab') === 'look', 'a category opens its page and is remembered');
-    const sw = $('.modal .swatch[data-pick="mono"]');
+    const sw = $('.modal .swatch[data-pick="white"]');
     sw.click();
-    ok(document.documentElement.dataset.theme === 'mono' && sw.classList.contains('on') && $$('.modal .swatch.on').length === 1, 'a swatch picks its theme');
+    ok(document.documentElement.dataset.theme === 'white' && sw.classList.contains('on') && $$('.modal .swatch.on').length === 1, 'a swatch picks its theme');
     $$('.modal .swatch')[0].click();
-    const sysPair = S4.look.get() === 'classic' ? ['light', 'dark'] : ['s4white', 's4black'];
-    ok(sysPair.includes(document.documentElement.dataset.theme) && S4.theme.get() === 'system', 'System resolves to the look\'s white or black', document.documentElement.dataset.theme);
-    // the looks: each one goes onto <html> and is kept
-    const look0 = S4.look.get();
-    for (const l of S4.look.LIST.map(x => x.id)) {
-      S4.look.set(l);
-      ok(document.documentElement.dataset.look === l && S4.store.get('look') === l, `look ${l}`);
-    }
-    S4.look.set(look0);
+    ok(['white', 'black'].includes(document.documentElement.dataset.theme) && S4.theme.get() === 'system', 'System resolves to white or black', document.documentElement.dataset.theme);
     const tr = $$('.modal .seg').find(s => s.textContent.includes('MIDI start'));
     tr.children[1].click();
     ok(M.settings.transport === 'realtime', 'start / stop: MIDI start');
@@ -1057,12 +1049,9 @@
   });
 
   await section('themes', async () => {
-    const res = {}, look0 = S4.look.get();
-    // every theme in every look: the S-4 looks redraw the whole page
-    for (const lk of S4.look.LIST.map(x => x.id)) for (const th0 of S4.theme.LIST.map(x => x.id).filter(x => x !== 'system')) {
-      S4.look.set(lk);
-      S4.theme.set(th0);
-      const th = `${lk}/${th0}`;
+    const res = {};
+    for (const th of S4.theme.LIST.map(x => x.id).filter(x => x !== 'system')) {
+      S4.theme.set(th);
       await sleep(250); // past the colour transitions
       const ink = tok('--ink'), bg = tok('--bg'), card = tok('--card'), mute = tok('--mute'), oa = tok('--on-accent'), ot = tok('--on-t');
       const c = {
@@ -1093,7 +1082,6 @@
       key(document, 'Escape');
     }
     T.notes.contrast = res;
-    S4.look.set(look0);
     S4.theme.set('system');
   });
 
