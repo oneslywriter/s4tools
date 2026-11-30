@@ -1,0 +1,3 @@
+# files that run on the S-4 (Linux) keep Unix line endings
+device/** text eol=lf
+*.sh text eol=lf
