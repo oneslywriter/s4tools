@@ -72,7 +72,7 @@ Notes from looking inside the S-4 ([S4-DEVICE-MAP.md](S4-DEVICE-MAP.md)), on sto
 ## More ways s4tools can work with the S-4
 
 **Live and MIDI**
-- **Full state on connect.** The bridge already knows every parameter value (memory reader). On a request (e.g. a SysEx "dump" message), it could send them all, so s4tools Live shows the S-4's real knob positions as soon as it connects, not only after something moves.
+- **Full state on connect (built).** A Tune Request (`0xF6`) makes the bridge send every value it knows. s4tools sends one when it connects, so Live shows the S-4's real knob positions straight away, not only after something moves.
 - **Cover more parameters:** modulators, Perform macros, and the rate/time-type parameters, which use another object class (§9 of the map).
 - **Track names, colours and the selected track** from the app's GUI objects, so s4tools follows what's on the S-4's screen.
 - **Ableton Link** is in the app. s4tools on the PC could join the same Link session to stay in tempo without MIDI clock.
@@ -94,6 +94,6 @@ Notes from looking inside the S-4 ([S4-DEVICE-MAP.md](S4-DEVICE-MAP.md)), on sto
 
 1. **Test what's built with real hardware:** a stick with `S4-BACKUP`; knob turns on the S-4 arriving in s4tools; the E-16 both ways.
 2. **"Make an installer stick" in s4tools.** Small, no device risk.
-3. **Full state on connect for Live.** Small change to the bridge.
+3. **Full state on connect for Live:** built; test it with the S-4 connected to s4tools.
 4. **`s4web`, read-only first:** status, logs, project list and download. Uploads and installs come later, behind a pairing code.
 5. **Threshold recorder.**

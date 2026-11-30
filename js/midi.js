@@ -54,7 +54,13 @@
     M.s4in = ins.find(p => p.id === M.settings.inId) || ins.find(p => M.isS4(p.name)) || null;
     for (const inp of M.inputs()) inp.onmidimessage = e => onMessage(inp, e);
     S4.emit('midi-ports');
+    if (M.out && M.out.id !== was && M.s4in) M.requestState();
   };
+
+  // Asks the s4tools MIDI bridge on the S-4 (device/midi-bridge) for the current value of every parameter it
+  // knows; they arrive as CCs from the S-4 and move the controls here. A Tune Request, which needs no SysEx
+  // permission; without the bridge the S-4 ignores it.
+  M.requestState = () => M.send([0xF6]);
 
   M.isController = function (port) {
     if (M.s4in && port.id === M.s4in.id) return false;

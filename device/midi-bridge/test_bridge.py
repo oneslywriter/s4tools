@@ -60,6 +60,19 @@ class RouterTest(unittest.TestCase):
         self.assertEqual(r.handle("app_trs", bytes([0xF8, 0xFA])), [("trs", bytes([0xF8])), ("trs", bytes([0xFA]))])
         self.assertEqual(r.handle("app_usb", bytes([0xB0, 1, 2])), [("usb", bytes([0xB0, 1, 2]))])
 
+    def test_tune_request_asks_for_a_dump(self):
+        r = bridge.Router()
+        self.assertEqual(r.handle("usb", bytes([0xB0, 1, 2, 0xF6, 0xB0, 1, 3])),
+                         [("app_usb", bytes([0xB0, 1, 2])), ("trs", bytes([0xB0, 1, 2])), ("usb", "dump"),
+                          ("app_usb", bytes([0xB0, 1, 3])), ("trs", bytes([0xB0, 1, 3]))])
+        self.assertEqual(r.handle("app_usb", bytes([0xF6])), [("usb", bytes([0xF6]))])
+
+    def test_snapshot(self):
+        w = bridge.MemWatcher.__new__(bridge.MemWatcher)
+        w.watched = [bridge.Watched(0, 16, 7, [], "a"), bridge.Watched(0, 2, 9, [], "b")]
+        w.watched[0].last_cc = 100
+        self.assertEqual(w.snapshot(), [bytes([0xBF, 7, 100])])
+
     def test_echo_off(self):
         r = bridge.Router(echo=False)
         self.assertEqual(r.handle("trs", bytes([0xB0, 46, 1])), [("app_trs", bytes([0xB0, 46, 1]))])

@@ -15,6 +15,11 @@ other changed.
 The S-4 app itself sends no CC when its own knobs turn. So the bridge also reads the app's parameter values
 from its memory (s4mem.py, read-only) and sends a CC out of both ports when one changes on the S-4.
 
+A Tune Request (0xF6) from either real port asks for everything at once: the bridge answers on that port with
+the current value of every parameter it knows, as CCs, and the app never sees the request. s4tools sends it
+when it connects, so it shows the S-4's real settings straight away. (Web MIDI can send 0xF6 without SysEx
+permission, and the S-4 has no use for it.)
+
 Options (environment): S4MB_ECHO=0 turns the feedback off, S4MB_MEM=0 the memory reading. S4MB_USB / S4MB_TRS
 replace the real ports and S4MB_APP_USB / S4MB_APP_TRS the bridge's virtual ports (device paths, for testing).
 """
@@ -100,6 +105,9 @@ class Parser:
         return out
 
 
+DUMP_REQUEST = bytes([0xF6])  # Tune Request
+
+
 def is_cc(msg):
     return len(msg) == 3 and (msg[0] & 0xF0) == 0xB0
 
@@ -125,6 +133,9 @@ class Router:
         out = []
         for msg in self.parsers[port].feed(data):
             if port in ("usb", "trs"):
+                if msg == DUMP_REQUEST:
+                    out.append((port, "dump"))  # the main loop answers with every known value
+                    continue
                 out.append(("app_" + port, msg))  # into the S-4 app
                 if is_cc(msg):
                     k = ((msg[0] & 15) + 1, msg[1])
@@ -257,6 +268,7 @@ class MemWatcher(threading.Thread):
         self.router, self.out, self.wake = router, out, wake
         self.table = json.load(open(os.path.join(HERE, "s4cc-bridge.json")))["params"]
         self.vt = None
+        self.watched = []
 
     def run(self):
         import s4mem
@@ -275,6 +287,10 @@ class MemWatcher(threading.Thread):
                 log("memory:", type(e).__name__, e)
                 time.sleep(10)
 
+    def snapshot(self):
+        """CC messages for the current value of every watched parameter (empty until they are found)."""
+        return [bytes([0xB0 | (w.ch - 1), w.cc, w.last_cc]) for w in list(self.watched) if w.last_cc is not None]
+
     def watch(self, pid):
         s4mem = self.s4mem
         t0 = time.monotonic()
@@ -292,6 +308,7 @@ class MemWatcher(threading.Thread):
                 w.last_v = p.value
                 w.last_cc = nearest_cc(w.values, p.value)
                 watched.append(w)
+            self.watched = watched
             spans = self.spans(watched)
             log(f"memory: watching {len(watched)} of {len(params)} parameters ({time.monotonic() - t0:.0f} s)")
             next_check = time.monotonic() + self.CHECK_EVERY
@@ -308,6 +325,7 @@ class MemWatcher(threading.Thread):
                         log("memory: the app restarted or its parameters moved; looking again")
                         return
         finally:
+            self.watched = []
             mem.close()
 
     @staticmethod
@@ -365,8 +383,21 @@ def main():
     wake_r, wake_w = os.pipe()
     os.set_blocking(wake_r, False)
     os.set_blocking(wake_w, False)
+    watcher = None
     if os.environ.get("S4MB_MEM", "1") != "0":
-        MemWatcher(router, from_memory, wake_w).start()
+        watcher = MemWatcher(router, from_memory, wake_w)
+        watcher.start()
+
+    def dump(port):
+        """Every known value out of one port: the S-4's parameters, then CCs from controllers it doesn't cover."""
+        msgs = watcher.snapshot() if watcher else []
+        seen = {(m[0], m[1]) for m in msgs}
+        for (ch, cc), v in list(router.values.items()):
+            if (0xB0 | (ch - 1), cc) not in seen:
+                msgs.append(bytes([0xB0 | (ch - 1), cc, v]))
+        for m in msgs:
+            ports[port].write(m)
+        log(f"sent {len(msgs)} values to {port}")
 
     while True:
         for p in ports.values():
@@ -397,7 +428,10 @@ def main():
             data = p.read()
             if data:
                 for dst, msg in router.handle(p.name, data):
-                    ports[dst].write(msg)
+                    if msg == "dump":
+                        dump(dst)
+                    else:
+                        ports[dst].write(msg)
 
 
 if __name__ == "__main__":

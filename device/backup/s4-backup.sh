@@ -50,7 +50,7 @@ for p in mmcblk0p1 mmcblk0p2 mmcblk0p3 mmcblk0p5 mmcblk0p6 mmcblk0p7 mmcblk0boot
 done
 
 say "reading / (files of the running system, a consistent copy of what the raw image of the root partition can't freeze)"
-$SSH 'cd / && tar -czf - $(ls -A / | grep -vxE "proc|sys|dev|tmp|run|data|persistent|factory|mnt|media|boot_a|boot_b|lost\+found")' >rootfs-files.tar.gz &&
+$SSH 'set -o pipefail; cd / && tar -cf - $(ls -A / | grep -vxE "proc|sys|dev|tmp|run|data|persistent|factory|mnt|media|boot_a|boot_b|lost\+found") | gzip -1' >rootfs-files.tar.gz &&
   gzip -t rootfs-files.tar.gz && say "  / OK ($(du -h rootfs-files.tar.gz | cut -f1))" || { say "  FAILED to read /"; bad=$((bad + 1)); }
 
 say "reading /data (files)"
