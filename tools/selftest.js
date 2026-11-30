@@ -135,7 +135,7 @@
 
   await section('startup', async () => {
     ok(M.out === fakeOut && M.s4in === fakeS4in, 'fake ports picked');
-    ok($('.conn').textContent.includes('Connected'), 'connection chip says Connected', $('.conn').textContent);
+    ok($('.set-dot').classList.contains('ok') && $('.gear').title.includes('MIDI function'), 'the dot on Settings is green', $('.gear').title);
     ok(!!S4.live && !!S4.build && !!S4.rec && !!S4.listen, 'modules present');
     ok($$('.vtab').map(b => b.textContent).join() === 'Live,Build', 'view tabs', $$('.vtab').map(b => b.textContent));
   });
@@ -1007,7 +1007,7 @@
     ok($('.set-status').textContent.includes('Talking to MIDI function'), 'status names the S-4', $('.set-status').textContent);
     ok($$('.modal .swatch').length === S4.theme.LIST.length, 'a swatch per theme');
     ok($$('.modal select').length === 3, 'two ports and the scene channel');
-    ok($$('.modal .set-tab').length === 5 && $$('.modal .set-pane:not([hidden])').length === 1, 'one category shown at a time');
+    ok($$('.modal .set-tab').length === 4 && $$('.modal .set-pane:not([hidden])').length === 1, 'one category shown at a time');
     $('.modal .set-tab[data-tab="look"]').click();
     ok(!$('.modal .set-pane[data-pane="look"]').hidden && $('.modal .set-pane[data-pane="ports"]').hidden && S4.store.get('settingsTab') === 'look', 'a category opens its page and is remembered');
     const sw = $$('.modal .swatch')[3];

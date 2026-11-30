@@ -98,12 +98,9 @@ body[data-view="live"] .only-build, body[data-view="build"] .only-live { display
 .tb.trec.on .dot { background: var(--on-accent); opacity: 1; }
 .tb.sq .ico svg { height: 12px; }
 .tempo { min-width: 72px; padding: 0 6px; font-size: 12px; color: var(--mute); }
-.conn { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; border-radius: var(--r-sm); color: var(--mute); font-weight: 500; }
-.conn:hover { background: var(--sel); }
-.conn.ok { color: var(--ink); }
-.conn.ok .dot { background: var(--ok); }
-.conn.bad { color: var(--err); }
-.conn.bad .dot { background: var(--err); }
+.gear { position: relative; }
+.set-dot { position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; background: var(--warn); box-shadow: 0 0 0 2px var(--bg); }
+.set-dot.ok { background: var(--ok); }
 
 /* Build's own toolbar, under the header */
 #subbar { height: 46px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 16px; border-bottom: 1px solid var(--rule); background: var(--card2); }

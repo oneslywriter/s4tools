@@ -26,7 +26,6 @@
     { id: 'play', label: 'Scenes and transport' },
     { id: 'look', label: 'Theme' },
     { id: 'monitor', label: 'MIDI monitor' },
-    { id: 'help', label: 'Guide' },
   ];
 
   S4.settings = {
@@ -82,10 +81,7 @@
             pane('monitor',
               h('div', { class: 'set-mon' },
                 h('div', { class: 'map-opts-head' }, h('span', { class: 'lbl' }, 'Every MIDI message s4tools sends and receives, newest first.'), h('span', { class: 'sp' }), S4.btn('Clear', () => { M.log.length = 0; renderLog(); }, 'sm')),
-                logEl)),
-            pane('help',
-              row('Guide', 'Setting up, each view, recording, building projects, and what to do when something goes wrong.',
-                h('a', { class: 'btn sm', href: 'docs/guide.html', target: '_blank', rel: 'noopener' }, 'Read the guide'))))));
+                logEl)))));
         renderLog();
       };
       // the inside of each swatch wears its own theme (data-theme), so it shows that theme's real colours

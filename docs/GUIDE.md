@@ -41,7 +41,7 @@ The browser asks before s4tools may use:
 - **the microphone**: the S-4's USB audio counts as one. Only the recorder and the lists of audio outputs need it;
 - **a folder's files**: only when you export to the S-4's drive or open a project from it.
 
-Open s4tools and allow MIDI. At the top right, **Connected** with a green dot means it found the S-4.
+Open s4tools and allow MIDI. At the top right, a green dot on the Settings button (the sliders) means it found the S-4. A yellow dot means something in Settings needs a look; hover over the button to see what.
 
 **Your work stays in this browser.** Build projects, samples and control maps are kept for this web address in this browser. Clearing the site's data removes them, and they don't follow you to another computer. **Project › Back up for s4tools…** saves a copy you can keep.
 
@@ -283,7 +283,6 @@ The sliders button at the top right. The categories down the left side each open
 | **Scenes and transport** | **Scene channel**: the channel for program changes (16 unless you changed it on the S-4). **Start / stop**: note C0 on channel 16 (the default), or MIDI start / stop. **Follow the project**: picking a scene in Live shows its values from the Build project. **Resend**: sends every value in Live to the S-4. |
 | **Theme** | The colours: Paper (light), Night (dark), Mono and Chalk (shades of grey), Slate and Meadow. System picks Paper or Night to match your computer. |
 | **MIDI monitor** | What went out and came in, newest first. |
-| **Guide** | This page. |
 
 **Keys:** **Space** starts and stops the S-4 in Live and the preview in Build. In Live, **L** toggles Learn and **1–4** pick a track. **Esc** ends Learn and closes menus and windows.
 
@@ -291,11 +290,11 @@ The sliders button at the top right. The categories down the left side each open
 
 ## 10. When things go wrong
 
-**Not connected.** The S-4 isn't plugged in, or another program holds its MIDI port. Close your DAW and other MIDI software, check the cable, and if needed choose the port under **Settings › MIDI ports › S-4 output**.
+**No S-4 found** (yellow dot). The S-4 isn't plugged in, or another program holds its MIDI port. Close your DAW and other MIDI software, check the cable, and if needed choose the port under **Settings › MIDI ports › S-4 output**.
 
-**No MIDI.** The browser blocked MIDI. Allow it in the site settings (the icon left of the address), then press **Try again** in Settings. Firefox and Safari have no Web MIDI.
+**MIDI blocked or missing** (yellow dot). The browser blocked MIDI. Allow it in the site settings (the icon left of the address), then press **Try again** in Settings. Firefox and Safari have no Web MIDI.
 
-**No reply.** The S-4 didn't answer a start or stop. This happens after it has dropped off USB: the browser can hold on to a dead connection that still looks alive. s4tools reopens MIDI by itself, so try once more; if it still fails, reload the page. Otherwise make sure the S-4 isn't in USB storage mode, plug it in again, or restart the browser.
+**The S-4 didn't reply** (yellow dot). The S-4 didn't answer a start or stop. This happens after it has dropped off USB: the browser can hold on to a dead connection that still looks alive. s4tools reopens MIDI by itself, so try once more; if it still fails, reload the page. Otherwise make sure the S-4 isn't in USB storage mode, plug it in again, or restart the browser.
 
 **Knobs do nothing.** Switch on CC CONTROL on the S-4, and check that the inspector names the device the S-4 really has.
 

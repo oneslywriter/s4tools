@@ -48,25 +48,25 @@
     els.play._update();
     els.rec = S4.tbutton('btn.rec', [h('i', { class: 'dot rec' }), 'Rec'], { title: "The S-4's own recording of its main out (MAIN REC)" });
     els.tempo = h('span', { class: 'tempo', title: "The S-4's tempo, read from its MIDI clock while it plays" });
-    els.conn = h('button', { class: 'conn', onclick: () => S4.settings.open() }, h('i', { class: 'dot' }), els.connTxt = h('span'));
+    // the dot on the gear: green with the S-4 found and answering, yellow when something in Settings wants a look
+    els.conn = h('i', { class: 'dot set-dot' });
+    els.gear = h('button', { class: 'btn icon-only gear', onclick: () => S4.settings.open() }, S4.icon('gear'), els.conn);
     hdr.append(
       h('div', { class: 'brand', title: 's4tools for the Torso S-4' }, S4.icon('logo'), h('span', { class: 'wordmark' }, 's4tools')),
       h('nav', { class: 'vtabs' }, tab('live'), tab('build')),
       h('span', { class: 'sp' }),
       els.learn, els.maps,
       h('div', { class: 'transport only-live' }, els.play, els.rec, els.tempo),
-      els.conn,
-      h('button', { class: 'btn icon-only', title: 'Settings', onclick: () => S4.settings.open() }, S4.icon('gear')));
+      h('a', { class: 'btn', href: 'docs/guide.html', target: '_blank', rel: 'noopener', title: 'Setting up, each view, recording, building projects, and what to do when something goes wrong' }, 'Guide'),
+      els.gear);
   }
 
   function renderConn() {
     const M = S4.midi;
     const silent = M.connected() && M.answer === 'none', ok = M.connected() && !silent;
     els.conn.classList.toggle('ok', ok);
-    els.conn.classList.toggle('bad', silent || M.status === 'denied' || M.status === 'unsupported');
-    els.connTxt.textContent = silent ? 'No reply' : ok ? 'Connected' : M.status === 'ready' ? 'Not connected' : M.status === 'init' ? 'MIDI…' : 'No MIDI';
-    els.conn.title = silent ? "The S-4 didn't reply to the last start / stop. Click for help."
-      : ok ? `Talking to ${M.out.name}` : 'No S-4 found. Click for MIDI settings.';
+    els.gear.title = 'Settings: ' + (silent ? "the S-4 didn't reply to the last start / stop"
+      : ok ? `talking to ${M.out.name}` : M.status === 'init' ? 'asking for MIDI' : M.status === 'ready' ? 'no S-4 found' : M.status === 'denied' ? 'MIDI is blocked for this page' : 'no MIDI in this browser');
   }
   function renderTempo(bpm) {
     // the slot keeps its width without a clock, so nothing shifts under the cursor
