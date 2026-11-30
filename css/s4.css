@@ -60,7 +60,7 @@
     box-shadow: inset 0 1px 0 var(--pad-hi), 0 1px 0 var(--pad-lo), 0 2px 5px color-mix(in srgb, var(--pad-lo) 60%, transparent);
     color: var(--ink2);
   }
-  & :is(.btn, .tb, .seg button, .vtab):hover:not(:disabled) { background: linear-gradient(180deg, color-mix(in srgb, var(--sel) 93%, #fff 7%), var(--sel)); color: var(--ink); }
+  & :is(.btn, .tb, .seg button, .vtab):hover:not(:disabled, .on, .primary, .recording, .armed) { background: linear-gradient(180deg, color-mix(in srgb, var(--sel) 93%, #fff 7%), var(--sel)); color: var(--ink); }
   & :is(.btn, .tb, .seg button, .vtab, .pad, .tile):active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 1px 0 var(--pad-hi), 0 0 0 var(--pad-lo); }
   & .proj-name, & .lib-search { background: var(--field); box-shadow: inset 0 1px 3px var(--pad-lo); }
   & .btn.sm, & .tb.sm { border-radius: 4px; }
@@ -93,7 +93,7 @@
   & .lane-name { font: 300 20px var(--mono); color: var(--ink); }
   & .tiles { gap: 8px; padding: 2px 8px; }
   & .tile { padding: 8px 9px 7px; border-radius: 6px; }
-  & .tile:hover { background: linear-gradient(180deg, color-mix(in srgb, var(--sel) 93%, #fff 7%), var(--sel)); }
+  & .tile:hover:not(.sel) { background: linear-gradient(180deg, color-mix(in srgb, var(--sel) 93%, #fff 7%), var(--sel)); }
   & .tile-slot { font-size: 11px; letter-spacing: 0; color: var(--mute); }
   & .tile-dev { font: 400 12px var(--mono); letter-spacing: .05em; color: var(--ink); }
   & .sky i { border-radius: 1px; opacity: .9; box-shadow: 0 0 4px color-mix(in srgb, var(--lc) 45%, transparent); }
@@ -144,7 +144,7 @@
 
   /* soft keys: grey cells, the chosen one inverted */
   & :is(.btn, .tb) { border: 0; border-radius: 3px; background: var(--card); color: var(--ink); font: 400 12px var(--mono); letter-spacing: .05em; }
-  & :is(.btn, .tb):hover:not(:disabled) { background: var(--sel); }
+  & :is(.btn, .tb):hover:not(:disabled, .on, .primary, .recording, .armed) { background: var(--sel); }
   & :is(.btn, .tb).on, & .btn.primary { background: var(--ink); color: var(--bg); }
   & .btn.primary:hover:not(:disabled) { background: var(--ink2); }
   & .learn.on { background: var(--learn); color: var(--on-accent); }
@@ -199,7 +199,7 @@
   & .insp-sub { margin: 14px 2px 6px; letter-spacing: .08em; }
   & .itabs { gap: 3px; padding: 8px 10px 4px; border-bottom: 0; }
   & .itab { flex: 1; height: 30px; border-radius: 3px; background: var(--card); color: var(--ink2); font: 400 12px var(--mono); }
-  & .itab:hover { background: var(--sel); color: var(--ink); }
+  & .itab:hover:not(.on) { background: var(--sel); color: var(--ink); }
   & .itab.on { background: var(--ink); color: var(--bg); font-weight: 400; }
   & .itab.on::after { display: none; }
   & .itab.lit::before { right: 6px; top: 6px; }
@@ -246,7 +246,7 @@
   & .wordmark { font: 300 19px var(--mono); letter-spacing: .02em; }
   & .vtabs { gap: 3px; align-self: center; }
   & .vtab { height: 30px; padding: 0 16px; border-radius: 3px; background: var(--card); color: var(--ink2); font: 400 12.5px var(--mono); text-transform: uppercase; letter-spacing: .05em; }
-  & .vtab:hover { background: var(--sel); color: var(--ink); }
+  & .vtab:hover:not(.on) { background: var(--sel); color: var(--ink); }
   & .vtab.on { background: var(--ink); color: var(--bg); font-weight: 400; }
   & .vtab.on::after { display: none; }
   & .transport { border-left: 0; }
@@ -270,7 +270,7 @@
   & :is(.lane-head, .bl-head) .tb.on { background: var(--ink); }
   & .tiles { gap: 4px; padding: 0; }
   & .tile { border: 0; border-radius: 3px; padding: 8px 9px 7px; background: var(--card); }
-  & .tile:hover { background: var(--sel); }
+  & .tile:hover:not(.sel) { background: var(--sel); }
   & .tile-slot { font-size: 10.5px; color: var(--mute); }
   & .tile-dev { font-size: 13px; font-weight: 400; }
   & .sky i { background: var(--ink); opacity: .55; border-radius: 0; }
