@@ -1,0 +1,20 @@
+#!/bin/sh
+# s4tools MIDI bridge: the S-4 app finds its MIDI ports with "amidi -l" (by name). While the bridge runs,
+# this stand-in lists the first two virtual MIDI ports under the real ports' names, so the app opens those
+# and the bridge sits in the middle. Anything else, or with the bridge stopped, goes to the real amidi.
+# Installed at /bin/amidi (before /usr/bin in PATH); deleting it undoes it.
+PIDFILE=/var/run/s4-midi-bridge.pid
+if [ "$*" = "-l" ] && [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+  /usr/bin/amidi -l | awk '
+    NR == 1 { print; next }
+    $3 == "f_midi" || $0 ~ /Serial MIDI 0-0$/ { next }
+    /Virtual Raw MIDI/ {
+      n++
+      if (n == 1) printf "IO  %s    f_midi\n", $2
+      else if (n == 2) printf "IO  %s  Serial MIDI 0-0\n", $2
+      next
+    }
+    { print }'
+  exit 0
+fi
+exec /usr/bin/amidi "$@"

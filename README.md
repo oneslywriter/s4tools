@@ -36,6 +36,12 @@ python tools/check_schema.py "PROJECTS/MY SONG.s4project/project.json"
 python tools/s4doctor.py "D:/PROJECTS" --move-to "C:/s4-moved"
 ```
 
+## Inside the S-4
+
+[docs/S4-DEVICE-MAP.md](docs/S4-DEVICE-MAP.md) maps what runs inside the S-4 (a Raspberry Pi CM4 on Buildroot Linux): partitions, boot and updates, the services, the S-4 app, audio, MIDI, USB, the screen and panel, where user data lives, and the ways to run your own code on it. It was read over SSH and is the starting point for native ports.
+
+[device/midi-bridge](device/midi-bridge/README.md) is a small service for the S-4 itself. It shares CC values between the S-4's USB and TRS MIDI ports, so a controller on the TRS jacks and Live in s4tools follow each other's changes.
+
 ## Measurements
 
 Units, modes, defaults and the export format were measured on an S-4: test projects with known material, recorded over its ten USB channels and analysed, plus readings from its screen. [VERIFY.md](VERIFY.md) lists the results and `tools/` holds the scripts (`tools/devserver.py` is a local server that also accepts their uploads). [S4-TODO.md](S4-TODO.md) tracks what is still open.

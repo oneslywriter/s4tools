@@ -1,0 +1,55 @@
+# MIDI bridge for the S-4
+
+A small service that runs on the S-4 itself and sits between the S-4 app and its two MIDI ports: USB (to the computer) and the TRS jacks. Everything passes through as before. In addition, **a CC that comes in on one port also goes out of the other**:
+
+- turn a knob on a controller on the TRS jacks (an encoder controller with LED rings, say), and s4tools on the computer sees the new value;
+- move a control in s4tools, and the controller on the TRS jacks gets the value, so its rings follow.
+
+**The limit.** The S-4 app sends no CC when its own knobs turn: tested on OS 2.2.0, see [docs/S4-DEVICE-MAP.md](../../docs/S4-DEVICE-MAP.md) §9. So changes made on the S-4 itself reach neither side. MIDI clock, Start and Stop from the S-4 pass through as before.
+
+## How it works
+
+The S-4 app finds its MIDI ports by name, by running `amidi -l`.
+
+1. `S29midi-bridge` runs at boot, before the app. It:
+   - loads `snd-virmidi` with four virtual ports;
+   - pairs ports 0↔2 and 1↔3 in the ALSA sequencer;
+   - starts `s4-midi-bridge.py`.
+2. While the bridge runs, `/bin/amidi` reports virtual port 0 as `f_midi` and port 1 as `Serial MIDI 0-0`. `/bin` comes before `/usr/bin` in the app's PATH, and the real `/usr/bin/amidi` is left alone.
+3. The bridge opens the real ports itself and copies messages between them and ports 2 and 3. It handles running status, SysEx and real-time bytes inside messages.
+
+If the bridge isn't running, `/bin/amidi` passes straight through, so the app opens the real ports as usual.
+
+## Install
+
+Copy the folder to the S-4 and run `install.sh` on it. It restarts the S-4 app, which only picks its MIDI ports when it starts.
+
+```powershell
+scp -r device/midi-bridge root@192.168.1.55:/tmp/
+```
+
+```powershell
+ssh root@192.168.1.55 "sh /tmp/midi-bridge/install.sh"
+```
+
+Files on the S-4:
+- `/opt/s4tools/midi-bridge/`
+- `/bin/amidi`
+- `/etc/init.d/S29midi-bridge`
+- log: `/tmp/s4-midi-bridge.log`
+
+An OS update removes all of it, because it lives on the root filesystem.
+
+## Turn off or remove
+
+- **Off without removing:** create `/persistent/s4-midi-bridge.off`, then reboot.
+- **Remove:** `sh /opt/s4tools/midi-bridge/uninstall.sh`. It also restarts the S-4 app on the real ports.
+- **Without feedback** (pass-through only): set `S4MB_ECHO=0` for the service.
+
+## Test
+
+The parsing and routing tests run on any computer:
+
+```powershell
+python device/midi-bridge/test_bridge.py
+```

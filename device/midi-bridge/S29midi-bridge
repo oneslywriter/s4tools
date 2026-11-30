@@ -1,0 +1,48 @@
+#!/bin/sh
+#
+# s4tools MIDI bridge: starts before the S-4 app (S30s4), so the app opens the bridge's virtual ports.
+# See /opt/s4tools/midi-bridge/README.md.
+#
+
+DIR=/opt/s4tools/midi-bridge
+PIDFILE=/var/run/s4-midi-bridge.pid
+LOG=/tmp/s4-midi-bridge.log
+
+virmidi_card() { sed -n 's/^ *\([0-9]*\) \[VirMIDI *\].*/\1/p' /proc/asound/cards | head -n 1; }
+
+start() {
+  [ -f "$DIR/s4-midi-bridge.py" ] || return 0
+  [ -f /persistent/s4-midi-bridge.off ] && { echo "s4-midi-bridge: off (/persistent/s4-midi-bridge.off)"; return 0; }
+  printf "Starting s4-midi-bridge: "
+  # four virtual ports: 0 and 1 for the app (USB, TRS), 2 and 3 for the bridge
+  if [ -d /sys/module/snd_virmidi ] && [ ! -e "/dev/snd/midiC$(virmidi_card)D3" ]; then
+    rmmod snd_virmidi 2>/dev/null
+  fi
+  modprobe snd-virmidi midi_devs=4 || { echo "FAIL (snd-virmidi)"; return 1; }
+  c=$(virmidi_card)
+  n=0; while [ ! -e "/dev/snd/midiC${c}D3" ] && [ $n -lt 20 ]; do sleep 0.1; n=$((n + 1)); done
+  for p in "0 2" "1 3"; do
+    set -- $p
+    aconnect "Virtual Raw MIDI $c-$1:0" "Virtual Raw MIDI $c-$2:0" 2>/dev/null
+    aconnect "Virtual Raw MIDI $c-$2:0" "Virtual Raw MIDI $c-$1:0" 2>/dev/null
+  done
+  [ -f "$LOG" ] && [ "$(wc -c <"$LOG")" -gt 200000 ] && mv "$LOG" "$LOG.1"
+  start-stop-daemon -b -S -m -p "$PIDFILE" -x /bin/sh -- -c "exec /usr/bin/python3 -u $DIR/s4-midi-bridge.py 2>>$LOG"
+  sleep 0.5
+  echo "OK"
+}
+
+stop() {
+  printf "Stopping s4-midi-bridge: "
+  start-stop-daemon -K -q --retry TERM/2/KILL/1 -p "$PIDFILE" 2>/dev/null
+  rm -f "$PIDFILE"
+  echo "OK"
+}
+
+case "$1" in
+start) start ;;
+stop) stop ;;
+restart | reload) stop; start ;;
+*) echo "Usage: $0 {start|stop|restart}"; exit 1 ;;
+esac
+exit 0
