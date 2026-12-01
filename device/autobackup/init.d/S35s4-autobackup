@@ -1,9 +1,12 @@
 #!/bin/sh
 #
-# s4tools auto-backup to USB sticks. See /opt/s4tools/autobackup/README.md.
+# s4tools auto-backup to USB sticks. Installed as a Launcher package (/opt/launcher/apps/s4-autobackup) or
+# by install.sh (/opt/s4tools/autobackup); see README.md there.
 #
 
-DIR=/opt/s4tools/autobackup
+for DIR in /opt/launcher/apps/s4-autobackup /opt/s4tools/autobackup; do
+  [ -f "$DIR/s4-autobackup.sh" ] && break
+done
 PIDFILE=/var/run/s4-autobackup.pid
 
 start() {

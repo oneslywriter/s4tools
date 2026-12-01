@@ -1,14 +1,24 @@
 #!/bin/sh
 #
 # s4tools MIDI bridge: starts before the S-4 app (S30s4), so the app opens the bridge's virtual ports.
-# See /opt/s4tools/midi-bridge/README.md.
+# Installed as a Launcher package (/opt/launcher/apps/s4-midi-bridge) or by install.sh (/opt/s4tools/midi-bridge).
+# See README.md there.
 #
 
-DIR=/opt/s4tools/midi-bridge
+for DIR in /opt/launcher/apps/s4-midi-bridge /opt/s4tools/midi-bridge; do
+  [ -f "$DIR/s4-midi-bridge.py" ] && break
+done
 PIDFILE=/var/run/s4-midi-bridge.pid
 LOG=/tmp/s4-midi-bridge.log
 
 virmidi_card() { sed -n 's/^ *\([0-9]*\) \[VirMIDI *\].*/\1/p' /proc/asound/cards | head -n 1; }
+# the S-4 app is running (only after boot: S30s4 starts after this script)
+app_running() { [ -p /tmp/s4_service ] && pidof S4 >/dev/null; }
+# the app has the first two virtual ports open, i.e. it talks to the bridge
+app_on_bridge() {
+  c=$(virmidi_card); p=$(pidof S4); p=${p%% *}
+  [ -n "$c" ] && [ -n "$p" ] && ls -l "/proc/$p/fd" 2>/dev/null | grep -q "midiC${c}D[01]\$"
+}
 
 start() {
   [ -f "$DIR/s4-midi-bridge.py" ] || return 0
@@ -19,6 +29,13 @@ start() {
     return 0
   fi
   printf "Starting s4-midi-bridge: "
+  # virtual ports loaded some other way (fewer than four) and held by the app: let the app go back to the real
+  # ports first, so the module can be reloaded with four
+  c=$(virmidi_card)
+  if [ -n "$c" ] && [ ! -e "/dev/snd/midiC${c}D3" ] && app_running; then
+    echo s4_app >/tmp/s4_service
+    sleep 12
+  fi
   # four virtual ports: 0 and 1 for the app (USB, TRS), 2 and 3 for the bridge
   if [ -d /sys/module/snd_virmidi ] && [ ! -e "/dev/snd/midiC$(virmidi_card)D3" ]; then
     rmmod snd_virmidi 2>/dev/null
@@ -35,6 +52,12 @@ start() {
   start-stop-daemon -b -S -m -p "$PIDFILE" -x /bin/sh -- -c "exec /usr/bin/python3 -u $DIR/s4-midi-bridge.py 2>>$LOG"
   sleep 0.5
   echo "OK"
+  # started after boot (install, update, restart): the app picks its MIDI ports when it starts, so restart it
+  # unless it is already on the bridge's ports
+  if app_running && ! app_on_bridge; then
+    echo s4_app >/tmp/s4_service
+    echo "s4-midi-bridge: restarted the S-4 app"
+  fi
 }
 
 stop() {

@@ -14,8 +14,8 @@ What could break, what is backed up, and how to get back to a working S-4. Detai
 | What | Files | Off switch (then reboot) | Remove |
 |---|---|---|---|
 | SSH key | `/root/.ssh/authorized_keys`, `/persistent/authorized_keys` | delete the key line | â€“ |
-| MIDI bridge (`device/midi-bridge`) | `/opt/s4tools/midi-bridge/`, `/bin/amidi`, `/etc/init.d/S29midi-bridge` | `/persistent/s4-midi-bridge.off` | `sh /opt/s4tools/midi-bridge/uninstall.sh` |
-| USB-stick auto-backup (`device/autobackup`) | `/opt/s4tools/autobackup/`, `/etc/init.d/S35s4-autobackup` | `/persistent/s4-autobackup.off` | `sh /opt/s4tools/autobackup/uninstall.sh` |
+| MIDI bridge (`device/midi-bridge`), Launcher package `s4-midi-bridge` | `/opt/launcher/apps/s4-midi-bridge/`, `/bin/amidi`, `/etc/init.d/S29midi-bridge` | `/persistent/s4-midi-bridge.off` | Launcher › Options › Installed libraries, or `/opt/launcher/bin/launcher-pkg remove s4-midi-bridge` |
+| USB-stick auto-backup (`device/autobackup`), Launcher package `s4-autobackup` | `/opt/launcher/apps/s4-autobackup/`, `/etc/init.d/S35s4-autobackup` | `/persistent/s4-autobackup.off` | Launcher › Options › Installed libraries, or `/opt/launcher/bin/launcher-pkg remove s4-autobackup` |
 | The Launcher (third-party, installed from its USB stick) | `/opt/launcher/`, its own `S30s4`, `S29zaudio-routing` | â€“ | `/opt/launcher/uninstall.sh` (Launcher > Options > Restore factory boot) |
 
 All of these live on the root filesystem. **An S-4 OS update removes them all**, apart from the SSH key in `/persistent` and the off-switch files.
@@ -88,4 +88,6 @@ Day to day, projects are covered by:
 - Don't touch `autoboot.txt`, `config.txt`, the boot partitions or the partition table.
 - Never write `/data` while it is in USB storage mode.
 - `sync` after writing to `/` or `/persistent`, since the S-4 is often switched off at the power switch.
-- Test in `/tmp` (RAM) first. A mistake there disappears at the next reboot.
+- Test in `/tmp` (RAM) first, with small files. A mistake there disappears at the next reboot.
+- Keep RAM use small. The S-4 has about 900 MB and no swap. A RAM disk filled with a copy of `PROJECTS` (2.2 GB here) froze SSH for minutes on 2026-11-30.
+- Ship it as a Launcher package (`app.sh` with a header; see the Launcher's `docs/app-format.md`), so the Launcher lists it and can remove it. Undo every change outside the app folder in `uninstall:`.

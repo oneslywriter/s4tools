@@ -5,6 +5,8 @@ Notes from looking inside the S-4 ([S4-DEVICE-MAP.md](S4-DEVICE-MAP.md)), on sto
 - the USB-stick auto-backup (`device/autobackup`);
 - the PC backup script (`device/backup`).
 
+The bridge and the auto-backup are Launcher packages (`app.sh` headers, type `library`), so the Launcher's Options pages list them and can remove them. `launcher-pkg install` takes them from anywhere, a stick's `apps/` folder included. The Launcher's format doc says libraries are hidden from its app list, so its INSTALL FROM USB screen probably won't offer them on their own (not tested). A future s4tools app with a screen could list them under `requires:`, and then the Launcher would install them with it.
+
 ## Storage expansion
 
 **What the stock S-4 already does with a USB stick** (one plugged into its USB-C port through an OTG adapter):

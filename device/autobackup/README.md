@@ -17,6 +17,8 @@ The S-4 has one USB-C port. A stick needs a USB-C OTG adapter (or a USB-C stick)
 
 ## Install, turn off, remove
 
+The folder is a Launcher package (`app.sh`): id `s4-autobackup`, type `library`, since it has no screen. The Launcher lists it under **Options › Installed libraries** and **Options › Boot services**. `install.sh` runs `launcher-pkg install` when the Launcher is there, and otherwise installs into `/opt/s4tools/autobackup`.
+
 ```powershell
 scp -r device/autobackup root@192.168.1.55:/tmp/
 ```
@@ -26,7 +28,8 @@ ssh root@192.168.1.55 "sh /tmp/autobackup/install.sh"
 ```
 
 - **Off without removing:** create `/persistent/s4-autobackup.off`, then reboot.
-- **Remove:** `sh /opt/s4tools/autobackup/uninstall.sh`
+- **Remove:** Launcher › Options › Installed libraries, or `/opt/launcher/bin/launcher-pkg remove s4-autobackup` (`sh /opt/s4tools/autobackup/uninstall.sh` without the Launcher).
+- **Testing it:** point it at a small folder with `S4AB_DATA`. Never mount a RAM disk as a stand-in stick for the real `/data`: `PROJECTS` alone can be bigger than the S-4's RAM.
 
 An S-4 OS update removes it, like everything on the root filesystem.
 
