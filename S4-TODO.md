@@ -20,7 +20,11 @@ What's still open, then what's done. The S-4 project format is documented in [sc
 
 ### Ideas
 
-1. None at the moment.
+1. **Rethink Live's layout (its own branch).** It feels busy, especially on an ultrawide screen. Ideas so far:
+   - Split Live into about three pages instead of one screen.
+   - Or three resizable panes in the main window, each with its own expand / collapse button: the tracks, the selected track's device settings (for example T1 VAST's delay time and size), and the macros. The macros pane would replace the MACROS button at the top right.
+   - Cut the header's wasted space.
+2. **The MODS tile** shows its four modulator types as one line of text ("RND RND WA…"), cut off when the tile is narrow. Show them as a 2 × 2 grid instead, one modulator per corner.
 
 ## Done
 

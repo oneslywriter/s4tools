@@ -4,11 +4,16 @@ The S-4 app sends no MIDI when its own knobs turn. Its parameters are objects in
 carries its project.json key and its current value. This module finds them after the app starts and reads
 them; the bridge turns changes into CCs. Layout found on S-4 OS 2.2.0 (docs/S4-DEVICE-MAP.md §9):
 
-  parameter object: type pointer S4+0x8b5408 at +0, value float32 at +0x140, key std::string at +0x148
-  device object:    a type pointer per device type, followed by its parameters inline
+  parameter object: type pointer S4+0x8b5408 at +0 (DISC SPEED / TEMPO: 0x8c6170; DISC START / LENGTH and TAPE
+                    LENGTH: 0x8cc368), value float32 at +0x140, key std::string at +0x148
+  device object:    a type pointer per device type, with its parameters inline after it (DISC's type pointer
+                    comes after SPEED, TEMPO, START and LENGTH)
   track:            heap objects come in track order, ending with the track's SENDS device; devices in their
                     own memory mappings are found through the pointer to them that sits in their track's part
                     of the heap
+  material choice:  per track a 32-bit word (project.json track.material.selected: 0 DISC, 1 TAPE, 2 POLY,
+                    4 BYPASS), then 1, 8 zero bytes and the std::string "octaves"; the four are 0x3F00 apart
+                    in the heap, track 1 first
 
 Another OS version may move all of this; locate() then finds too few parameters and reports it.
 """
@@ -18,21 +23,24 @@ import struct
 import subprocess
 
 PARAM_VT = 0x8b5408
+PARAM_VTS = (0x8b5408, 0x8c6170, 0x8cc368)  # the parameter classes: plain, rate/time, start/length
 VALUE_OFF = 0x140
 KEY_OFF = 0x148
 DEVICES = {0x4a7410: "disc", 0x8ca908: "tape", 0x8c9060: "poly", 0x8c7ef8: "mosaic", 0x8c9c28: "ring",
            0x8c5d60: "deform", 0x8cbb68: "vast", 0x8cafa0: "sends"}
 MIXER_KEYS = {f"{k}{t}" for k in ("level", "cutoff", "pan") for t in (1, 2, 3, 4)} | {"compress_amount", "main"}
+MATERIALS = {0: "disc", 1: "tape", 2: "poly", 4: "bypass"}  # track.material.selected
 MAX_OWNER_GAP = 0x4000  # a device's parameters follow its type pointer within this many bytes
 MIN_PARAMS = 500        # fewer than this: the layout doesn't match (another OS version?)
 CHUNK = 4 << 20
 
 
 class Param:
-    __slots__ = ("addr", "key", "device", "track", "value")
+    __slots__ = ("addr", "key", "device", "track", "value", "vt")
 
-    def __init__(self, addr, key, device, track, value):
+    def __init__(self, addr, key, device, track, value, vt=b""):
         self.addr, self.key, self.device, self.track, self.value = addr, key, device, track, value
+        self.vt = vt  # the 8 bytes at addr: the object's type pointer, to check later that it's still there
 
     @property
     def value_addr(self):
@@ -115,9 +123,9 @@ def find_devices(mem, params):
             prev = a
             continue  # same run
         prev = a
-        lo = a - MAX_OWNER_GAP
+        lo = a - MAX_OWNER_GAP  # and a little after it: DISC's type pointer follows its first parameters
         try:
-            buf = mem.read(lo, MAX_OWNER_GAP)
+            buf = mem.read(lo, MAX_OWNER_GAP + 0x1000)
         except OSError:
             continue
         for pat, name in marks.items():
@@ -135,7 +143,7 @@ def owners_in_heap(mem, heap, targets):
     pats = {}
     for d in targets:
         pats.setdefault(struct.pack("<Q", d)[2:], []).append(d)  # any pointer in the same 64 KiB
-    owner = {}
+    owner, exact = {}, {}
     for lo, hi in heap:
         for off in range(lo, hi, CHUNK):
             try:
@@ -149,15 +157,61 @@ def owners_in_heap(mem, heap, targets):
                     if j >= 0 and (off + j) % 8 == 0:
                         q = struct.unpack_from("<Q", buf, j)[0]
                         for d in ds:
+                            if q == d and d not in exact:
+                                exact[d] = off + j
                             if d - 0x2000 <= q <= d + 0x200 and d not in owner:
                                 owner[d] = off + j
                     i = buf.find(pat, i + 1)
+    # a pointer to the device itself says more than one into its range: a neighbouring track can point near it
+    owner.update(exact)
     return owner
+
+
+def owner_device(mem, dev_addrs, a, before=0x1000):
+    """The device a parameter at `a` belongs to: the nearest type pointer before it, or, with none in its memory
+    mapping within MAX_OWNER_GAP, the first one after it within `before` bytes (DISC). None if neither."""
+    m = mem.mapping_of(a)
+    same = lambda d: m is not None and m[0] <= d < m[1]  # noqa: E731
+    i = bisect.bisect_right(dev_addrs, a) - 1
+    if i >= 0 and a - dev_addrs[i] <= MAX_OWNER_GAP and same(dev_addrs[i]):
+        return dev_addrs[i]
+    if i + 1 < len(dev_addrs) and dev_addrs[i + 1] - a <= before and same(dev_addrs[i + 1]):
+        return dev_addrs[i + 1]
+    return None
+
+
+def find_materials(mem):
+    """Where each track's material choice is, track 1 first (read it as a little-endian uint32 and look it up in
+    MATERIALS), or [] unless exactly four are found."""
+    tag = b"octaves\x00"
+    hits = []
+    for lo, hi in mem.heap():
+        for off in range(lo, hi, CHUNK):
+            try:
+                buf = mem.read(off, min(CHUNK + 0x28, hi - off))  # a little overlap: a match across the edge
+            except OSError:
+                continue
+            i = buf.find(tag, 0x20)
+            while i != -1 and i - 0x20 < CHUNK:
+                a = off + i - 0x20
+                v, one, zero, ptr, n = struct.unpack_from("<IIQQQ", buf, i - 0x20)
+                if v in MATERIALS and one == 1 and zero == 0 and ptr == a + 0x20 and n == 7:
+                    hits.append(a)
+                i = buf.find(tag, i + 1)
+    return sorted(hits) if len(hits) == 4 else []
+
+
+def read_material(mem, addr):
+    """A track's material ("disc", "tape", "poly", "bypass"), or None for a value that isn't one."""
+    return MATERIALS.get(struct.unpack("<I", mem.read(addr, 4))[0])
 
 
 def locate(mem, log=lambda *a: None):
     """All parameters with their track (1-4, 0 = whole project) and device. Returns [Param]."""
-    params = sorted(a for a, _ in mem.scan({struct.pack("<Q", mem.base + PARAM_VT): "param"}))
+    vts = {struct.pack("<Q", mem.base + vt): struct.pack("<Q", mem.base + vt) for vt in PARAM_VTS}
+    found = mem.scan(vts)
+    vt_of = dict(found)
+    params = sorted(vt_of)
     if len(params) < MIN_PARAMS:
         raise RuntimeError(f"found {len(params)} parameters, expected over {MIN_PARAMS}: another S-4 OS version?")
     devices = find_devices(mem, params)
@@ -185,14 +239,13 @@ def locate(mem, log=lambda *a: None):
         key = mem.std_string(a + KEY_OFF).replace(" ", "_")
         value = struct.unpack("<f", mem.read(a + VALUE_OFF, 4))[0]
         if key in MIXER_KEYS:
-            out.append(Param(a, key, "mixer", 0, value))
+            out.append(Param(a, key, "mixer", 0, value, vt_of[a]))
             continue
-        i = bisect.bisect_right(dev_addrs, a) - 1
-        if i < 0 or a - dev_addrs[i] > MAX_OWNER_GAP:
+        d = owner_device(mem, dev_addrs, a)
+        if d is None:
             continue  # modulators, Perform, devices without a known type pointer: not handled yet
-        d = dev_addrs[i]
         if dev_track.get(d):
-            out.append(Param(a, key, dev_name[d], dev_track[d], value))
+            out.append(Param(a, key, dev_name[d], dev_track[d], value, vt_of[a]))
     return out
 
 
@@ -208,6 +261,8 @@ if __name__ == "__main__":
     c = collections.Counter((p.track, p.device) for p in ps)
     for k in sorted(c):
         print(f"  T{k[0]} {k[1]:7s} {c[k]}")
+    mats = find_materials(mem)
+    print("materials:", ", ".join(f"T{t} {read_material(mem, a)} @ {a:#x}" for t, a in enumerate(mats, 1)) or "not found")
     if len(sys.argv) > 1:
         for p in ps:
             if sys.argv[1] in f"{p.device}.{p.key}":

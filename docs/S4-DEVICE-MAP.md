@@ -258,6 +258,7 @@ The app opens **raw MIDI** ports by name (libremidi; the log says "Opening MIDI 
     - POLY, MOSAIC, RING, DEFORM, the resonator, the sends and most TAPEs are in the heap in track order.
     - VAST and one TAPE are in separate mmapped blocks, but each is pointed to from inside its track's heap block.
     - The four DISCs (mmapped) have no pointer to their marker. By address they seem to be allocated top-down like VAST (track 1 highest): unconfirmed.
+  - **Which material a track has loaded** (`track.material.selected` in `project.json`: 0 DISC, 1 TAPE, 2 POLY, 4 BYPASS). Each track has a uint32 in the heap that holds it, followed by the uint32 1, 8 zero bytes and the `std::string` `"octaves"` (the start of the track's settings). The four are 0x3F00 apart, track 1 first. Found on 2026-12-01 by watching the heap while the material was switched by hand: the word followed TAPE, POLY, BYPASS and DISC on track 1, and track 2's own word followed its switches while track 1's stayed put. `s4mem.find_materials()` finds them by that pattern; the MIDI bridge uses them to send only the loaded material's values.
   - **Screen copies:** the GUI keeps its own objects (type `+0x8d72a0`, 2017 of them, with the displayed text and screen coordinates). These are not the parameters.
   - The probe scripts are in [device/memprobe](../device/memprobe). `refs.py` (who points at what) takes about 5 min, so it is for working out the layout only, not for use at run time.
 - **Watching the app:**

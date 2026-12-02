@@ -73,6 +73,26 @@ class RouterTest(unittest.TestCase):
         w.watched[0].last_cc = 100
         self.assertEqual(w.snapshot(), [bytes([0xBF, 7, 100])])
 
+    def test_only_the_loaded_material_is_sent(self):
+        W = bridge.Watched
+        w = bridge.MemWatcher.__new__(bridge.MemWatcher)
+        w.watched = [W(0, 1, 46, [], "T1 disc.speed", track=1, material="disc"),
+                     W(0, 1, 46, [], "T1 tape.speed", track=1, material="tape"),
+                     W(0, 1, 62, [], "T1 mosaic.pitch", track=1)]
+        for x, v in zip(w.watched, (10, 20, 30)):
+            x.last_cc = v
+        w.mat = {}  # choice unknown: everything
+        self.assertEqual(w.snapshot(), [bytes([0xB0, 46, 10]), bytes([0xB0, 46, 20]), bytes([0xB0, 62, 30])])
+        w.mat = {1: "tape"}
+        self.assertEqual(w.snapshot(), [bytes([0xB0, 46, 20]), bytes([0xB0, 62, 30])])
+        self.assertEqual(w.snapshot(materials=True)[0], bytes([0xBD, 102, 1]))  # ch 14, CC 102 = T1, 1 = TAPE
+        w.mat = {1: "bypass"}
+        self.assertEqual(w.snapshot(), [bytes([0xB0, 62, 30])])
+
+    def test_material_message(self):
+        self.assertEqual(bridge.material_msg(4, "poly"), bytes([0xBD, 105, 2]))
+        self.assertEqual(bridge.material_msg(2, "bypass"), bytes([0xBD, 103, 4]))
+
     def test_echo_off(self):
         r = bridge.Router(echo=False)
         self.assertEqual(r.handle("trs", bytes([0xB0, 46, 1])), [("app_trs", bytes([0xB0, 46, 1]))])

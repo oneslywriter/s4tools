@@ -253,7 +253,14 @@
   };
   // A CC that came back from the S-4 (sent by a controller on its TRS jacks, through the MIDI bridge): the S-4
   // has the value already, so Live only shows it.
+  // The bridge also says which material each track has loaded (channel 14, CC 102-105 for tracks 1-4: 0 DISC,
+  // 1 TAPE, 2 POLY, 4 BYPASS; device/midi-bridge), ahead of that material's values.
+  const BRIDGE_MATERIAL = { 0: 'DISC', 1: 'TAPE', 2: 'POLY', 4: 'BYPASS' };
   S4.on('s4-cc', (ch, cc, v) => {
+    if (ch === 14 && cc >= 102 && cc <= 105) {
+      if (BRIDGE_MATERIAL[v]) ctl.setDevice(cc - 102, 'material', BRIDGE_MATERIAL[v]);
+      return;
+    }
     const id = ctl.idFor(ch, cc);
     if (id) ctl.set(id, v, { send: false, src: 's4' });
   });

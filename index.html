@@ -14,15 +14,14 @@
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/s4.css">
   <script>
-    // the look and the theme before anything is drawn (Settings > Theme; "system" follows the OS)
+    // the theme before anything is drawn (Settings > Theme; "system" follows the OS). css/s4.css is scoped to
+    // data-look="screen", the only look.
     (function () {
-      let t = 'system', l = 'screen';
+      let t = 'system';
       try { t = JSON.parse(localStorage.getItem('s4tools.theme') || '"system"'); } catch (e) { /* the default */ }
-      try { l = JSON.parse(localStorage.getItem('s4tools.look') || '"screen"'); } catch (e) { /* the default */ }
-      if (!/^(screen|panel|classic)$/.test(l)) l = 'screen';
       const dark = matchMedia('(prefers-color-scheme: dark)').matches;
-      document.documentElement.dataset.look = l;
-      document.documentElement.dataset.theme = t === 'system' || !t ? (l === 'classic' ? (dark ? 'dark' : 'light') : dark ? 's4black' : 's4white') : t;
+      document.documentElement.dataset.look = 'screen';
+      document.documentElement.dataset.theme = t === 'system' || !t ? (dark ? 's4black' : 's4white') : t;
     })();
   </script>
 </head>

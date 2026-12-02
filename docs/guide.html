@@ -14,15 +14,14 @@
     // the app's theme (Settings > Theme), before anything is drawn; "system" follows the OS
     (function () {
       const apply = () => {
-        let t = 'system', l = 'screen';
+        let t = 'system';
         try { t = JSON.parse(localStorage.getItem('s4tools.theme') || '"system"'); } catch (e) { /* the default */ }
-        try { l = JSON.parse(localStorage.getItem('s4tools.look') || '"screen"'); } catch (e) { /* the default */ }
         const dark = matchMedia('(prefers-color-scheme: dark)').matches;
-        document.documentElement.dataset.theme = t === 'system' || !t ? (l === 'classic' ? (dark ? 'dark' : 'light') : dark ? 's4black' : 's4white') : t;
+        document.documentElement.dataset.theme = t === 'system' || !t ? (dark ? 's4black' : 's4white') : t;
       };
       apply();
       matchMedia('(prefers-color-scheme: dark)').addEventListener('change', apply);
-      addEventListener('storage', e => { if (e.key === 's4tools.theme' || e.key === 's4tools.look') apply(); });
+      addEventListener('storage', e => { if (e.key === 's4tools.theme') apply(); });
     })();
   </script>
   <style>

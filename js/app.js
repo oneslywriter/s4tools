@@ -8,7 +8,7 @@
   const els = {};
 
   // Colour themes (css/themes.css). The stored choice may be "system", which follows the OS: S-4 Black or
-  // S-4 White in the S-4 looks, Paper or Night in Classic. index.html applies it before the first paint.
+  // S-4 White. index.html applies it before the first paint.
   const dark = matchMedia('(prefers-color-scheme: dark)');
   S4.theme = {
     LIST: [
@@ -26,7 +26,7 @@
       const t = S4.store.get('theme', 'system');
       return S4.theme.LIST.some(x => x.id === t) ? t : 'system';
     },
-    resolve: t => (t !== 'system' ? t : S4.look.get() === 'classic' ? (dark.matches ? 'dark' : 'light') : dark.matches ? 's4black' : 's4white'),
+    resolve: t => (t !== 'system' ? t : dark.matches ? 's4black' : 's4white'),
     apply() {
       document.documentElement.dataset.theme = S4.theme.resolve(S4.theme.get());
       S4.emit('theme');
@@ -37,24 +37,6 @@
     },
   };
   dark.addEventListener('change', () => { if (S4.theme.get() === 'system') S4.theme.apply(); });
-
-  // Looks (css/s4.css): the S-4's screen, its front panel, or the classic page. data-look on <html>.
-  S4.look = {
-    LIST: [
-      { id: 'screen', label: 'Screen' },
-      { id: 'panel', label: 'Panel' },
-      { id: 'classic', label: 'Classic' },
-    ],
-    get() {
-      const l = S4.store.get('look', 'screen');
-      return S4.look.LIST.some(x => x.id === l) ? l : 'screen';
-    },
-    set(l) {
-      S4.store.set('look', l);
-      document.documentElement.dataset.look = l;
-      S4.theme.apply();
-    },
-  };
 
   function buildHeader() {
     const hdr = document.getElementById('hdr');

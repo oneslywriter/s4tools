@@ -571,7 +571,7 @@
     const lane = h('div', { class: `blane tc${i}` + (CR.sel.track === i ? ' sel' : '') + (mx.mute || (anySolo && !mx.solo) ? ' muted' : '') });
     lane.addEventListener('pointerdown', () => selectTrack(i));
 
-    const mat = h('button', { class: 'mat', title: 'What the track plays: DISC, TAPE or POLY, or BYPASS for live input' }, tr.device, S4.icon('chev'));
+    const mat = h('button', { class: 'mat', title: 'What the track plays: DISC, TAPE or POLY, or BYPASS for live input' }, ['DISC', 'TAPE', 'POLY'].includes(tr.device) ? S4.icon('s4' + tr.device, 'mat-ico') : null, tr.device, S4.icon('chev'));
     mat.addEventListener('click', () => S4.menu(mat, MATERIALS.map(d => ({ label: d, value: d, checked: d === tr.device, hint: d === 'BYPASS' ? 'live input' : null })), v => {
       tr.device = v;
       if (!A.canStretch(tr) && tr.tempo === 'stretch') tr.tempo = 'sync'; // POLY plays notes, no tempo

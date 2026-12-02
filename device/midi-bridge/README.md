@@ -7,6 +7,8 @@ A small service that runs on the S-4 itself and sits between the S-4 app and its
 
 **Changes made on the S-4 itself.** The S-4 app sends no CC when its own knobs turn (tested on OS 2.2.0, see [docs/S4-DEVICE-MAP.md](../../docs/S4-DEVICE-MAP.md) §9). So the bridge reads the app's parameter values from its memory (`s4mem.py`, read-only), and sends a CC out of both ports when one changes. That covers the device parameters and the mixer that have CCs (`s4cc-bridge.json`, 83 of them). Modulators, Perform macros and rate/time-type parameters aren't covered yet.
 
+**Which material.** DISC, TAPE and POLY use the same CC numbers, so the bridge sends only the values of the material a track has loaded. It reads each track's choice from memory too and tells s4tools with a CC of its own, on USB only: channel 14, CC 102-105 for tracks 1-4, value 0 DISC, 1 TAPE, 2 POLY, 4 BYPASS. When a track switches, that message goes out first, then the new material's values, and Live switches the track's MATERIAL tile to match.
+
 **Everything at once.** A Tune Request (`0xF6`) from either port asks the bridge for the current value of every parameter it knows. It answers on that port with one CC each, and the app never sees the request. s4tools sends it when it connects to the S-4, so Live shows the S-4's real settings straight away. Web MIDI can send `0xF6` without SysEx permission.
 
 MIDI clock, Start and Stop from the S-4 pass through as before.

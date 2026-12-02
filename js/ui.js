@@ -205,9 +205,8 @@
         add('circle', 'k-step', { cx: x.toFixed(2), cy: y.toFixed(2), r: 0.9 });
       }
     }
-    add('circle', 'k-cap', { cx: 20, cy: 20, r: 11 }); // the encoder's cap (Panel look)
     const arc = add('path', 'k-arc'), ptr = add('path', 'k-ptr');
-    // the same value as a bar, as the S-4's screen draws it (Screen look; css/s4.css shows one or the other)
+    // the same value as a bar, as the S-4's screen draws it (css/s4.css shows the bar and hides the dial)
     const bfill = h('i', { class: 'k-bfill' }), bmark = h('i', { class: 'k-bmark' });
     const bar = h('span', { class: 'k-bar' }, bfill, bmark);
     const val = h('span', { class: 'k-val' });
@@ -266,7 +265,7 @@
       S4.capture(el, e.pointerId);
       el.classList.add('drag');
       const move = ev => {
-        const d = (lastY - ev.clientY) + (ev.clientX - lastX) * (document.documentElement.dataset.look === 'screen' ? 1 : 0.5);
+        const d = (lastY - ev.clientY) + (ev.clientX - lastX);
         lastY = ev.clientY;
         lastX = ev.clientX;
         f = S4.clamp(f + d / (ev.shiftKey ? 900 : 180), 0, 1);

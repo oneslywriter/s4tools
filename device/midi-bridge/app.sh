@@ -2,7 +2,7 @@
 # === LAUNCHER APP ===
 # id: s4-midi-bridge
 # name: s4tools MIDI bridge
-# version: 1.0.0
+# version: 1.0.2
 # type: library
 # description: Sits between the S-4 app and its MIDI ports, so s4tools and TRS controllers see the S-4's values.
 # requires: launcher>=1.0.0

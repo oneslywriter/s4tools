@@ -15,6 +15,11 @@ other changed.
 The S-4 app itself sends no CC when its own knobs turn. So the bridge also reads the app's parameter values
 from its memory (s4mem.py, read-only) and sends a CC out of both ports when one changes on the S-4.
 
+DISC, TAPE and POLY share their CC numbers, so only the material a track has loaded sends its values. The
+bridge reads each track's choice as well and tells s4tools on USB, never on TRS, with a CC of its own:
+channel 14 (MATERIAL_CH), CC 102-105 for tracks 1-4, value 0 DISC, 1 TAPE, 2 POLY, 4 BYPASS. A switch sends
+that, then the new material's values.
+
 A Tune Request (0xF6) from either real port asks for everything at once: the bridge answers on that port with
 the current value of every parameter it knows, as CCs, and the app never sees the request. s4tools sends it
 when it connects, so it shows the S-4's real settings straight away. (Web MIDI can send 0xF6 without SysEx
@@ -246,11 +251,21 @@ def nearest_cc(values, v):
     return best
 
 
-class Watched:
-    __slots__ = ("addr", "ch", "cc", "values", "last_v", "last_cc", "name")
+MATERIAL_CH = 14     # the bridge's own message to s4tools: a track's material
+MATERIAL_CC = 102    # + track - 1
+MATERIAL_VALUE = {"disc": 0, "tape": 1, "poly": 2, "bypass": 4}
 
-    def __init__(self, addr, ch, cc, values, name):
-        self.addr, self.ch, self.cc, self.values, self.name = addr, ch, cc, values, name
+
+def material_msg(track, material):
+    return bytes([0xB0 | (MATERIAL_CH - 1), MATERIAL_CC + track - 1, MATERIAL_VALUE[material]])
+
+
+class Watched:
+    __slots__ = ("addr", "ch", "cc", "values", "last_v", "last_cc", "name", "vt", "track", "material")
+
+    def __init__(self, addr, ch, cc, values, name, vt=b"", track=0, material=None):
+        self.addr, self.ch, self.cc, self.values, self.name, self.vt = addr, ch, cc, values, name, vt
+        self.track, self.material = track, material  # material: "disc" / "tape" / "poly" for their parameters
         self.last_v = None
         self.last_cc = None
 
@@ -267,8 +282,8 @@ class MemWatcher(threading.Thread):
         super().__init__(daemon=True)
         self.router, self.out, self.wake = router, out, wake
         self.table = json.load(open(os.path.join(HERE, "s4cc-bridge.json")))["params"]
-        self.vt = None
         self.watched = []
+        self.mat = {}  # track -> its loaded material; empty when the choice wasn't found (then all are sent)
 
     def run(self):
         import s4mem
@@ -287,9 +302,25 @@ class MemWatcher(threading.Thread):
                 log("memory:", type(e).__name__, e)
                 time.sleep(10)
 
-    def snapshot(self):
-        """CC messages for the current value of every watched parameter (empty until they are found)."""
-        return [bytes([0xB0 | (w.ch - 1), w.cc, w.last_cc]) for w in list(self.watched) if w.last_cc is not None]
+    def loaded(self, w):
+        """Whether w's device is in use: always, except a material the track hasn't loaded."""
+        mat = getattr(self, "mat", {})
+        return w.material is None or not mat or mat.get(w.track) == w.material
+
+    def snapshot(self, materials=False):
+        """CC messages for the current value of every watched parameter of a loaded device (empty until they are
+        found), led by each track's material message when `materials` (for s4tools on USB)."""
+        mat = dict(getattr(self, "mat", {}))
+        msgs = [material_msg(t, m) for t, m in sorted(mat.items())] if materials else []
+        return msgs + [bytes([0xB0 | (w.ch - 1), w.cc, w.last_cc]) for w in list(self.watched)
+                       if w.last_cc is not None and self.loaded(w)]
+
+    def send(self, msg, dsts=("usb", "trs")):
+        self.out.put((msg, dsts))
+        try:
+            os.write(self.wake, b"x")
+        except BlockingIOError:
+            pass  # the main loop has a wake-up pending already
 
     def watch(self, pid):
         s4mem = self.s4mem
@@ -297,36 +328,57 @@ class MemWatcher(threading.Thread):
         mem = s4mem.Memory(pid)
         try:
             params = s4mem.locate(mem, log=lambda *a: log("memory:", *a))
-            self.vt = struct.pack("<Q", mem.base + s4mem.PARAM_VT)
             watched = []
             for p in params:
                 name = f"{p.device}.{p.key}"
                 row = self.table.get(name)
                 if not row:
                     continue
-                w = Watched(p.addr, row["ch"] or p.track, row["cc"], row["values"], f"T{p.track} {name}")
+                w = Watched(p.addr, row["ch"] or p.track, row["cc"], row["values"], f"T{p.track} {name}", p.vt,
+                            p.track, p.device if p.device in ("disc", "tape", "poly") else None)
                 w.last_v = p.value
                 w.last_cc = nearest_cc(w.values, p.value)
                 watched.append(w)
+            mat_addrs = s4mem.find_materials(mem)
+            self.mat = {t: s4mem.read_material(mem, a) for t, a in enumerate(mat_addrs, 1)}
             self.watched = watched
             spans = self.spans(watched)
             log(f"memory: watching {len(watched)} of {len(params)} parameters ({time.monotonic() - t0:.0f} s)")
+            log("memory: materials " + " ".join(f"T{t} {m}" for t, m in self.mat.items()) if self.mat
+                else "memory: the material choice wasn't found; sending DISC, TAPE and POLY values alike")
+            for t in self.mat:  # s4tools may be listening already
+                self.send(material_msg(t, self.mat[t]), ("usb",))
             next_check = time.monotonic() + self.CHECK_EVERY
             while True:
                 time.sleep(self.POLL)
                 try:
+                    self.poll_materials(mem, mat_addrs)
                     self.poll(mem, spans)
                 except OSError:
                     log("memory: the app went away")
                     return
                 if time.monotonic() >= next_check:
                     next_check = time.monotonic() + self.CHECK_EVERY
-                    if s4mem.app_pid() != pid or any(mem.read(w.addr, 8) != self.vt for w in watched[::25]):
+                    if s4mem.app_pid() != pid or any(mem.read(w.addr, 8) != w.vt for w in watched[::25]):
                         log("memory: the app restarted or its parameters moved; looking again")
                         return
         finally:
             self.watched = []
+            self.mat = {}
             mem.close()
+
+    def poll_materials(self, mem, addrs):
+        """A track that switched material: say so to s4tools, then send the new material's values."""
+        for t, a in enumerate(addrs, 1):
+            m = self.s4mem.read_material(mem, a)
+            if m is None or m == self.mat.get(t):
+                continue
+            log(f"memory: T{t} {self.mat.get(t)} -> {m}")
+            self.mat[t] = m
+            self.send(material_msg(t, m), ("usb",))
+            for w in list(self.watched):
+                if w.track == t and w.material == m and w.last_cc is not None:
+                    self.send(bytes([0xB0 | (w.ch - 1), w.cc, w.last_cc]))
 
     @staticmethod
     def spans(watched, gap=0x4000):
@@ -355,13 +407,11 @@ class MemWatcher(threading.Thread):
                 if cc == w.last_cc:
                     continue
                 w.last_cc = cc
+                if not self.loaded(w):
+                    continue  # a material the track hasn't loaded: its CCs would set the loaded one's knobs
                 if self.router.recently_in(w.ch, w.cc, cc):
                     continue  # the S-4 following a CC that came from USB or TRS: both sides know it
-                self.out.put(bytes([0xB0 | (w.ch - 1), w.cc, cc]))
-                try:
-                    os.write(self.wake, b"x")
-                except BlockingIOError:
-                    pass  # the main loop has a wake-up pending already
+                self.send(bytes([0xB0 | (w.ch - 1), w.cc, cc]))
 
 
 def main():
@@ -390,7 +440,7 @@ def main():
 
     def dump(port):
         """Every known value out of one port: the S-4's parameters, then CCs from controllers it doesn't cover."""
-        msgs = watcher.snapshot() if watcher else []
+        msgs = watcher.snapshot(materials=port == "usb") if watcher else []
         seen = {(m[0], m[1]) for m in msgs}
         for (ch, cc), v in list(router.values.items()):
             if (0xB0 | (ch - 1), cc) not in seen:
@@ -414,11 +464,11 @@ def main():
                 pass
             while True:
                 try:
-                    msg = from_memory.get_nowait()
+                    msg, dsts = from_memory.get_nowait()
                 except queue.Empty:
                     break
-                ports["usb"].write(msg)
-                ports["trs"].write(msg)
+                for d in dsts:
+                    ports[d].write(msg)
         for fd in ready:
             if fd == wake_r:
                 continue

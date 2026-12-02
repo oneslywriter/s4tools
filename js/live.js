@@ -133,9 +133,11 @@
 
   function lane(t) {
     const n = t + 1;
-    return h('div', { class: `lane tc${t}` + (S4.ctl.effectiveMuted(t) ? ' muted' : '') },
+    const sel = !macros && st.sel.track === t;
+    return h('div', { class: `lane tc${t}` + (sel ? ' sel' : '') + (S4.ctl.effectiveMuted(t) ? ' muted' : '') },
       h('div', { class: 'lane-head' },
-        h('button', { class: 'lane-name', title: `Track ${n} (key ${n})`, onclick: () => S4.ctl.select(t) }, 'T' + n),
+        // the track's key: its shape with the number in it, filled while the track is picked
+        h('button', { class: 'lane-name', title: `Track ${n} (key ${n})`, 'aria-label': `Track ${n}`, onclick: () => S4.ctl.select(t) }, h('span', { class: 'lane-no' }, n)),
         h('div', { class: 'lane-btns' },
           S4.tbutton(`btn.mute.${t}`, 'M', { cls: 'sq', title: `Mute track ${n}` }),
           S4.tbutton(`btn.solo.${t}`, 'S', { cls: 'sq', title: `Solo track ${n}` })),
@@ -158,8 +160,8 @@
     const off = S4.ctl.isBypassed(t, slot.id);
     const sel = !macros && st.sel.mod < 0 && st.sel.track === t && st.sel.slot === slot.id;
     return h('button', { class: 'tile' + (sel ? ' sel' : '') + (off || !dev ? ' off' : ''), onclick: () => { split.focus(); S4.ctl.select(t, slot.id); } },
-      h('span', { class: 'tile-slot' }, slot.label),
-      h('span', { class: 'tile-dev' }, dev || 'Empty', off ? h('span', { class: 'tag-off' }, 'OFF') : null),
+      h('span', { class: 'tile-slot' }, S4.icon('s4' + slot.id), slot.label),
+      h('span', { class: 'tile-dev' }, ['DISC', 'TAPE', 'POLY'].includes(dev) ? S4.icon('s4' + dev) : null, dev || 'Empty', off ? h('span', { class: 'tag-off' }, 'OFF') : null),
       ids.length ? skyline(ids) : h('span', { class: 'sky-note' }, dev === 'BYPASS' ? 'live input' : 'not set'));
   }
 

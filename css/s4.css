@@ -1,140 +1,24 @@
-/* The S-4 looks (Settings > Theme > Look), on top of style.css; data-look on <html>, colours from themes.css.
-   Screen: the page drawn like the S-4's display. Flat cells on black, IBM Plex Mono in light capitals, the
-     selection inverted, every value a bar under its name, soft keys for buttons.
-   Panel: the page drawn like the S-4's front panel. A matte enclosure, soft square pads with small lower-case
-     labels, encoders; whatever the S-4 would show on its display (the inspectors, the Library, dialogs and
-     menus) is drawn as the display, set into the panel.
-   Classic is style.css alone. */
+/* The page drawn like the S-4's display, on top of style.css; colours from themes.css. Flat cells on black,
+   IBM Plex Mono in light capitals, the selection inverted, every value a bar under its name, soft keys for buttons.
+   data-look="screen" on <html> (index.html) scopes it. */
 
-/* ---------- both looks ---------- */
-[data-look="screen"], [data-look="panel"] { --r: 3px; --r-sm: 3px; }
+[data-look="screen"] { --r: 3px; --r-sm: 3px; }
 
-/* the four tracks carry the shapes of the S-4's track keys, in their colours */
-.tc0 { --shape: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 4.5 20.5 19.5h-17z" fill="none" stroke="black" stroke-width="2.4" stroke-linejoin="round"/></svg>'); }
-.tc1 { --shape: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" fill="none" stroke="black" stroke-width="2.4"/></svg>'); }
-.tc2 { --shape: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M7.7 4.8h8.6l4.3 7.2-4.3 7.2H7.7L3.4 12z" fill="none" stroke="black" stroke-width="2.4" stroke-linejoin="round"/></svg>'); }
-.tc3 { --shape: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.6" fill="none" stroke="black" stroke-width="2.4"/></svg>'); }
-:is([data-look="screen"], [data-look="panel"]) :is(.lane-name, .insp-title > .lbl)::before {
+/* the four tracks carry the shapes of the S-4's track keys: the glyphs of its display font (Torso Display,
+   U+A006-A009 outlined, U+A01B-A01E filled) */
+.tc0 { --shape: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 872 766"><path d="M824 766L48 766Q28 766 14 752Q0 738 0 718Q0 706 6 695Q6 695 104 526Q201 358 298 190L395 22Q408 0 436 0Q464 0 477 22L866 695Q872 706 872 718Q872 738 858 752Q844 766 825 766L824 766ZM130 671L742 671L436 141L130 671Z"/></svg>'); --shape-f: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 872 766"><path d="M824 766L48 766Q28 766 14 752Q0 738 0 718Q0 706 6 695Q6 695 104 526Q201 358 298 190L395 22Q408 0 436 0Q464 0 477 22L866 695Q872 706 872 718Q872 738 858 752Q844 766 825 766L824 766Z"/></svg>'); }
+.tc1 { --shape: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 778 778"><path d="M731 778L47 778Q28 778 14 764Q0 750 0 731L0 47Q0 28 14 14Q28 0 47 0L47 0L47 0L48 0L48 0L48 0L48 0L48 0L48 0L49 0L49 0L49 0L50 0L50 0L50 0L51 0L51 0L52 0L52 0L53 0L53 0L54 0L54 0L55 0L55 0L56 0L56 0L57 0L58 0L58 0L59 0L60 0L60 0L61 0L62 0L63 0L63 0L64 0L65 0L66 0L67 0L68 0L69 0L70 0L71 0L72 0L73 0L74 0L75 0L76 0L77 0L78 0L79 0L80 0L81 0L82 0L83 0L84 0L85 0L86 0L87 0L88 0L89 0L90 0L91 0L92 0L93 0L94 0L95 0L96 0L97 0L98 0L99 0L100 0L101 0L102 0L103 0L104 0L105 0L106 0L107 0L108 0L109 0L110 0L111 0L112 0L113 0L114 0L115 0L116 0L117 0L118 0L119 0L120 0L121 0L122 0L123 0L124 0L125 0L126 0L127 0L128 0L129 0L130 0L131 0L132 0L133 0L134 0L135 0L136 0L137 0L138 0L139 0L140 0L141 0L142 0L143 0L144 0L145 0L146 0L147 0L148 0L149 0L150 0L151 0L152 0L153 0L154 0L155 0L156 0L157 0L158 0L159 0L160 0L161 0L162 0L163 0L164 0L165 0L166 0L167 0L168 0L170 0L171 0L172 0L173 0L174 0L175 0L176 0L177 0L178 0L179 0L180 0L181 0L182 0L183 0L185 0L186 0L187 0L188 0L189 0L190 0L191 0L192 0L193 0L195 0L196 0L197 0L198 0L199 0L200 0L201 0L202 0L204 0L205 0L206 0L207 0L208 0L209 0L211 0L212 0L213 0L214 0L215 0L216 0L218 0L219 0L220 0L221 0L222 0L224 0L225 0L226 0L227 0L228 0L230 0L231 0L232 0L233 0L234 0L236 0L237 0L238 0L239 0L241 0L242 0L243 0L244 0L246 0L247 0L248 0L249 0L251 0L252 0L253 0L254 0L256 0L257 0L258 0L259 0L261 0L262 0L263 0L265 0L266 0L267 0L268 0L270 0L271 0L272 0L274 0L275 0L276 0L278 0L279 0L280 0L282 0L283 0L284 0L286 0L287 0L288 0L289 0L291 0L292 0L294 0L295 0L296 0L298 0L299 0L300 0L302 0L303 0L304 0L306 0L307 0L308 0L310 0L311 0L313 0L314 0L315 0L317 0L318 0L319 0L321 0L322 0L324 0L325 0L326 0L328 0L329 0L331 0L332 0L333 0L335 0L336 0L338 0L339 0L341 0L342 0L343 0L345 0L346 0L348 0L349 0L351 0L352 0L354 0L355 0L356 0L358 0L359 0L361 0L362 0L364 0L365 0L367 0L368 0L370 0L371 0L372 0L374 0L375 0L377 0L378 0L380 0L381 0L383 0L384 0L386 0L387 0L389 0L390 0L392 0L393 0L395 0L396 0L398 0L399 0L401 0L402 0L404 0L405 0L407 0L408 0L410 0L412 0L413 0L415 0L416 0L418 0L419 0L421 0L422 0L424 0L425 0L427 0L429 0L430 0L432 0L433 0L435 0L436 0L438 0L439 0L441 0L443 0L444 0L446 0L447 0L449 0L450 0L452 0L454 0L455 0L457 0L458 0L460 0L462 0L463 0L465 0L466 0L468 0L470 0L471 0L473 0L474 0L476 0L478 0L479 0L481 0L483 0L484 0L486 0L487 0L489 0L491 0L492 0L494 0L496 0L497 0L499 0L501 0L502 0L504 0L506 0L507 0L509 0L510 0L512 0L514 0L515 0L517 0L519 0L520 0L522 0L524 0L526 0L527 0L529 0L531 0L532 0L534 0L536 0L537 0L539 0L541 0L542 0L544 0L546 0L547 0L549 0L551 0L553 0L554 0L556 0L558 0L559 0L561 0L563 0L565 0L566 0L568 0L570 0L572 0L573 0L575 0L577 0L578 0L580 0L582 0L584 0L585 0L587 0L589 0L591 0L592 0L594 0L596 0L598 0L600 0L601 0L603 0L605 0L607 0L608 0L610 0L612 0L614 0L615 0L617 0L619 0L621 0L623 0L624 0L626 0L628 0L630 0L632 0L633 0L635 0L637 0L639 0L641 0L642 0L644 0L646 0L648 0L650 0L652 0L653 0L655 0L657 0L659 0L661 0L663 0L664 0L666 0L668 0L670 0L672 0L674 0L675 0L677 0L679 0L681 0L683 0L685 0L687 0L689 0L690 0L692 0L694 0L696 0L698 0L700 0L702 0L704 0L705 0L707 0L709 0L711 0L713 0L715 0L717 0L719 0L720 0L722 0L731 0Q750 0 764 14Q778 28 778 47L778 731Q778 750 764 764Q750 778 731 778ZM95 683L683 683L683 95L95 95L95 683Z"/></svg>'); --shape-f: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 778 778"><path d="M731 778L47 778Q28 778 14 764Q0 750 0 731L0 47Q0 28 14 14Q28 0 47 0L47 0L47 0L48 0L48 0L48 0L48 0L48 0L48 0L49 0L49 0L49 0L50 0L50 0L50 0L51 0L51 0L52 0L52 0L53 0L53 0L54 0L54 0L55 0L55 0L56 0L56 0L57 0L58 0L58 0L59 0L60 0L60 0L61 0L62 0L63 0L63 0L64 0L65 0L66 0L67 0L68 0L69 0L70 0L71 0L72 0L73 0L74 0L75 0L76 0L77 0L78 0L79 0L80 0L81 0L82 0L83 0L84 0L85 0L86 0L87 0L88 0L89 0L90 0L91 0L92 0L93 0L94 0L95 0L96 0L97 0L98 0L99 0L100 0L101 0L102 0L103 0L104 0L105 0L106 0L107 0L108 0L109 0L110 0L111 0L112 0L113 0L114 0L115 0L116 0L117 0L118 0L119 0L120 0L121 0L122 0L123 0L124 0L125 0L126 0L127 0L128 0L129 0L130 0L131 0L132 0L133 0L134 0L135 0L136 0L137 0L138 0L139 0L140 0L141 0L142 0L143 0L144 0L145 0L146 0L147 0L148 0L149 0L150 0L151 0L152 0L153 0L154 0L155 0L156 0L157 0L158 0L159 0L160 0L161 0L162 0L163 0L164 0L165 0L166 0L167 0L168 0L170 0L171 0L172 0L173 0L174 0L175 0L176 0L177 0L178 0L179 0L180 0L181 0L182 0L183 0L185 0L186 0L187 0L188 0L189 0L190 0L191 0L192 0L193 0L195 0L196 0L197 0L198 0L199 0L200 0L201 0L202 0L204 0L205 0L206 0L207 0L208 0L209 0L211 0L212 0L213 0L214 0L215 0L216 0L218 0L219 0L220 0L221 0L222 0L224 0L225 0L226 0L227 0L228 0L230 0L231 0L232 0L233 0L234 0L236 0L237 0L238 0L239 0L241 0L242 0L243 0L244 0L246 0L247 0L248 0L249 0L251 0L252 0L253 0L254 0L256 0L257 0L258 0L259 0L261 0L262 0L263 0L265 0L266 0L267 0L268 0L270 0L271 0L272 0L274 0L275 0L276 0L278 0L279 0L280 0L282 0L283 0L284 0L286 0L287 0L288 0L289 0L291 0L292 0L294 0L295 0L296 0L298 0L299 0L300 0L302 0L303 0L304 0L306 0L307 0L308 0L310 0L311 0L313 0L314 0L315 0L317 0L318 0L319 0L321 0L322 0L324 0L325 0L326 0L328 0L329 0L331 0L332 0L333 0L335 0L336 0L338 0L339 0L341 0L342 0L343 0L345 0L346 0L348 0L349 0L351 0L352 0L354 0L355 0L356 0L358 0L359 0L361 0L362 0L364 0L365 0L367 0L368 0L370 0L371 0L372 0L374 0L375 0L377 0L378 0L380 0L381 0L383 0L384 0L386 0L387 0L389 0L390 0L392 0L393 0L395 0L396 0L398 0L399 0L401 0L402 0L404 0L405 0L407 0L408 0L410 0L412 0L413 0L415 0L416 0L418 0L419 0L421 0L422 0L424 0L425 0L427 0L429 0L430 0L432 0L433 0L435 0L436 0L438 0L439 0L441 0L443 0L444 0L446 0L447 0L449 0L450 0L452 0L454 0L455 0L457 0L458 0L460 0L462 0L463 0L465 0L466 0L468 0L470 0L471 0L473 0L474 0L476 0L478 0L479 0L481 0L483 0L484 0L486 0L487 0L489 0L491 0L492 0L494 0L496 0L497 0L499 0L501 0L502 0L504 0L506 0L507 0L509 0L510 0L512 0L514 0L515 0L517 0L519 0L520 0L522 0L524 0L526 0L527 0L529 0L531 0L532 0L534 0L536 0L537 0L539 0L541 0L542 0L544 0L546 0L547 0L549 0L551 0L553 0L554 0L556 0L558 0L559 0L561 0L563 0L565 0L566 0L568 0L570 0L572 0L573 0L575 0L577 0L578 0L580 0L582 0L584 0L585 0L587 0L589 0L591 0L592 0L594 0L596 0L598 0L600 0L601 0L603 0L605 0L607 0L608 0L610 0L612 0L614 0L615 0L617 0L619 0L621 0L623 0L624 0L626 0L628 0L630 0L632 0L633 0L635 0L637 0L639 0L641 0L642 0L644 0L646 0L648 0L650 0L652 0L653 0L655 0L657 0L659 0L661 0L663 0L664 0L666 0L668 0L670 0L672 0L674 0L675 0L677 0L679 0L681 0L683 0L685 0L687 0L689 0L690 0L692 0L694 0L696 0L698 0L700 0L702 0L704 0L705 0L707 0L709 0L711 0L713 0L715 0L717 0L719 0L720 0L722 0L731 0Q750 0 764 14Q778 28 778 47L778 731Q778 750 764 764Q750 778 731 778Z"/></svg>'); }
+.tc2 { --shape: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 868 764"><path d="M627 764L241 764Q213 764 200 740L6 405Q0 394 0 382Q0 369 6 358Q6 358 54 274Q103 191 151 107L200 24Q213 0 241 0L627 0Q655 0 668 24L862 359Q868 370 868 382Q868 395 862 406Q862 406 814 490Q765 573 717 657L668 740Q655 764 627 764ZM268 669L600 669L765 382L600 95L268 95L103 382L268 669Z"/></svg>'); --shape-f: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 868 764"><path d="M627 764L241 764Q213 764 200 740L6 405Q0 394 0 382Q0 369 6 358Q6 358 54 274Q103 191 151 107L200 24Q213 0 241 0L627 0Q655 0 668 24L862 359Q868 370 868 382Q868 395 862 406Q862 406 814 490Q765 573 717 657L668 740Q655 764 627 764Z"/></svg>'); }
+.tc3 { --shape: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 824 824"><path d="M412 824Q300 824 205 769Q110 714 55 619Q0 524 0 412Q0 300 55 205Q110 110 205 55Q300 0 412 0Q524 0 619 55Q714 110 769 205Q824 300 824 412Q824 524 769 619Q714 714 619 769Q524 824 412 824ZM412 95Q281 95 188 188Q95 281 95 412Q95 543 188 636Q281 729 412 729Q543 729 636 636Q729 543 729 412Q729 281 636 188Q543 95 412 95Z"/></svg>'); --shape-f: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 824 824"><path d="M412 824Q300 824 205 769Q110 714 55 619Q0 524 0 412Q0 300 55 205Q110 110 205 55Q300 0 412 0Q524 0 619 55Q714 110 769 205Q824 300 824 412Q824 524 769 619Q714 714 619 769Q524 824 412 824Z"/></svg>'); }
+[data-look="screen"] :is(.lane-name, .insp-title > .lbl)::before {
   content: ''; display: inline-block; width: .78em; height: .78em; margin-right: .38em; vertical-align: -.04em;
   background: var(--kc); -webkit-mask: var(--shape) center / contain no-repeat; mask: var(--shape) center / contain no-repeat;
 }
-:is([data-look="screen"], [data-look="panel"]) :is(.lv-insp:not([class*="tc"]), .bd-insp:not([class*="tc"])) .insp-title > .lbl::before { display: none; }
+[data-look="screen"] :is(.lv-insp:not([class*="tc"]), .bd-insp:not([class*="tc"])) .insp-title > .lbl::before { display: none; }
 
-/* ---------- Panel: the enclosure ---------- */
-[data-look="panel"][data-theme="s4black"] {
-  --bg: #252525; --card: #2f2f2f; --card2: #222222; --field: #1b1b1b; --sel: #383838;
-  --ink: #d6d6d6; --ink2: #ababab; --mute: #8e8e8e; --faint: #4f4f4f; --rule: #1a1a1a; --rule2: #3a3a3a;
-  --pad-hi: rgba(255, 255, 255, .07); --pad-lo: #121212; --cap: #3c3c3e; --bezel: #1b1b1b;
-}
-[data-look="panel"][data-theme="s4white"] {
-  --bg: #e7e4dd; --card: #f3f1ec; --card2: #ddd9d0; --field: #fbfaf7; --sel: #ebe8e1;
-  --ink: #34332f; --ink2: #55534e; --mute: #6f6c66; --faint: #b7b3a9; --rule: #cbc6bb; --rule2: #bdb8ad;
-  --pad-hi: rgba(255, 255, 255, .9); --pad-lo: #b5b0a4; --cap: #a3a3a5; --bezel: #d3cfc6;
-}
-[data-look="panel"] { --pad-hi: rgba(255, 255, 255, .06); --pad-lo: rgba(0, 0, 0, .35); --cap: var(--sel); --bezel: var(--rule2); }
-/* the display set into the panel: the screen's own colours */
-[data-look="panel"][data-theme="s4black"] :is(.lv-insp, .bd-insp, .bd-lib, .modal, .menu, .pop) {
-  --bg: #121212; --card: #1a1a1a; --card2: #161616; --field: #222222; --sel: #2a2a2a;
-  --ink: #d0d0d0; --ink2: #b0b0b0; --mute: #8a8a8a; --faint: #555555; --rule: #262626; --rule2: #333333;
-}
-[data-look="panel"][data-theme="s4white"] :is(.lv-insp, .bd-insp, .bd-lib, .modal, .menu, .pop) {
-  --bg: #f0f0f0; --card: #f7f7f7; --card2: #f3f3f3; --field: #fcfcfc; --sel: #e1e1e1;
-  --ink: #383838; --ink2: #575757; --mute: #747474; --faint: #b4b4b4; --rule: #dddddd; --rule2: #ababab;
-}
-
-[data-look="panel"] {
-  & body { background: var(--bg); }
-  /* engraved lines between the parts of the panel */
-  & #hdr, & #subbar, & .lv-top { background: var(--bg); border-bottom: 1px solid var(--rule); box-shadow: 0 1px 0 var(--pad-hi); }
-  & .lv-bottom { border-top: 1px solid var(--rule); box-shadow: inset 0 1px 0 var(--pad-hi); }
-  & .lv-master, & .transport { border-left: 1px solid var(--rule); box-shadow: inset 1px 0 0 var(--pad-hi); }
-  & .tbar-sep { background: var(--rule); box-shadow: 1px 0 0 var(--pad-hi); }
-
-  /* silkscreen: small, lower case */
-  & :is(.btn, .tb, .vtab, .seg button, .tile-slot, .lv-master > .lbl, .scn-btn > .lbl, .pads-head .lbl, .recbar .lbl, .lane-mix .k-label, .bl-mix .k-label, .lv-master .k-label, .recbar .k-label) { text-transform: lowercase; }
-  & .wordmark { font-weight: 400; letter-spacing: 0; }
-
-  /* soft square pads */
-  & :is(.btn, .tb, .seg button, .vtab, .scn-box, .pad, .tile, .mat, .lib-search, .proj-name) {
-    border: 0; border-radius: 5px; background: linear-gradient(180deg, color-mix(in srgb, var(--card) 93%, #fff 7%), var(--card));
-    box-shadow: inset 0 1px 0 var(--pad-hi), 0 1px 0 var(--pad-lo), 0 2px 5px color-mix(in srgb, var(--pad-lo) 60%, transparent);
-    color: var(--ink2);
-  }
-  & :is(.btn, .tb, .seg button, .vtab):hover:not(:disabled, .on, .primary, .recording, .armed) { background: linear-gradient(180deg, color-mix(in srgb, var(--sel) 93%, #fff 7%), var(--sel)); color: var(--ink); }
-  & :is(.btn, .tb, .seg button, .vtab, .pad, .tile):active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 1px 0 var(--pad-hi), 0 0 0 var(--pad-lo); }
-  & .proj-name, & .lib-search { background: var(--field); box-shadow: inset 0 1px 3px var(--pad-lo); }
-  & .btn.sm, & .tb.sm { border-radius: 4px; }
-  & .seg { gap: 4px; border: 0; background: none; overflow: visible; }
-  & .seg button { border-left: 0; }
-  & .vtabs { gap: 6px; align-self: center; }
-  & .vtab { height: 32px; padding: 0 16px; font-size: 13px; }
-  & .vtab.on::after { display: none; }
-  & .transport .tb { background: linear-gradient(180deg, color-mix(in srgb, var(--card) 93%, #fff 7%), var(--card)); }
-  & .scn-box { padding: 2px; }
-  & .scn-btn:hover { background: var(--sel); }
-  & .ib { border-radius: 4px; }
-  /* lit: the pad's light comes on */
-  & :is(.btn, .tb, .vtab, .seg button).on, & .vtab.on, & .seg button.on, & .btn.primary, & .pad.cur {
-    background: var(--ink); color: var(--bg);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 1px 0 var(--pad-lo), 0 0 14px color-mix(in srgb, var(--ink) 30%, transparent);
-  }
-  & .learn.on { background: var(--learn); color: var(--on-accent); box-shadow: 0 0 16px color-mix(in srgb, var(--learn) 55%, transparent); }
-  & .tb[data-target="btn.rec"].on, & .tb.trec.on, & .rec-pc.recording, & .rec-arm.recording { background: var(--rec); color: var(--on-accent); box-shadow: 0 0 16px color-mix(in srgb, var(--rec) 55%, transparent); }
-  & .hw.on { background: var(--ok); color: var(--on-accent); box-shadow: 0 0 16px color-mix(in srgb, var(--ok) 50%, transparent); }
-  & .rec-arm.armed { background: var(--warn); color: var(--on-accent); }
-  & .rec-arm.armed.beat1 { background: var(--ink); color: var(--bg); }
-  & .btn.inv.on { background: var(--learn); color: var(--on-accent); }
-
-  /* lanes: rows of the panel, the tiles its device pads */
-  & .lv-lanes, & .bd-lanes { gap: 0; padding-top: 4px; }
-  & :is(.lane, .blane) { background: none; border: 0; border-radius: 0; border-bottom: 1px solid var(--rule); box-shadow: 0 1px 0 var(--pad-hi); padding: 10px 0; }
-  & :is(.lane, .blane):last-child { border-bottom: 0; box-shadow: none; }
-  & :is(.lane-head, .bl-head) { border-right: 0; }
-  & .lane-name { font: 300 20px var(--mono); color: var(--ink); }
-  & .tiles { gap: 8px; padding: 2px 8px; }
-  & .tile { padding: 8px 9px 7px; border-radius: 6px; }
-  & .tile:hover:not(.sel) { background: linear-gradient(180deg, color-mix(in srgb, var(--sel) 93%, #fff 7%), var(--sel)); }
-  & .tile-slot { font-size: 11px; letter-spacing: 0; color: var(--mute); }
-  & .tile-dev { font: 400 12px var(--mono); letter-spacing: .05em; color: var(--ink); }
-  & .sky i { border-radius: 1px; opacity: .9; box-shadow: 0 0 4px color-mix(in srgb, var(--lc) 45%, transparent); }
-  /* the picked pad lights up in its track's colour */
-  & .tile.sel { background: linear-gradient(180deg, color-mix(in srgb, var(--sel) 93%, #fff 7%), var(--sel)); box-shadow: inset 0 1px 0 var(--pad-hi), 0 0 0 1.5px var(--lc), 0 0 18px color-mix(in srgb, var(--lc) 40%, transparent); }
-  & :is(.lane-mix, .bl-mix) { border-left: 0; }
-  & .blane.sel { box-shadow: inset 3px 0 0 var(--lc); }
-  & .bl-wave { border: 0; border-radius: 4px; background: var(--field); box-shadow: inset 0 1px 3px var(--pad-lo); }
-  & .bl-wave.empty { border: 1px dashed var(--rule2); box-shadow: none; background: none; }
-  & .bl-main { padding: 4px 10px; }
-  & .tag { border: 0; background: var(--sel); border-radius: 3px; }
-
-  /* encoders: a cap in a thin ring of light */
-  & .knob .k-cap { display: inline; fill: var(--cap); stroke: var(--pad-lo); stroke-width: .8; }
-  & .knob .k-track { stroke: var(--pad-lo); stroke-width: 2.2; }
-  & .knob .k-arc { stroke-width: 2.2; }
-  & .knob .k-label { font-size: 10.5px; color: var(--mute); letter-spacing: .02em; }
-  & .lv-master .knob .k-cap, & .recbar .knob .k-cap { display: none; }
-
-  /* the recorder runs along the bottom of the panel */
-  & .recbar { background: none; border: 0; border-radius: 0; padding: 0; }
-  & .rec-ch { background: var(--field); box-shadow: inset 0 1px 2px var(--pad-lo); }
-  & .rec-sep { background: var(--rule); box-shadow: 1px 0 0 var(--pad-hi); }
-
-  /* scene pads */
-  & .bd-pads { border-bottom: 1px solid var(--rule); box-shadow: 0 1px 0 var(--pad-hi); }
-  & .bd-pads .padgrid, & .scn-pop .padgrid { gap: 5px; }
-  & .pad { font: 400 10px var(--mono); }
-  & .pad.used { color: var(--ink); }
-
-  /* the display, set into the panel */
-  & :is(.lv-insp, .bd-insp, .bd-lib) { margin: 10px; border: 0; border-radius: 7px; overflow: hidden; background: var(--bg); box-shadow: 0 0 0 1px var(--pad-lo), 0 0 0 6px var(--bezel), 0 0 0 7px var(--rule); }
-  & .lv-insp { margin-left: 4px; }
-  & .bd-lib { margin-right: 6px; }
-  & .bd-insp { margin-left: 6px; }
-  & .lv-grip { margin: 0; }
-  & .modal { border: 0; box-shadow: 0 0 0 6px var(--bezel), 0 0 0 7px var(--pad-lo), var(--shadow); }
-}
-
-/* ---------- the display: the whole page in Screen, the inspectors and dialogs in Panel ---------- */
-[data-look="screen"], [data-look="panel"] :is(.lv-insp, .bd-insp, .bd-lib, .modal, .menu, .pop) {
+/* ---------- the display ---------- */
+/* :root keeps these rules as strong as style.css's two-class rules (the lane mixer's knob width, for one) */
+[data-look="screen"]:root {
   font-family: var(--mono); font-weight: 300;
 
   /* capitals, as the S-4 writes them */
@@ -148,7 +32,9 @@
   & :is(.btn, .tb).on, & .btn.primary { background: var(--ink); color: var(--bg); }
   & .btn.primary:hover:not(:disabled) { background: var(--ink2); }
   & .learn.on { background: var(--learn); color: var(--on-accent); }
-  & .tb[data-target="btn.rec"].on, & .tb.trec.on, & .rec-pc.recording, & .rec-arm.recording { background: var(--rec); color: var(--on-accent); }
+  /* recording: inverted like any lit key, not red; the dot follows the text colour */
+  & .tb[data-target="btn.rec"].on, & .tb.trec.on, & .rec-pc.recording, & .rec-arm.recording { background: var(--ink); color: var(--bg); }
+  & :is(.tb[data-target="btn.rec"], .tb.trec, .rec-pc, .rec-arm) .dot { background: currentColor; }
   & .hw.on { background: var(--ok); color: var(--on-accent); }
   & .rec-arm.armed { background: var(--warn); color: var(--on-accent); }
   & .rec-arm.armed.beat1 { background: var(--ink); color: var(--bg); }
@@ -235,14 +121,14 @@
   & .swatch.on { box-shadow: 0 0 0 2px var(--ink); }
   & .sw-in { border: 0; border-radius: 3px; }
 }
-[data-look="panel"] :is(.lv-insp, .bd-insp, .bd-lib) { color: var(--ink); }
 
-/* ---------- Screen: the rest of the page ---------- */
+/* ---------- the rest of the page ---------- */
 [data-look="screen"] {
   & body { font: 300 13px/1.45 var(--mono); }
   & #hdr, & #subbar { border-bottom: 0; background: var(--bg); }
   & .brand .ico { width: 30px; height: 30px; border-radius: 3px; background: var(--ink); }
   & .brand .ico svg { height: 17px; }
+  & .brand .ico svg rect { fill: var(--bg); }
   & .wordmark { font: 300 19px var(--mono); letter-spacing: .02em; }
   & .vtabs { gap: 3px; align-self: center; }
   & .vtab { height: 30px; padding: 0 16px; border-radius: 3px; background: var(--card); color: var(--ink2); font: 400 12.5px var(--mono); text-transform: uppercase; letter-spacing: .05em; }
@@ -252,7 +138,6 @@
   & .transport { border-left: 0; }
   & .transport .tb { background: var(--card); }
   & .transport .tb.on { background: var(--ink); color: var(--bg); }
-  & .transport .tb[data-target="btn.rec"].on { background: var(--rec); color: var(--on-accent); }
   & .tempo { font-size: 13px; }
   & .set-dot { box-shadow: 0 0 0 2px var(--card); }
   & .tbar-sep { background: var(--rule2); }
@@ -266,6 +151,14 @@
   & :is(.lane, .blane) { gap: 4px; background: none; border: 0; border-radius: 0; }
   & :is(.lane-head, .bl-head, .lane-mix, .bl-mix, .bl-main) { border: 0; border-radius: 3px; background: var(--card); }
   & .lane-name { font: 300 20px var(--mono); color: var(--ink); letter-spacing: 0; }
+  /* the track's key: its shape with the number in it, filled while the track is picked */
+  & .lane .lane-name { position: relative; display: grid; place-items: center; width: 100%; height: 46px; padding: 0; font: 400 16px var(--mono); }
+  & .lane .lane-name::before { content: ''; position: absolute; inset: 0; width: auto; height: auto; margin: 0; background: var(--ink); -webkit-mask: var(--shape) center / contain no-repeat; mask: var(--shape) center / contain no-repeat; }
+  & .lane .lane-name:hover::before { opacity: .7; }
+  & .lane-no { position: relative; }
+  & .tc0 .lane-no { top: 7px; } /* a triangle's middle sits low */
+  & .lane.sel .lane-name { color: var(--bg); }
+  & .lane.sel .lane-name::before { -webkit-mask-image: var(--shape-f); mask-image: var(--shape-f); opacity: 1; }
   & :is(.lane-head, .bl-head) .tb { background: var(--sel); }
   & :is(.lane-head, .bl-head) .tb.on { background: var(--ink); }
   & .tiles { gap: 4px; padding: 0; }
@@ -273,6 +166,11 @@
   & .tile:hover:not(.sel) { background: var(--sel); }
   & .tile-slot { font-size: 10.5px; color: var(--mute); }
   & .tile-dev { font-size: 13px; font-weight: 400; }
+  /* the S-4's slot and material icons */
+  & :is(.tile-slot, .tile-dev, .mat) .ico { margin-right: 5px; vertical-align: -1px; }
+  & .tile-slot .ico svg { height: 9px; }
+  & .tile-dev .ico svg { height: 11px; }
+  & .mat .mat-ico svg { height: 10px; }
   & .sky i { background: var(--ink); opacity: .55; border-radius: 0; }
   & .tile.sel { background: var(--ink); color: var(--bg); box-shadow: none; }
   & .tile.sel .tile-slot { color: color-mix(in srgb, var(--bg) 75%, var(--ink)); }
@@ -312,6 +210,7 @@
   & .blane.sel { box-shadow: none; }
   & .blane.sel .bl-head { background: var(--ink); color: var(--bg); }
   & .blane.sel .bl-head .lane-name { color: var(--bg); }
+  & .blane.sel .bl-head .lane-name::before { background: var(--bg); }
   & .blane.sel .bl-head .mat { color: var(--ink); }
   & .blane.drag { box-shadow: 0 0 0 2px var(--learn); background: none; }
   & .bl-wave { --kc: var(--ink); border: 0; border-radius: 2px; background: var(--bg); }
@@ -330,17 +229,16 @@
 }
 /* the inspector's knobs: two to a row while it is narrow, four (an S-4 page) once it has the room */
 @container insp (min-width: 520px) {
-  [data-look="screen"] .lv-insp .kgrid, [data-look="panel"] .lv-insp .kgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-  :is([data-look="screen"], [data-look="panel"]) .lv-insp .knob { padding: 12px 12px 14px; gap: 10px 6px; }
-  :is([data-look="screen"], [data-look="panel"]) .lv-insp .knob .k-bar { height: 16px; }
-  :is([data-look="screen"], [data-look="panel"]) .lv-insp .knob :is(.k-label, .k-val) { font-size: 12.5px; }
+  [data-look="screen"] .lv-insp .kgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  [data-look="screen"] .lv-insp .knob { padding: 12px 12px 14px; gap: 10px 6px; }
+  [data-look="screen"] .lv-insp .knob .k-bar { height: 16px; }
+  [data-look="screen"] .lv-insp .knob :is(.k-label, .k-val) { font-size: 12.5px; }
 }
 @container insp (min-width: 860px) {
-  :is([data-look="screen"], [data-look="panel"]) .lv-insp .knob { padding: 16px 14px 18px; gap: 12px 6px; }
-  :is([data-look="screen"], [data-look="panel"]) .lv-insp .knob .k-bar { height: 20px; }
-  :is([data-look="screen"], [data-look="panel"]) .lv-insp .knob :is(.k-label, .k-val) { font-size: 13.5px; }
+  [data-look="screen"] .lv-insp .knob { padding: 16px 14px 18px; gap: 12px 6px; }
+  [data-look="screen"] .lv-insp .knob .k-bar { height: 20px; }
+  [data-look="screen"] .lv-insp .knob :is(.k-label, .k-val) { font-size: 13.5px; }
 }
-[data-look="panel"] .lv-insp .kgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 /* compact lanes keep the mixer rows readable */
 @container lanes (max-width: 860px) {
   [data-look="screen"] .lane { grid-template-columns: 76px minmax(0, 1fr) 150px; }
@@ -349,4 +247,19 @@
   [data-look="screen"] .lane-mix { flex-direction: row; gap: 10px; }
   [data-look="screen"] .lane-mix .knob { grid-template-columns: auto minmax(20px, 1fr); grid-template-areas: "label val" "bar bar"; gap: 4px; }
   [data-look="screen"] .lane { grid-template-columns: 70px minmax(0, 1fr); }
+}
+
+/* short windows (a laptop, or Windows display scaling at 150-200%): slimmer bars and lane heads, so all four
+   lanes fit without scrolling. */
+@media (max-height: 720px) {
+  #hdr { height: 42px; }
+  :is(html, [data-look]) .lv-top { padding-top: 4px; padding-bottom: 4px; }
+  :is(html, [data-look]) .lv-bottom { padding-top: 4px; padding-bottom: 6px; }
+  :is(html, [data-look]) .recbar { height: 40px; }
+  :is(html, [data-look]) .lv-lanes { gap: 6px; padding-top: 6px; padding-bottom: 6px; }
+  :is(html, [data-look]) .lane-head { padding-top: 5px; padding-bottom: 5px; gap: 3px; }
+  :is(html, [data-look]) .lane-name { font-size: 16px; line-height: 1.25; }
+  [data-look="screen"] .lane .lane-name { height: 30px; font-size: 13px; }
+  [data-look="screen"] .tc0 .lane-no { top: 4px; }
+  :is(html, [data-look]) .lane-btns .tb.sq { height: 21px; }
 }
