@@ -119,8 +119,20 @@
     S4.saveState();
     S4.emit('device');
     S4.emit('mutes');
+    askS4();
     return true;
   };
+
+  // The file isn't the last word: with the MIDI bridge on the S-4 (device/midi-bridge), the S-4's own values
+  // replace the file's. Ask for them once the S-4 has had a moment to load the scene; they arrive as CCs
+  // (state.js, 's4-cc'), and a value the bridge doesn't read keeps the file's. Without the bridge the S-4
+  // ignores the request.
+  let askTimer = 0;
+  function askS4() {
+    clearTimeout(askTimer);
+    askTimer = setTimeout(() => { if (S4.midi.connected()) S4.midi.requestState(); }, F.ASK_DELAY);
+  }
+  F.ASK_DELAY = 600; // ms
 
   S4.on('scene', n => { if (F.settings.on) F.apply(n - 1); });
 })(window.S4);

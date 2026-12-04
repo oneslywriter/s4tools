@@ -1930,6 +1930,7 @@
       saveProj();
       renderAll();
       S4.follow.fresh(); // the next scene launched from Live takes this project's mixer and macros
+      if (S4.midi.connected()) S4.midi.requestState(); // and the S-4's own values, where the MIDI bridge reads them
       const used = r.proj.scenes.filter(sc => !isEmpty(sc)).length;
       if (!opts.quiet) {
         report('S-4 project opened', [
