@@ -159,9 +159,12 @@
     const dev = st.tracks[t].devices[slot.id], ids = S4.ctl.paramIds(t, slot.id);
     const off = S4.ctl.isBypassed(t, slot.id);
     const sel = !macros && st.sel.mod < 0 && st.sel.track === t && st.sel.slot === slot.id;
+    // top down: the slot, its device, and the S-4's icon for it (a material's own, else the slot's)
+    const ico = ['DISC', 'TAPE', 'POLY'].includes(dev) ? 's4' + dev : 's4' + slot.id;
     return h('button', { class: 'tile' + (sel ? ' sel' : '') + (off || !dev ? ' off' : ''), onclick: () => { split.focus(); S4.ctl.select(t, slot.id); } },
-      h('span', { class: 'tile-slot' }, S4.icon('s4' + slot.id), slot.label),
-      h('span', { class: 'tile-dev' }, ['DISC', 'TAPE', 'POLY'].includes(dev) ? S4.icon('s4' + dev) : null, dev || 'Empty', off ? h('span', { class: 'tag-off' }, 'OFF') : null),
+      h('span', { class: 'tile-slot' }, slot.label),
+      h('span', { class: 'tile-dev' }, dev || 'Empty', off ? h('span', { class: 'tag-off' }, 'OFF') : null),
+      S4.icon(ico, 'tile-ico'),
       ids.length ? skyline(ids) : h('span', { class: 'sky-note' }, dev === 'BYPASS' ? 'live input' : 'not set'));
   }
 
@@ -177,7 +180,9 @@
       class: 'tile' + (sel ? ' sel' : ''),
       title: tr.modTypes.map((k, m) => `MOD ${m + 1}: ${k}`).join('\n'),
       onclick: () => { split.focus(); S4.ctl.select(t, null, st.sel.track === t && st.sel.mod >= 0 ? st.sel.mod : 0); },
-    }, h('span', { class: 'tile-slot' }, 'MODS'), h('span', { class: 'tile-dev' }, tr.modTypes.map(k => SHORT[k] || k).join(' ')), skyline(ids));
+    }, h('span', { class: 'tile-slot' }, 'MODS'),
+      h('span', { class: 'tile-dev tile-mods' }, tr.modTypes.map(k => h('span', null, SHORT[k] || k))), // 2 x 2: MOD 1 top left
+      skyline(ids));
   }
 
   // ---------- inspector ----------
