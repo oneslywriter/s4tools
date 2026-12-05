@@ -7,18 +7,25 @@
   const app = S4.app = { view: saved === 'build' || saved === 'creator' ? 'build' : 'live' };
   const els = {};
 
-  // Colour themes (css/themes.css): the S-4's screen, black or white. The stored choice may be "system", which
-  // follows the OS. index.html applies it before the first paint.
+  // Colour themes (css/themes.css): Black and White, the S-4's screen, and six more. The stored choice may be
+  // "system", which follows the OS: Black or White. index.html applies it before the first paint.
   const dark = matchMedia('(prefers-color-scheme: dark)');
+  const OLD = { s4black: 'black', s4white: 'white' }; // the S-4 themes' earlier names
   S4.theme = {
     LIST: [
       { id: 'system', label: 'System', hint: 'Black or white, as your computer is set' },
       { id: 'black', label: 'Black' },
       { id: 'white', label: 'White' },
+      { id: 'light', label: 'Paper' },
+      { id: 'dark', label: 'Night' },
+      { id: 'mono', label: 'Mono' },
+      { id: 'chalk', label: 'Chalk' },
+      { id: 'slate', label: 'Slate' },
+      { id: 'meadow', label: 'Meadow' },
     ],
     get() {
       const t = S4.store.get('theme', 'system');
-      return S4.theme.LIST.some(x => x.id === t) ? t : 'system';
+      return S4.theme.LIST.some(x => x.id === (OLD[t] || t)) ? OLD[t] || t : 'system';
     },
     resolve: t => (t === 'system' ? (dark.matches ? 'black' : 'white') : t),
     apply() {

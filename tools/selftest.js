@@ -89,6 +89,9 @@
   const over = (top, bot) => [0, 1, 2].map(i => top[i] * top[3] + bot[i] * (1 - top[3])).concat(1);
   const tok = n => parseColor(getComputedStyle(document.documentElement).getPropertyValue(n));
   function bgOf(el) {
+    // the picked track's key is filled by its masked ::before (css/style.css): the number sits on that colour
+    const key = el.closest('.lane.sel .lane-name');
+    if (key) return parseColor(getComputedStyle(key, '::before').backgroundColor);
     const layers = [];
     for (let x = el; x && x.nodeType === 1; x = x.parentElement) {
       const c = parseColor(getComputedStyle(x).backgroundColor);

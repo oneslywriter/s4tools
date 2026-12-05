@@ -51,7 +51,7 @@ Open s4tools and allow MIDI. At the top right, a green dot on the Settings butto
 
 ## 2. Playing the S-4 live
 
-Live shows the S-4's four tracks as four coloured lanes.
+Live shows the S-4's four tracks as four lanes, each marked with the shape of its track key.
 
 **Along the top:**
 
@@ -71,7 +71,7 @@ Live shows the S-4's four tracks as four coloured lanes.
 - Its name is a menu. Set it to the device your S-4 really has in that slot, since MIDI can't tell s4tools, or change it on the S-4. For MODS, the menu sets each modulator's type (WAVE, RANDOM, FOLLOW, ADSR).
 - The three buttons switch the device off, put its knobs back to their defaults, and roll random values. Switching off turns its WET (or LEVEL) down to zero and remembers where it was, because MIDI has no bypass.
 
-**What the knobs show.** The S-4 never reports its knobs, so Live shows what s4tools last sent. When you pick a scene, **Follow the project** (on by default) moves the knobs to that scene's values in the Build project, so open your S-4's project in Build first. The mixer and the macros belong to the whole project, not to a scene, so Live takes them once: on the first scene you pick after exporting or opening a project. After that they stay as you set them, as they do on the S-4. **Settings › Scenes and transport › Resend** goes the other way and sends every value to the S-4.
+**What the knobs show.** The S-4 never reports its knobs, so Live shows what s4tools last sent. When you pick a scene, **Follow the project** (on by default) moves the knobs to that scene's values in the Build project, so open your S-4's project in Build first. The mixer and the macros belong to the whole project, not to a scene, so Live takes them once: on the first scene you pick after exporting or opening a project. After that they stay as you set them, as they do on the S-4. With the MIDI bridge installed on the S-4 (device/midi-bridge), Live then asks the S-4 for its own values, and they replace the project's wherever the bridge reads them. **Settings › Scenes and transport › Resend** goes the other way and sends every value to the S-4.
 
 **Units.** The knobs show values as the S-4 has them: dB, Hz, seconds, note lengths, semitones, percent. A knob starts at the exact value the project sets, or a fresh device's default. Once Live sends it a CC (you move it, reset it, or Resend), it shows what that CC sets on the S-4, on the measured curves. The two can differ by a hair: PAN starts at 0, but no CC gives exactly 0, so the middle CC reads +0.8. A **hollow pointer** means the knob shows the S-4's exact value; it fills in once Live has sent that knob a CC. Where a parameter has modes (a rate in FREE, a wet as a SEND, a speed in a scale), Live shows the mode the Build project sets; without a project, the S-4's default mode. DISC START and LENGTH show beats or seconds once the project's sample is known, and a share of the sample before. MAIN shows its CC, since an S-4 project doesn't store it.
 
@@ -165,7 +165,7 @@ Build makes a complete S-4 project: up to 128 scenes of four tracks each.
 
 ### Scenes
 
-The pads show the 128 scenes; coloured marks show which tracks have something in them.
+The pads show the 128 scenes; marks show which tracks have something in them.
 
 - **Click** a pad to work on that scene. While the preview plays, it changes over when the time comes.
 - **Double-click** to name it.
@@ -281,7 +281,7 @@ The sliders button at the top right. The categories down the left side each open
 |---|---|
 | **MIDI ports** | **S-4 output / S-4 input**: the MIDI ports. Left alone, s4tools finds the S-4 by name ("MIDI function" on Windows). **Controllers**: the inputs Learn and your control maps listen to. |
 | **Scenes and transport** | **Scene channel**: the channel for program changes (16 unless you changed it on the S-4). **Start / stop**: note C0 on channel 16 (the default), or MIDI start / stop. **Follow the project**: picking a scene in Live shows its values from the Build project. **Resend**: sends every value in Live to the S-4. |
-| **Theme** | Black or White, the S-4's screen and its white theme. System picks one to match your computer. The four tracks wear the shapes and colours of the S-4's track keys: triangle blue, square amber, hexagon green, circle red. |
+| **Theme** | s4tools is drawn like the S-4's display. The four tracks are told apart by the shapes of the S-4's track keys: triangle, square, hexagon and circle. **Colours:** Black and White (the S-4's screen and its white theme), Paper (light), Night (dark), Mono and Chalk (shades of grey), Slate and Meadow. System picks Black or White to match your computer. |
 | **MIDI monitor** | What went out and came in, newest first. |
 
 **Keys:** **Space** starts and stops the S-4 in Live and the preview in Build. In Live, **L** toggles Learn and **1–4** pick a track. **Esc** ends Learn and closes menus and windows.

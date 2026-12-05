@@ -8,7 +8,7 @@ Open the page in Chrome or Edge, plug the S-4 in over USB, and:
 - **Record** the S-4's main out to WAV files, or start a take on a threshold or after a pre-click, on the computer or on the S-4.
 - **Build**: make S-4 projects from your own samples. A Library to browse folders, 128 scene pads, lanes with tempo and key handling, effects, sends and modulators in the S-4's own units. Preview it in the browser or play it through the S-4 itself, then write the project straight onto the S-4's drive. Projects from the S-4 open back up for editing.
 
-Drawn like the S-4's own screen, in black or white (or System, to follow your computer), with the four tracks in the colours and shapes of its track keys.
+Drawn like the S-4's own screen, in Black or White (or System, to follow your computer) or six other colour themes, with the four tracks in the shapes of its track keys.
 
 The [guide](docs/GUIDE.md) explains setup, each view, recording, building, and what to do when something goes wrong.
 
@@ -35,6 +35,16 @@ python tools/check_schema.py "PROJECTS/MY SONG.s4project/project.json"
 ```bash
 python tools/s4doctor.py "D:/PROJECTS" --move-to "C:/s4-moved"
 ```
+
+## Inside the S-4
+
+[docs/S4-DEVICE-MAP.md](docs/S4-DEVICE-MAP.md) maps what runs inside the S-4 (a Raspberry Pi CM4 on Buildroot Linux): partitions, boot and updates, the services, the S-4 app, audio, MIDI, USB, the screen and panel, where user data lives, and the ways to run your own code on it. It was read over SSH and is the starting point for native ports.
+
+[device/midi-bridge](device/midi-bridge/README.md) is a small service for the S-4 itself. It shares CC values between the S-4's USB and TRS MIDI ports, so a controller on the TRS jacks and Live in s4tools follow each other's changes.
+
+[device/autobackup](device/autobackup/README.md) copies the S-4's projects to a USB stick in the background whenever one with an `S4-BACKUP` folder is plugged in. **Project > USB stick for the S-4** in Build gets a stick ready for it, or writes an S-4 USB installer (such as the Launcher's) onto a stick from its release zip.
+
+[device/backup](device/backup/s4-backup.sh) copies the S-4's whole eMMC to the computer and checks it. [docs/S4-SAFETY.md](docs/S4-SAFETY.md) says what was changed on the S-4, how to undo each part, and how to recover a broken S-4. [docs/S4-INTEGRATION.md](docs/S4-INTEGRATION.md) collects ideas for what s4tools could do next with the device.
 
 ## Measurements
 

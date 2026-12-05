@@ -374,6 +374,7 @@
       { label: 'Export to the S-4', hint: S4.drive.label, action: exportToS4 },
       { label: 'Open a project from the S-4…', action: openFromS4 },
       { label: 'Choose the S-4 folder…', action: chooseS4Folder },
+      { label: 'USB stick for the S-4…', hint: 'backup, installer', action: S4.stick.open },
       { sep: true },
     ] : [];
     S4.menu(anchor, [
@@ -570,7 +571,7 @@
     const lane = h('div', { class: `blane tc${i}` + (CR.sel.track === i ? ' sel' : '') + (mx.mute || (anySolo && !mx.solo) ? ' muted' : '') });
     lane.addEventListener('pointerdown', () => selectTrack(i));
 
-    const mat = h('button', { class: 'mat', title: 'What the track plays: DISC, TAPE or POLY, or BYPASS for live input' }, tr.device, S4.icon('chev'));
+    const mat = h('button', { class: 'mat', title: 'What the track plays: DISC, TAPE or POLY, or BYPASS for live input' }, ['DISC', 'TAPE', 'POLY'].includes(tr.device) ? S4.icon('s4' + tr.device, 'mat-ico') : null, tr.device, S4.icon('chev'));
     mat.addEventListener('click', () => S4.menu(mat, MATERIALS.map(d => ({ label: d, value: d, checked: d === tr.device, hint: d === 'BYPASS' ? 'live input' : null })), v => {
       tr.device = v;
       if (!A.canStretch(tr) && tr.tempo === 'stretch') tr.tempo = 'sync'; // POLY plays notes, no tempo
@@ -1929,6 +1930,7 @@
       saveProj();
       renderAll();
       S4.follow.fresh(); // the next scene launched from Live takes this project's mixer and macros
+      if (S4.midi.connected()) S4.midi.requestState(); // and the S-4's own values, where the MIDI bridge reads them
       const used = r.proj.scenes.filter(sc => !isEmpty(sc)).length;
       if (!opts.quiet) {
         report('S-4 project opened', [
