@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Threshold recording on the S-4 itself: listen to the S-4's input in JACK and press the S-4's REC the moment a
+sound crosses the threshold. No compiler needed: JACK and ALSA through ctypes (Python 3.13 is on the S-4).
+
+    python3 s4-thresh.py [--thresh -30] [--target t1|t2|t3|t4|main] [--hold 2] [--in PORT,PORT]
+                         [--dry-run] [--seconds N]
+
+s4tools does the same from the computer, and the S-4's take misses about the first 45 ms of the sound (the
+audio's way over USB, Chrome's blocks, the REC note's way back; VERIFY.md). Here the sound is seen within one
+JACK period (256 frames, 5.3 ms) and the REC note goes straight into the app's MIDI input: ALSA sequencer
+client 32:0, the virtual port the app reads as its USB MIDI while device/midi-bridge runs.
+
+--dry-run listens and logs but sends nothing. At the end it prints how long the audio callback took (the whole
+S-4 waits for it every period, so it has to stay far below 5.3 ms) and how many xruns JACK reported.
+"""
+import argparse
+import ctypes as C
+import gc
+import os
+import select
+import sys
+import time
+
+REC_CH = 16                     # the S-4's transport channel (js/ccmap.js)
+NOTE = {'main': 36, 't1': 37, 't2': 38, 't3': 39, 't4': 40}
+APP_IN = (32, 0)                # VirMIDI 4-0: what the app opens as "f_midi" while the bridge runs
+
+# ---------- JACK ----------
+jack = C.CDLL('libjack.so.0')
+PROCESS = C.CFUNCTYPE(C.c_int, C.c_uint32, C.c_void_p)
+XRUN = C.CFUNCTYPE(C.c_int, C.c_void_p)
+for name, res, args in [
+    ('jack_client_open', C.c_void_p, [C.c_char_p, C.c_int, C.POINTER(C.c_int)]),
+    ('jack_port_register', C.c_void_p, [C.c_void_p, C.c_char_p, C.c_char_p, C.c_ulong, C.c_ulong]),
+    ('jack_set_process_callback', C.c_int, [C.c_void_p, PROCESS, C.c_void_p]),
+    ('jack_set_xrun_callback', C.c_int, [C.c_void_p, XRUN, C.c_void_p]),
+    ('jack_activate', C.c_int, [C.c_void_p]),
+    ('jack_deactivate', C.c_int, [C.c_void_p]),
+    ('jack_client_close', C.c_int, [C.c_void_p]),
+    ('jack_connect', C.c_int, [C.c_void_p, C.c_char_p, C.c_char_p]),
+    ('jack_port_get_buffer', C.c_void_p, [C.c_void_p, C.c_uint32]),
+    ('jack_get_sample_rate', C.c_uint32, [C.c_void_p]),
+    ('jack_get_buffer_size', C.c_uint32, [C.c_void_p]),
+    ('jack_last_frame_time', C.c_uint32, [C.c_void_p]),
+    ('jack_frame_time', C.c_uint32, [C.c_void_p]),
+]:
+    f = getattr(jack, name)
+    f.restype, f.argtypes = res, args
+JackNoStartServer, JackPortIsInput = 0x01, 0x1
+AUDIO = b'32 bit float mono audio'
+
+
+# ---------- ALSA sequencer: send a note tap to the app ----------
+class SeqOut:
+    """One event at a time, direct (no queue). snd_seq_event_t is 28 bytes: type, flags, tag, queue, time (8),
+    source (2), dest (2), data (12; a note is channel, note, velocity, off_velocity, duration)."""
+    NOTEON, NOTEOFF, QUEUE_DIRECT = 6, 7, 253
+
+    def __init__(self, dest):
+        self.a = C.CDLL('libasound.so.2')
+        self.a.snd_seq_open.argtypes = [C.POINTER(C.c_void_p), C.c_char_p, C.c_int, C.c_int]
+        self.a.snd_seq_create_simple_port.argtypes = [C.c_void_p, C.c_char_p, C.c_uint, C.c_uint]
+        self.a.snd_seq_set_client_name.argtypes = [C.c_void_p, C.c_char_p]
+        self.a.snd_seq_event_output_direct.argtypes = [C.c_void_p, C.c_void_p]
+        self.seq = C.c_void_p()
+        if self.a.snd_seq_open(C.byref(self.seq), b'default', 1, 0) < 0:  # SND_SEQ_OPEN_OUTPUT
+            raise OSError('snd_seq_open failed')
+        self.a.snd_seq_set_client_name(self.seq, b's4-thresh')
+        # SND_SEQ_PORT_CAP_READ | SUBS_READ, SND_SEQ_PORT_TYPE_MIDI_GENERIC | APPLICATION
+        self.port = self.a.snd_seq_create_simple_port(self.seq, b'out', 0x1 | 0x20, (1 << 1) | (1 << 20))
+        if self.port < 0:
+            raise OSError('snd_seq_create_simple_port failed')
+        self.dest = dest
+
+    def note(self, typ, ch, note, vel):
+        ev = (C.c_ubyte * 28)()
+        ev[0], ev[3] = typ, self.QUEUE_DIRECT
+        ev[13] = self.port                      # source port (the client is filled in by ALSA)
+        ev[14], ev[15] = self.dest
+        ev[16], ev[17], ev[18] = ch - 1, note, vel
+        r = self.a.snd_seq_event_output_direct(self.seq, ev)
+        if r < 0:
+            raise OSError(f'snd_seq_event_output_direct: {r}')
+
+    def tap(self, ch, note):
+        self.note(self.NOTEON, ch, note, 127)
+        self.note(self.NOTEOFF, ch, note, 0)
+
+
+def db(x):
+    return 10 ** (x / 20)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap.add_argument('--thresh', type=float, default=-30, help='dBFS (default -30)')
+    ap.add_argument('--target', choices=sorted(NOTE), default='t1')
+    ap.add_argument('--hold', type=float, default=2, help='seconds of quiet that end the take (0: by hand)')
+    ap.add_argument('--in', dest='ports', default='system:capture_1,system:capture_2')
+    ap.add_argument('--dry-run', action='store_true', help="listen and log, don't press REC")
+    ap.add_argument('--seconds', type=float, default=0, help='stop after this long (0: run until killed)')
+    o = ap.parse_args()
+
+    seq = None if o.dry_run else SeqOut(APP_IN)
+    status = C.c_int()
+    client = jack.jack_client_open(b's4-thresh', JackNoStartServer, C.byref(status))
+    if not client:
+        sys.exit(f'jack_client_open failed (status {status.value:#x}): is jackd running?')
+    sr, bs = jack.jack_get_sample_rate(client), jack.jack_get_buffer_size(client)
+    srcs = [p.strip().encode() for p in o.ports.split(',') if p.strip()]
+    ports = [jack.jack_port_register(client, f'in_{i + 1}'.encode(), AUDIO, JackPortIsInput, 0) for i in range(len(srcs))]
+
+    thr, quiet_frames = db(o.thresh), int(o.hold * sr)
+    rfd, wfd = os.pipe()
+    os.set_blocking(wfd, False)
+    st = {'armed': True, 'taking': False, 'quiet': 0, 'peak': 0.0, 'n': 0, 'sum': 0.0, 'max': 0.0, 'xruns': 0,
+          'fired_at': 0}
+    arrays = {}
+    clock = time.perf_counter
+
+    def process(nframes, _arg):
+        t = clock()
+        arr_t = arrays.get(nframes) or arrays.setdefault(nframes, C.c_float * nframes)
+        pk = 0.0
+        for p in ports:
+            v = arr_t.from_address(jack.jack_port_get_buffer(p, nframes))[:]
+            pk = max(pk, max(v), -min(v))
+        if pk > st['peak']:
+            st['peak'] = pk
+        if st['armed'] and pk >= thr:
+            st['armed'], st['taking'], st['quiet'] = False, True, 0
+            st['fired_at'] = jack.jack_last_frame_time(client)
+            os.write(wfd, b'F')
+        elif st['taking'] and quiet_frames:
+            st['quiet'] = 0 if pk >= thr else st['quiet'] + nframes
+            if st['quiet'] >= quiet_frames:
+                st['taking'] = False
+                os.write(wfd, b'S')
+        d = clock() - t
+        st['n'] += 1
+        st['sum'] += d
+        if d > st['max']:
+            st['max'] = d
+        return 0
+
+    def xrun(_arg):
+        st['xruns'] += 1
+        return 0
+
+    cb, xcb = PROCESS(process), XRUN(xrun)  # keep references: JACK calls them from its own thread
+    jack.jack_set_process_callback(client, cb, None)
+    jack.jack_set_xrun_callback(client, xcb, None)
+    gc.disable()  # no cyclic-GC pauses inside the audio callback
+    if jack.jack_activate(client):
+        sys.exit('jack_activate failed')
+    for i, s in enumerate(srcs):
+        if jack.jack_connect(client, s, f's4-thresh:in_{i + 1}'.encode()):
+            print(f'could not connect {s.decode()}', file=sys.stderr)
+    print(f'listening to {o.ports} at {sr} Hz, {bs} frames; threshold {o.thresh} dB -> REC {o.target}'
+          f'{" (dry run)" if o.dry_run else ""}', flush=True)
+
+    t_end = time.monotonic() + o.seconds if o.seconds else None
+    try:
+        while t_end is None or time.monotonic() < t_end:
+            if not select.select([rfd], [], [], 0.5)[0]:
+                continue
+            for b in os.read(rfd, 64):
+                lag = (jack.jack_frame_time(client) - st['fired_at']) / sr * 1000
+                what = 'start' if b == ord('F') else 'stop'
+                if seq:
+                    seq.tap(REC_CH, NOTE[o.target])
+                print(f'{what}: REC {o.target}{" (not sent: dry run)" if not seq else ""}, '
+                      f'{lag:.1f} ms after the period that crossed', flush=True)
+                if what == 'stop':
+                    st['armed'] = True
+    except KeyboardInterrupt:
+        pass
+    jack.jack_deactivate(client)
+    jack.jack_client_close(client)
+    n = st['n'] or 1
+    print(f'callbacks {st["n"]}, mean {st["sum"] / n * 1e6:.0f} us, max {st["max"] * 1e6:.0f} us '
+          f'(period {bs / sr * 1e6:.0f} us), xruns {st["xruns"]}, loudest {20 * __import__("math").log10(max(st["peak"], 1e-9)):.1f} dB')
+
+
+if __name__ == '__main__':
+    main()

@@ -8,6 +8,7 @@ What's still open, then what's done. The S-4 project format is documented in [sc
 
 1. **Play on, by ear:** the S-4's main out, and its tracks with all four in BYPASS. Both only tested silently so far.
 2. **Why ghost clips happen:** load a clip, save, delete it, save, then look in the project folder (storage mode). If the file stays and the clip comes back on reload, both halves of the explanation hold (the save leaves the file, the load goes by file name), and it makes a bug report for Torso.
+3. **User plugins, hidden devices, projects on a stick:** test projects and kits are on the S-4 (2026-12-05). The steps are in [docs/S4-IDEAS.md](docs/S4-IDEAS.md#tests-that-need-hands-on-the-s-4).
 
 ### To do
 
@@ -17,6 +18,10 @@ What's still open, then what's done. The S-4 project format is documented in [sc
 ### Keep in mind
 
 - **Dead MIDI port:** whether the app's fresh MIDI access (after an unanswered START / STOP) revives a dead port. Reloading the page fixed it both times it was seen (2026-10-16). On 2026-10-21 a USB storage mode round trip and a cable replug both left the port working, so it couldn't be tried. On 2026-10-22, after two storage-mode round trips, the S-4 came back without its audio and then dropped off USB altogether; a power cycle fixed it. A controlled run afterwards (idle, MIDI, its audio input, its 10-channel output, 10 output reopenings, 14 count-ins) never dropped it, so storage mode is the likely trigger.
+
+### Ideas
+
+1. **More from the S-4, and more s4tools on it** ([docs/S4-IDEAS.md](docs/S4-IDEAS.md)): USER plugins and the hidden devices from Build, threshold REC from the S-4 itself (2-8 ms instead of ~45 ms), projects on a USB stick, s4tools over Wi-Fi, control maps without a computer, network MIDI, stems recorded on the S-4, projects as sound packs.
 
 ## Done
 

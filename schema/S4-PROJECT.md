@@ -184,21 +184,21 @@ One track of a scene (four per scene, T1-T4).
 | Field | On the S-4 | Values | Description |
 |---|---|---|---|
 | `track.material` | | object | MATERIAL slot: the sound source. The S-4 keeps the blocks of devices used before next to the active one. Samples are not inherited from the scene before: an empty track is silent (VERIFY2). |
-| `track.material.selected` |  | `0`, `1`, `2`, `4` | Active material: 0 = DISC, 1 = TAPE, 2 = POLY, 4 = BYPASS (live input through the track's effects). |
+| `track.material.selected` |  | `0`, `1`, `2`, `4` | Active material: 0 = DISC, 1 = TAPE, 2 = POLY, 4 = BYPASS (live input through the track's effects). 3 = USER (a plugin). Hidden values from the app's own type list (2026-12-05, not shown in its menus, not measured): see [device/user-plugins](../device/user-plugins/README.md). |
 | `track.material.disc` | | see [disc](#disc) |  |
 | `track.material.tape` | | see [tape](#tape) |  |
 | `track.material.poly` | | see [poly](#poly) |  |
 | `track.granular` | | object | GRANULAR slot (MOSAIC). Empty ({}): the S-4 keeps the previous scene's on / bypass state for this slot and resets the values to its defaults (VERIFY2); the app writes every slot out in full for that reason. A bypassed device keeps its settings. |
-| `track.granular.selected` |  | `0`, `2` | 0 = MOSAIC on, 2 = BYPASS (measured on the S-4). |
+| `track.granular.selected` |  | `0`, `2` | 0 = MOSAIC on, 2 = BYPASS (measured on the S-4). 1 = USER. Hidden values from the app's own type list (2026-12-05, not shown in its menus, not measured): see [device/user-plugins](../device/user-plugins/README.md). |
 | `track.granular.mosaic` | | see [mosaic](#mosaic) |  |
 | `track.filter` | | object | FILTER slot (RING). Empty ({}): the S-4 keeps the previous scene's on / bypass state for this slot and resets the values to its defaults (VERIFY2); the app writes every slot out in full for that reason. A bypassed device keeps its settings. |
-| `track.filter.selected` |  | `0`, `3` | 0 = RING on, 3 = BYPASS (measured on the S-4). |
+| `track.filter.selected` |  | `0`, `3` | 0 = RING on, 3 = BYPASS (measured on the S-4). 1 = MODES (key `modes`), 2 = USER. Hidden values from the app's own type list (2026-12-05, not shown in its menus, not measured): see [device/user-plugins](../device/user-plugins/README.md). |
 | `track.filter.ring` | | see [ring](#ring) |  |
 | `track.color` | | object | COLOR slot (DEFORM). Empty ({}): the S-4 keeps the previous scene's on / bypass state for this slot and resets the values to its defaults (VERIFY2); the app writes every slot out in full for that reason. A bypassed device keeps its settings. |
-| `track.color.selected` |  | `0`, `2` | 0 = DEFORM on, 2 = BYPASS (measured on the S-4). |
+| `track.color.selected` |  | `0`, `2` | 0 = DEFORM on, 2 = BYPASS (measured on the S-4). 1 = USER. Hidden values from the app's own type list (2026-12-05, not shown in its menus, not measured): see [device/user-plugins](../device/user-plugins/README.md). |
 | `track.color.deform` | | see [deform](#deform) |  |
 | `track.space` | | object | SPACE slot (VAST). Empty ({}): the S-4 keeps the previous scene's on / bypass state for this slot and resets the values to its defaults (VERIFY2); the app writes every slot out in full for that reason. A bypassed device keeps its settings. |
-| `track.space.selected` |  | `0`, `2` | 0 = VAST on, 2 = BYPASS (measured on the S-4). |
+| `track.space.selected` |  | `0`, `2` | 0 = VAST on, 2 = BYPASS (measured on the S-4). 1 = USER. Hidden values from the app's own type list (2026-12-05, not shown in its menus, not measured): see [device/user-plugins](../device/user-plugins/README.md). |
 | `track.space.vast` | | see [vast](#vast) |  |
 | `track.modulator1` | | see [modulator](#modulator) | MOD 1. Empty ({}): the previous scene's modulator is carried over (and saved into this scene; VERIFY2). Default types per slot: RANDOM, RANDOM, WAVE, WAVE. |
 | `track.modulator2` | | see [modulator](#modulator) | MOD 2. Empty ({}): the previous scene's modulator is carried over (and saved into this scene; VERIFY2). Default types per slot: RANDOM, RANDOM, WAVE, WAVE. |
@@ -490,7 +490,7 @@ A modulator slot (track MOD 1-4, a mix modulator or a perform modulator).
 
 | Field | On the S-4 | Values | Description |
 |---|---|---|---|
-| `modulator.selected` |  | `0`, `1`, `2`, `4` | The type in this slot: 0 = WAVE, 1 = RANDOM, 2 = FOLLOW, 4 = ADSR (3 is not a type: the S-4 makes nothing of it). Missing: the slot's default type. The S-4 may keep an earlier type's block next to the active one. |
+| `modulator.selected` |  | `0`, `1`, `2`, `4` | The type in this slot: 0 = WAVE, 1 = RANDOM, 2 = FOLLOW, 4 = ADSR. 3 is BLEND (key `blend`) and 5 USER in the app's type list; outside experimental mode the S-4 makes nothing of a 3 (measured). Hidden values from the app's own type list (2026-12-05, not shown in its menus, not measured): see [device/user-plugins](../device/user-plugins/README.md). Missing: the slot's default type. The S-4 may keep an earlier type's block next to the active one. |
 | `modulator.wave` | | see [wave](#wave) |  |
 | `modulator.random` | | see [random](#random) |  |
 | `modulator.follow` | | see [follow](#follow) |  |

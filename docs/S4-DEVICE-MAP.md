@@ -171,10 +171,10 @@ What the strings in the binary show (inferred from strings and source paths, not
 
 - **Modules:** `src/s4/` has Project, SampleBrowser, PluginBrowser, ConfigBrowser, SoundsPackageManager and DiscFileManager; processors DiscProcessor/DiscDspUnit (DISC), TapeProcessor (TAPE), PolyProcessor (POLY), MixProcessor, RingProcessor, UserProcessor (plugins), FollowModulatorProcessor, UserModulatorProcessor and BeatTimeControl; views PerformView, VastView and UserView; save_data with a ProjectMigrater. `torsolib/` has DSP (Granular, ModalResonator, LoopCrossfader, SampleRateConverter, ScaleLibrary, ExternalClockSync, ClapProcessor, PdProcessor), GUI (Screen, Shader, Window, a set of views), peripherals (Gpio, MidiManager, AlsaRawMidiPort) and chips (`ShiftRegister`, `TLA2518`).
 - **Project format versions:** `save_data_v0` to `save_data_v14`. Projects saved by v2.2.0 say `"version":"v14"` and older ones are migrated on load. System settings: `settings_v0` to `v4`. The project format itself is in [schema/S4-PROJECT.md](../schema/S4-PROJECT.md).
-- **Plugins:** a CLAP host ("Loading CLAP plugin", `clap.plugin-factory`, `.clap`) and Pure Data patches through libpd ("Loading PureData plugin", `patch_path`), packaged as **`.torsoplugin`**, described by a `metadata.json` (`plugin_path`, `patch_path`), and kept in **`/data/PLUGINS`** (browsed as `/tmp/S-4/browser/PLUGINS/USER`). They run as a device ("USER", UserProcessor) with params and actions bound by index. The string "_torso_track" and the URL `https://github.com/torsoelectronics/torso` point at an SDK or examples (not checked).
+- **Plugins:** a CLAP host ("Loading CLAP plugin", `clap.plugin-factory`, `.clap`) and Pure Data patches through libpd ("Loading PureData plugin"), packaged as **`.torsoplugin`** with a `metadata.json` (and a `main_plugin_file`), kept in **`/data/PLUGINS`** (browsed as `/tmp/S-4/browser/PLUGINS/USER` in a "PATCH BROWSER"). They run as a USER device in any of the five slots, or as a USER modulator, with 16 params and 8 actions bound by index. A project stores one as `"user": {"plugin_path", "param1"-"param16", "action1"-"action8", "array_data"}`. The menus don't offer USER (2026-12-05: Torso publishes no SDK, `github.com/torsoelectronics/torso` is a 404, and an owner on Elektronauts reports the UI "is not wired"). Details, the hidden devices (MODES, BLEND) and a test kit: [device/user-plugins](../device/user-plugins/README.md).
 - **Sound packs:** `*.torsosounds.zip` placed in `/data` or `/data/SOUNDS` are unpacked into `/data/SOUNDS` by `install-sounds` after storage mode. A pack has a `metadata.json` with `creator`, `description` and `cover`.
 - **Ableton Link** (`ableton::link`, the multicast address 224.76.78.75 in the strings): the S-4 can share tempo over Wi-Fi/LAN (inferred; not tried).
-- **Flags in the log:** "DRUM MACHINE MODE OFF" and "EXPERIMENTAL MODE OFF". A `DEFAULT_PROJECT.s4develop` lives at `/usr/share/torso/assets/projects/drum_machine/` (inferred: a drum-machine mode under development).
+- **Flags in the log:** "DRUM MACHINE MODE OFF" and "EXPERIMENTAL MODE OFF". At every start the app checks for the files **`/data/__torso_drum_machine_mode__`** and **`/data/__torso_experimental_mode__`** (traced with a kprobe, 2026-12-05). An empty `__torso_experimental_mode__` makes the log say "EXPERIMENTAL MODE ON" (tried and removed again; what it changes is on screen, not in the log). Drum machine mode would load `projects/drum_machine/DEFAULT_PROJECT.s4develop`, which isn't on this unit (`/usr/share/torso/assets` holds only `shaders` and `images`); not tried.
 - **Runtime tuning pipes:** each `PipeVar` makes a FIFO under `/tmp/torso/pipes/<Module>/<NAME>` (world-writable). The log strings ("Got new value from pipe '{}'") say that writing a value changes that constant while the app runs. On this unit: DiscDevice and DiscDspUnit streaming chunk sizes and thread sleeps, ExternalClockSync PID gains and thresholds, LoopCrossfader/TapeProcessor/SoundFileWindow crossfades, `Project/AUTO_SAVE_SCENE`, SampleBrowser and WaveformChunkLoader budgets, and `System/UPDATE_INTERVAL_MS`. Their defaults aren't known, so don't write to them blindly.
 - **Logs:** to syslog via `S4-service` (tag `S4-service[pid]`), plus `/tmp/torso/<boot-time>/` per run (`/tmp/torso/latest` links to the newest). `/data/system_log.tar` (`torso.log`, `messages`, `messages.prev`) is probably written when debug mode is on (inferred: `debug_mode` is a setting).
 - **Assets:** `/usr/share/torso/assets/` holds GLSL shaders (one per kind of view: `waveform`, `vast_reverb`, `vast_delay`, `perform`, `scene`, `moire`, `vu_meter_cursor`, a `user` shader pair for plugins…), `images/sounds_cover.png` and the default project. The font is `/usr/share/fonts/Torso-Display-Light.ttf`.
@@ -236,6 +236,7 @@ The app opens **raw MIDI** ports by name (libremidi; the log says "Opening MIDI 
   - The same trick would work for `Serial MIDI 0-0`.
   - The module and the routing last until a reboot; `/bin/amidi` stays until deleted.
   - An `LD_PRELOAD` shim on `/usr/bin/S4` would be the other way in.
+  - **Any local process can send MIDI to the app** (2026-12-05): with the bridge running, the app reads `VirMIDI 4-0` (sequencer client 32:0) as its USB MIDI, so an ALSA sequencer event sent straight to 32:0 reaches the app as if it came from the computer, without touching the bridge. [device/thresh](../device/thresh/README.md) does this with ctypes on `libasound`.
 - **Built on this:** [device/midi-bridge](../device/midi-bridge/README.md), a service that starts at boot (`S29midi-bridge`, before the app). It bridges both ports and sends each CC that comes in on one real port out of the other as well, so a TRS controller and s4tools see each other's changes.
   - Installed on this unit 2026-11-29. After a reboot the app opens `midiC4D0` (USB) and `midiC4D1` (TRS).
   - App → bridge → TRS jack measured: Start, then clock at 48 bytes/s.
@@ -281,6 +282,7 @@ The app opens **raw MIDI** ports by name (libremidi; the log says "Opening MIDI 
 
 - `check-usb` reads `/sys/class/udc/fe980000.usb/state` ("not attached" while no cable is in).
 - During storage mode `/data` isn't mounted on the S-4: the computer has the whole FAT32 partition.
+- **`msd` doesn't check its unmount.** It runs `umount /data` and goes on to `S4-usb msd-start` whatever the result. If anything is mounted under `/data` (a bind mount, say), the unmount fails and the computer gets the partition while the S-4 still has it mounted: two writers on one FAT32 drive. Unmount everything under `/data` before storage mode.
 - `format-usb-drive <dev>` formats a USB stick plugged into the S-4 as one FAT32 partition.
 
 ## 11. Network
@@ -371,6 +373,7 @@ Since it lives on the root filesystem, the next OS update removes it (§5).
 | **USB stick hook** | A FAT stick with an executable **`s4diagnostics`** at its root. `mount.sh` runs `S4-test`, which stops `S30s4` (and `S29jackd` too if an `s4peripherals` file is also there), runs `s4diagnostics [s4peripherals]`, then starts them again. `*.s4diagnostics.zip`/`.tar.gz` are meant to be unpacked first, but the script's glob is quoted, so that part never matches (inferred from the code) | root | Yes: it is stock behaviour, so it works on any S-4 | How the Launcher was installed. **Anyone with a stick gets root**: worth remembering in public places |
 | **Launcher app** | A package for `launcher-pkg` (§15) | root | No | Gives a menu entry and start/stop handling |
 | **Plugins inside the app** | A `.torsoplugin` (CLAP `.clap` or a Pd patch + `metadata.json`) in `/data/PLUGINS` | inside `S4`'s audio engine | Yes (`/data`) | The only way to add DSP to the S-4's own tracks. The format isn't documented here yet |
+| **JACK client in Python** | ctypes on `/usr/lib/libjack.so.0` (and `libasound.so.2` for MIDI) | root | No (unless kept in `/data`) | No compiler needed. Measured 2026-12-05: a 2-input level meter took 447 µs per 5.3 ms period on average, 2.0 ms at most, with no xruns ([device/thresh](../device/thresh/README.md)). Fine for tests; it runs inside the S-4's audio cycle |
 | **`S4-service` FIFO** | `echo <cmd> > /tmp/s4_service` | – | – | Storage mode, standby, update, restart the app (§7) |
 | **init.d script** | Add `/etc/init.d/S??name` | root at boot | No | What the Launcher does |
 
@@ -411,17 +414,20 @@ Things to keep in mind whatever the port does:
 
 ## 19. Open questions
 
-1. **Plugin format:** a `.torsoplugin`'s exact layout, its `metadata.json` fields, and how params/actions map to the knobs. Next: look for `github.com/torsoelectronics/torso`, and strings around `UserProcessor`/`PluginBrowser` in `/usr/bin/S4`.
-2. **On-device MIDI into the app:** can a local process reach the app's MIDI input (e.g. via a virtual raw MIDI device, or by putting a process between `f_midi` and the app)? That would let Learn/control maps run on the S-4.
+1. **Plugin format:** what `plugin_path` points at (the `.torsoplugin` folder or its main file), which `metadata.json` fields are required, and whether the knobs reach a USER device at all. The strings, the save format and a test kit are in [device/user-plugins](../device/user-plugins/README.md); the test needs a project load on the S-4.
+2. ~~**On-device MIDI into the app**~~ Answered 2026-12-05: yes, an ALSA sequencer event to client 32:0 (§9).
 3. **Pipe value format and defaults** for `/tmp/torso/pipes` (the log suggests text tokens).
 4. **The LED driver chip on i2c-6 and the panel bit map** (buttons, encoder phases). The Launcher's `s4::Panel` has the answers; its source is the place to look.
 5. **What happens when a project changes on disk under a running app:** does it reload, overwrite on auto-save (`Project/AUTO_SAVE_SCENE`), or ignore it?
 6. **Ableton Link:** whether it's on by default and which setting controls it.
-7. **Drum machine mode / `.s4develop` projects:** is it reachable from a setting?
-8. **Listening ports:** get a clean list (e.g. read `/proc/net/tcp`, `/proc/net/udp`) with the app running.
+7. **Drum machine mode / `.s4develop` projects:** switched on by `/data/__torso_drum_machine_mode__` (§7), but its default project isn't on this unit. What does experimental mode (`/data/__torso_experimental_mode__`) show on screen?
+8. ~~**Listening ports**~~ 2026-12-05, with the app running: TCP 22 (sshd) only; UDP 5353 (mDNS) and two high ports (avahi). Nothing on Ableton Link's UDP 20808, so Link is probably off unless a setting turns it on (question 6).
 9. Whether the USB serial number (`fedcba9876543220`) is the same on every S-4, as the script suggests.
+10. **Does a project folder mounted from a USB stick save and record?** A test kit is in [device/stick-projects](../device/stick-projects/README.md).
 
 ## 20. How this map was made
+
+Tracing tip (2026-12-05): `kprobe_events` works, so `p:s4probe/getname getname_flags fn=+0(%x0):ustring` with a filter on `fn` shows every path a process looks up. Remove the probe afterwards.
 
 A read-only survey over SSH as root (key login), on 2026-11-29: `cat` of every Torso script in `/usr/bin` and `/etc/init.d`, `strings` of `/usr/bin/S4` and the Launcher, `ldd`-style library lists, `/proc`, `/sys`, ALSA/JACK/GPIO listings, a read-only mount of the boot partition in use, and listings of `/data`, `/factory` and `/persistent`. Nothing on the device was changed. The root password and the Wi-Fi password are left out on purpose.
 
