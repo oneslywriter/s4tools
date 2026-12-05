@@ -57,6 +57,7 @@
     hdr.append(
       h('div', { class: 'brand', title: 's4tools for the Torso S-4' }, S4.icon('logo'), h('span', { class: 'wordmark' }, 's4tools')),
       h('nav', { class: 'vtabs' }, tab('live'), tab('build')),
+      els.liveTop = h('div', { class: 'lv-top only-live' }), // Live's scene and master (live.js)
       h('span', { class: 'sp' }),
       els.learn, els.maps,
       h('div', { class: 'transport only-live' }, els.play, els.rec, els.tempo),
@@ -107,7 +108,7 @@
 
   window.addEventListener('DOMContentLoaded', () => {
     buildHeader();
-    S4.live.mount(document.getElementById('view-live'));
+    S4.live.mount(document.getElementById('view-live'), els.liveTop);
     S4.build.mount(document.getElementById('view-build'), document.getElementById('subbar'));
     S4.on('listen', on => els.learn.classList.toggle('on', on));
     S4.on('mappings', renderMapCount);

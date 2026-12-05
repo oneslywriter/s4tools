@@ -90,6 +90,7 @@ a.btn { text-decoration: none; }
 .brand .ico svg { height: 17px; }
 .brand .ico svg rect { fill: var(--bg); }
 .wordmark { font: 300 19px var(--mono); letter-spacing: .02em; }
+@media (max-width: 1180px) { .wordmark { display: none; } } /* room for Live's scene */
 .vtabs { display: flex; gap: 3px; align-self: center; }
 .vtab { position: relative; height: 30px; padding: 0 16px; border-radius: var(--r-sm); background: var(--card); color: var(--ink2); font: 400 12.5px var(--mono); letter-spacing: .05em; text-transform: uppercase; }
 .vtab:hover:not(.on) { background: var(--sel); color: var(--ink); }
@@ -196,19 +197,43 @@ body.listening .learn-sel { box-shadow: inset 0 0 0 2px var(--learn); background
 body.listening .learn-wait { animation: blink .6s steps(2) infinite; }
 
 /* ---------- Live ---------- */
-/* --insp is the inspector's width (live.js); each side keeps its minimum whatever the window does */
-.lv { --insp: 340px; flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 8px clamp(300px, var(--insp), calc(100% - 268px)); grid-template-rows: auto minmax(0, 1fr) auto; transition: grid-template-columns .22s ease; }
+/* three panes (live.js sets their columns: each open one a share of the width above its minimum, a folded one a
+   strip), the recorder under them */
+.lv { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(300px, 8fr) 8px minmax(260px, 3fr) 8px minmax(220px, 3fr); grid-template-rows: minmax(0, 1fr) auto; padding: 2px 12px 0; transition: grid-template-columns .22s ease; }
+.lv-pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.lv-pane > .pane-strip, .lv-pane.folded > :not(.pane-strip) { display: none; }
+.lv-pane.folded > .pane-strip { display: flex; }
+/* a folded pane: a strip with its name down it; a click opens it again */
+.pane-strip { flex: 1; flex-direction: column; align-items: center; gap: 12px; margin: 6px 0 8px; padding: 10px 0; border-radius: var(--r-sm); background: var(--card); color: var(--mute); }
+.pane-strip:hover { background: var(--sel); color: var(--ink); }
+.pane-strip .ico svg { height: 12px; }
+.pane-strip-lbl { writing-mode: vertical-rl; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; }
+.pane-head { flex: none; display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 0 0 4px; }
+.pane-head .lbl { font-size: 11px; color: var(--mute); letter-spacing: .05em; text-transform: uppercase; }
+.pane-fold:disabled { opacity: .3; }
 .lv.dragging { transition: none; cursor: col-resize; user-select: none; }
-.lv-grip { grid-row: 2; grid-column: 2; position: relative; margin: 0 -3px 0 -1px; z-index: 2; cursor: col-resize; touch-action: none; outline: none; }
+.lv-grip { position: relative; margin: 0 -3px 0 -1px; z-index: 2; cursor: col-resize; touch-action: none; outline: none; }
 .lv-grip::after { content: ''; position: absolute; top: 50%; left: 50%; width: 4px; height: 44px; margin: -22px 0 0 -2px; border-radius: 2px; background: var(--rule2); transition: background .15s, height .15s, margin .15s; }
 .lv-grip:hover::after, .lv-grip:focus-visible::after, .lv.dragging .lv-grip::after { height: 72px; margin-top: -36px; background: var(--mute); }
-.lv-top { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 8px 16px 6px; }
+.lv-grip.off { cursor: default; pointer-events: none; }
+.lv-grip.off::after { display: none; }
+/* in the header: the scene */
+.lv-top { display: flex; align-items: center; gap: 10px; min-width: 0; margin-left: 14px; }
+@media (max-width: 1180px) { .lv-top { margin-left: 2px; } }
 .scn-box { display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: var(--r-sm); background: var(--card); }
 .scn-btn { display: flex; align-items: baseline; gap: 6px; height: 26px; padding: 0 10px; border-radius: var(--r-sm); letter-spacing: .05em; text-transform: uppercase; }
 .scn-btn:hover { background: var(--sel); }
 .scn-no { font-size: 18px; font-weight: 300; }
-.lv-master { display: flex; align-items: center; gap: 8px; padding-left: 6px; }
-.lv-lanes { container: lanes / size; min-height: 0; overflow-y: auto; padding: 6px 4px 8px 16px; display: flex; flex-direction: column; gap: 6px; }
+/* in the tracks' head: the master, which gives up the pane's name and then its bars as the pane narrows */
+.lv-pane[data-pane="tracks"] { container: tracks / inline-size; }
+.lv-master { display: flex; align-items: center; gap: 4px; }
+.lv-master .knob.k-inline { padding: 2px 6px; }
+@container tracks (max-width: 620px) { .pane-head > .lbl { display: none; } }
+@container tracks (max-width: 440px) {
+  .lv-master .knob.k-inline { grid-template-columns: auto auto; grid-template-areas: "label val"; }
+  .lv-master .knob.k-inline .k-bar { display: none; }
+}
+.lv-lanes { container: lanes / size; flex: 1; min-height: 0; overflow-y: auto; padding: 0 4px 8px 4px; display: flex; flex-direction: column; gap: 6px; }
 /* a lane: a row of cells, as the S-4 lays out a page */
 .lane { --lc: var(--kc); display: grid; grid-template-columns: 112px minmax(0, 1fr) 184px; gap: 4px; flex: 1 0 auto; max-height: 176px; }
 .lane.muted .tiles, .lane.muted .lane-mix { opacity: .45; }
@@ -255,7 +280,7 @@ body.listening .learn-wait { animation: blink .6s steps(2) infinite; }
 :is(.lane-mix, .bl-mix) .knob .k-bar { height: 9px; }
 :is(.lane-mix, .bl-mix) .knob .k-val { text-align: right; }
 :is(.lane-mix, .bl-mix) .knob .k-label { font-size: 10.5px; color: var(--mute); }
-.lv-insp { container: insp / inline-size; grid-row: 2; grid-column: 3; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
+:is(.lv-insp, .lv-mac) { container: insp / inline-size; flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
 .insp-head { display: flex; align-items: center; gap: 6px; padding: 12px 12px 10px; }
 .insp-title { display: flex; flex-direction: column; min-width: 0; letter-spacing: .05em; text-transform: uppercase; }
 .insp-title .lbl { font-size: 11px; color: var(--mute); }
@@ -269,7 +294,7 @@ body.listening .learn-wait { animation: blink .6s steps(2) infinite; }
 .insp-body.off .kgrid { opacity: .45; }
 .insp-sub { margin: 14px 2px 6px; font-size: 11px; font-weight: 600; color: var(--mute); letter-spacing: .05em; text-transform: uppercase; }
 .macro-btns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 0 4px; }
-.lv-bottom { grid-column: 1 / -1; padding: 6px 16px 12px; }
+.lv-bottom { grid-column: 1 / -1; padding: 6px 4px 12px; }
 
 /* short windows: the skylines give up their height first, so the four lanes still fit */
 @container lanes (max-height: 560px) {
@@ -297,17 +322,17 @@ body.listening .learn-wait { animation: blink .6s steps(2) infinite; }
   .tile .sky, .tile .sky-note { display: none; }
 }
 /* the inspector's knobs: two to a row while it is narrow, four (an S-4 page) once it has the room, and bigger */
-.lv-insp .kgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+:is(.lv-insp, .lv-mac) .kgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @container insp (min-width: 520px) {
-  .lv-insp .kgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-  .lv-insp .knob { padding: 12px 12px 14px; gap: 10px 6px; }
-  .lv-insp .knob .k-bar { height: 16px; }
-  .lv-insp .knob :is(.k-label, .k-val) { font-size: 12.5px; }
+  :is(.lv-insp, .lv-mac) .kgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  :is(.lv-insp, .lv-mac) .knob { padding: 12px 12px 14px; gap: 10px 6px; }
+  :is(.lv-insp, .lv-mac) .knob .k-bar { height: 16px; }
+  :is(.lv-insp, .lv-mac) .knob :is(.k-label, .k-val) { font-size: 12.5px; }
 }
 @container insp (min-width: 860px) {
-  .lv-insp .knob { padding: 16px 14px 18px; gap: 12px 6px; }
-  .lv-insp .knob .k-bar { height: 20px; }
-  .lv-insp .knob :is(.k-label, .k-val) { font-size: 13.5px; }
+  :is(.lv-insp, .lv-mac) .knob { padding: 16px 14px 18px; gap: 12px 6px; }
+  :is(.lv-insp, .lv-mac) .knob .k-bar { height: 20px; }
+  :is(.lv-insp, .lv-mac) .knob :is(.k-label, .k-val) { font-size: 13.5px; }
 }
 
 /* scene pads (Live popover and Build) */
@@ -583,10 +608,10 @@ select { width: 100%; height: 30px; padding: 0 8px; background: var(--field); bo
    lanes fit without scrolling. */
 @media (max-height: 720px) {
   #hdr { height: 42px; }
-  .lv-top { padding-top: 4px; padding-bottom: 4px; }
   .lv-bottom { padding-top: 4px; padding-bottom: 6px; }
   .recbar { height: 40px; }
-  .lv-lanes { gap: 6px; padding-top: 6px; padding-bottom: 6px; }
+  .lv-lanes { gap: 6px; padding-bottom: 6px; }
+  .pane-head { height: 28px; }
   .lane-head { padding-top: 5px; padding-bottom: 5px; gap: 3px; }
   .lane-name { font-size: 16px; line-height: 1.25; }
   .lane .lane-name { height: 30px; font-size: 13px; }
