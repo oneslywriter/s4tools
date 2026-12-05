@@ -8,7 +8,7 @@ What's still open, then what's done. The S-4 project format is documented in [sc
 
 1. **Play on, by ear:** the S-4's main out, and its tracks with all four in BYPASS. Both only tested silently so far.
 2. **Why ghost clips happen:** load a clip, save, delete it, save, then look in the project folder (storage mode). If the file stays and the clip comes back on reload, both halves of the explanation hold (the save leaves the file, the load goes by file name), and it makes a bug report for Torso.
-3. **User plugins, hidden devices, projects on a stick:** test projects and kits are on the S-4 (2026-12-05). The steps are in [docs/S4-IDEAS.md](docs/S4-IDEAS.md#tests-that-need-hands-on-the-s-4).
+3. **Projects on a stick, threshold REC on the S-4:** test kits are on the S-4 (2026-12-05); the steps are in [docs/S4-IDEAS.md](docs/S4-IDEAS.md#tests-that-need-hands-on-the-s-4). User plugins and the hidden devices are answered: they work in experimental mode ([device/user-plugins](device/user-plugins/README.md)).
 
 ### To do
 

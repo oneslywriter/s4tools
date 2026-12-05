@@ -6,22 +6,22 @@ Notes from a night of digging, 2026-12-05 (OS 2.2.0). Each idea says what was ch
 
 Everything is in place for these. Each takes a few minutes.
 
-1. **User plugins.** Load **S4T PLUGIN** and play: a track whose plugin loaded has a tremolo on the click. Then read the log (command in [device/user-plugins](../device/user-plugins/README.md)). It tells which of four ways of naming the plugin works, or what's missing.
-2. **Hidden devices.** Load **S4T HIDDEN**: T1's FILTER is MODES, T2's modulator 1 is BLEND, T3's MOSAIC has the four experimental values. Then the same with experimental mode on (an empty file `/data/__torso_experimental_mode__`, app restarted).
+1. ~~**User plugins.**~~ **Done 2026-12-05: they work.** In experimental mode, a Pd patch runs as a USER device in any slot, and its knobs work (S4T TREMOLO). How to make one: [device/user-plugins](../device/user-plugins/README.md).
+2. ~~**Hidden devices.**~~ **Done 2026-12-05:** MODES and BLEND work in experimental mode. Without it they load but the audio skips them. The four experimental MOSAIC values make the app reject the project; where they go is still open.
 3. **Projects on the stick.** `stick-test.sh up`, load **STICKTEST**, change a knob, save, record a DISC clip, save, load another project, `stick-test.sh down` ([device/stick-projects](../device/stick-projects/README.md)).
 4. **Native threshold REC, for real.** `s4-thresh.py --target t1` with a test project playing and a sound into the input ([device/thresh](../device/thresh/README.md)).
 
-What tonight left on the S-4: `/data/PLUGINS/S4T_TREMOLO.torsoplugin`, `/data/PROJECTS/S4T PLUGIN.s4project`, `/data/PROJECTS/S4T HIDDEN.s4project`, and `S4-STICK-TEST/` on the SanDisk stick. Nothing is mounted, no mode file is set, and the app was restarted three times (to trace its startup, and once each with experimental mode on and off).
+Left on the S-4: `/data/PLUGINS/S4T_TREMOLO.torsoplugin`, `/data/PROJECTS/S4T PLUGIN.s4project`, `/data/PROJECTS/S4T HIDDEN.s4project`, and `S4-STICK-TEST/` on the SanDisk stick. Nothing is mounted. **Experimental mode is on** (`/data/__torso_experimental_mode__`, since 2026-12-05).
 
 ## The ideas, best-founded first
 
 ### 1. User plugins, and the hidden devices, from Build
 
-**Found:** the app hosts CLAP plugins and Pure Data patches as a USER device in every slot and as a USER modulator, with 16 parameters, 8 actions and an optional shader for the screen. A project stores one as `"user": {"plugin_path", "param1"-"param16", ...}`. The menus don't offer it, but a project file can. There are also two hidden devices (MODES in FILTER, BLEND as a modulator), four hidden MOSAIC values, and an experimental mode switched on by a file on the drive.
+**Found, and working (2026-12-05):** with experimental mode on (one empty file on the drive), the app runs Pure Data patches as a USER device in every slot, and offers MODES in FILTER, BLEND among the modulators and a MIDI trigger on RANDOM. The first plugin, a tremolo, works with its knobs and with modulators. A project stores one as `"user": {"plugin_path", "param1"-"param16", ...}`; the patch declares its knobs itself. The format: [device/user-plugins](../device/user-plugins/README.md). CLAP plugins and the USER modulator are not tried.
 
 **Could be:** Build offers USER in each slot with a plugin picker and its 16 knobs, writes the plugin into the export, and ships a small library of Pd plugins from this repo (tremolo, bitcrusher, comb, freeze, a step sequencer in `array_data`). MODES and BLEND appear behind an "experimental" switch that also writes the mode file.
 
-**Depends on:** test 1. If Pd patches load from a project, this is mostly Build work. CLAP needs a cross-compiler (an aarch64 glibc toolchain, for example `zig cc`), which means a download.
+**Depends on:** nothing more for Pd: it's Build work plus writing plugins. CLAP needs a cross-compiler (an aarch64 glibc toolchain, for example `zig cc`), which means a download.
 
 ### 2. Threshold REC from the S-4 itself
 

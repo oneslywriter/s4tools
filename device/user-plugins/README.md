@@ -1,17 +1,50 @@
 # USER plugins and the S-4's hidden devices
 
-The S-4 app (OS 2.2.0) has a plugin host built in, and a few devices it doesn't show. None of this is documented by Torso, and the device menus don't offer it ("the UI is not wired", as one owner who tried put it on Elektronauts). Everything here comes from the app's strings, its log and a trace of its file lookups, 2026-12-05.
+The S-4 app (OS 2.2.0) runs Pure Data patches as a **USER device in any slot**, once its experimental mode is on. It also has a CLAP host, not tried yet. The first one, **S4T TREMOLO**, ran on 2026-12-05: its two knobs work, and modulators drive them like any other device's knobs. None of this is documented by Torso. Everything here comes from the app's log, its strings, a trace of the files it looks up, and tries on the S-4.
 
-## What the app has
+## Experimental mode
 
-- **A USER device in every slot** (MATERIAL, GRANULAR, FILTER, COLOR, SPACE) and **a USER modulator** (`UserProcessor`, `UserModulatorProcessor`).
-- **Two plugin kinds:** CLAP (`.clap`, loaded with `dlopen` and `clap_entry`) and Pure Data patches (libpd, `libpd-multi.so`, one Pd instance per device). The app logs "Loading CLAP plugin {}" or "Loading PureData plugin {}".
-- **Plugins live in `/data/PLUGINS`**, which the app shows as `/tmp/S-4/browser/PLUGINS/USER` in a "PATCH BROWSER". A plugin is a `.torsoplugin` with a `metadata.json`; the app reads a `main_plugin_file` from somewhere. Sound packs (`/data/SOUNDS/<pack>`) can carry plugins too: their info screen counts "{} PLUGINS".
-- **16 parameters and 8 actions per USER device,** bound by index ("Bound control index {} ('{}')"). For CLAP the app reads each parameter's name, range and default.
-- **The device's screen** is drawn by `user.vert` with a fragment shader; `user.frag` gets `param1`-`param16`, `amplitude`, `energy` and `time` as uniforms. The app also looks for `.glsl` files next to a plugin, so a plugin can probably bring its own picture.
-- **In a project** (`project.json` v14) a USER device is stored as `"user": {"plugin_path": "...", "param1": {...}, ..., "param16", "action1"-"action8", "array_data"}` inside its slot; `array_data` is probably the Pd arrays.
+An empty file **`/data/__torso_experimental_mode__`**, then restart the app (`echo s4_app > /tmp/s4_service`, or power-cycle). The log says "EXPERIMENTAL MODE ON". Delete the file and restart to turn it off. It's a plain file on the drive the computer sees in storage mode, so no SSH is needed.
 
-Device numbers in each slot's `selected` (from the app's own type lists, in order):
+What it turns on (seen on the S-4, 2026-12-05):
+
+- **USER in every device slot,** with a browser of the plugins in `/data/PLUGINS`.
+- **MODES in FILTER:** a modal resonator. It works, and it's still rough in places.
+- **BLEND among the modulators.** It works.
+- **A MIDI button on the RANDOM modulator** (`midi_trig`, stored in every WAVE and RANDOM save). It probably restarts the modulator on a MIDI note; not measured.
+- Nothing new in Settings. Debug mode (already there) shows the S-4's CPU and memory use, which helps with plugins.
+
+**Outside experimental mode,** a project can still hold USER, MODES or BLEND. The app makes the device and loads its settings, but the track's audio has no such device, so the sound passes dry and the page stays blank. The log shows why, about 1,500 times a second: "0 field(s) found matching enum type User" (or Modes). Load a project without them, or turn the mode on.
+
+After the app restarts, the log shows about 20 s of xruns, then none.
+
+## Making a plugin
+
+**The folder.** `/data/PLUGINS/<NAME>.torsoplugin/` holding `<NAME>.pd` (a Pd patch) or `<NAME>.clap`. **The main file must have the folder's name.** On load, the app looks for `<NAME>.clap`, then `<NAME>.pd`, and nothing else. `metadata.json`'s `main_plugin_file` isn't used for this. The test plugin keeps a `metadata.json` with `name`, `creator`, `description` and `main_plugin_file`; where the app shows those is not known yet.
+
+**In a project,** the slot stores `"user": {"plugin_path": ..., "param1": {"value", "mode"}, ...}`. `plugin_path` must name the folder: `/data/PLUGINS/<NAME>.torsoplugin` or `/tmp/S-4/browser/PLUGINS/USER/<NAME>.torsoplugin`. A path to the `.pd` itself, or the bare folder name, is "Plugin not found".
+
+**Sound.** `adc~ 1 2` is the slot's stereo input, `dac~ 1 2` its output.
+
+**Knobs.** The patch declares each control when it loads, as lists sent to `_torso_param`: `list <Label> <field> <value>`.
+
+- The first message with a new label creates the control ("Created parameter: Rate" in the log).
+- **`index`** puts it on a knob, **counting from 0**: index 0 is knob 1, up to 15 (16 controls). The log says "Bound control index 0 ('param1')".
+- The app also takes `min`, `max`, `default`, `step`, `curve` and `value` (numbers), `unit` (text, for example `Hz`) and `states` (a list, probably for a stepped choice). Only index, min, max, default and unit have been tried.
+- A message that starts with the label itself (no `list`) is ignored.
+- **When a knob turns,** the app sends its value to a receiver named after the label (`r Rate`), already scaled to min-max.
+
+Other things the app sends to the patch: `_torso_track`, the track number as a symbol, at load. Its strings also name `_torso_action` (8 actions: `index`, `value`, `default`, `states`), `_torso_array` (Pd arrays, saved with the project as `array_data`), `_torso_gui`, `_playhead` and `playing`. None of these are tried yet.
+
+**The screen.** Without a picture of its own, the device shows the default `user.frag` shader (the triangles). The app looks for `.glsl` files next to a plugin, so a plugin can probably bring its own. The shader gets `param1`-`param16`, `amplitude`, `energy` and `time`.
+
+**Pd's `print`** goes to the app's log as "Pd: …": `grep 'Pd:' /tmp/torso/latest/torso.log`.
+
+**Reloading after a change.** Picking the same plugin again in a slot keeps the copy already loaded. Loading a project reads the patch fresh. So: copy the new patch, then load the project again, or copy it under a new folder name.
+
+## Device numbers
+
+Each slot's `selected` (from the app's type lists; the bold ones need experimental mode):
 
 | Slot | 0 | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|---|
@@ -22,41 +55,29 @@ Device numbers in each slot's `selected` (from the app's own type lists, in orde
 | SPACE | VAST | **USER** | BYPASS | | | |
 | MODULATOR | WAVE | RANDOM | FOLLOW | **BLEND** | ADSR | **USER** |
 
-MODES (key `modes`, probably the modal resonator behind the `ModalResonator` pipe) and BLEND (key `blend`) are hidden devices. MOSAIC also has four hidden values: `experimental_pattern`, `experimental_spray`, `experimental_stretch` and `experimental_accent`.
+Tried: USER in COLOR and SPACE (and picked from the menu in others), MODES, BLEND. A USER modulator (`UserModulatorProcessor`) and a USER material are not tried.
 
-## Experimental mode
-
-At every start the app looks for two files (traced with a kprobe on `getname_flags`):
-
-- `/data/__torso_experimental_mode__`: the log then says "EXPERIMENTAL MODE ON". Tried on 2026-12-05 (empty file, app restarted, file removed, app restarted). The startup log is otherwise the same, so what it changes is in the menus; one owner reports a "vanilla-ish filter" in place of RING (probably MODES).
-- `/data/__torso_drum_machine_mode__`: loads `projects/drum_machine/DEFAULT_PROJECT.s4develop`, which isn't on this unit. Not tried.
-
-Both are plain files on the drive a computer sees in storage mode, so a user can make or delete them without SSH.
+**MOSAIC's experimental values** (`experimental_pattern`, `_spray`, `_stretch`, `_accent`) are in the app's strings, but a project with them inside `mosaic` is rejected as a whole ("unknown_key"). The strings also name a `mosaic_experimental`; where it goes is not known yet.
 
 ## The test kit
 
-- `S4T_TREMOLO.torsoplugin/`: a Pd tremolo (`main.pd`: `adc~` → `*~` by a 1-20 Hz `osc~` → `dac~`; `r param1` sets the rate). On load it prints "s4tools tremolo loaded", and it prints whatever arrives on `param1` and `_torso_track`.
-- `make_test_projects.py`: writes two projects from a small base project (S4T TIMING), with its click sample on all four tracks:
-  - **S4T PLUGIN**: COLOR is USER on every track, `param1` 0.25, with `plugin_path` written four ways: T1 `/data/PLUGINS/S4T_TREMOLO.torsoplugin`, T2 `/tmp/S-4/browser/PLUGINS/USER/S4T_TREMOLO.torsoplugin`, T3 `.../S4T_TREMOLO.torsoplugin/main.pd`, T4 the bare folder name. One load shows which form the app takes.
-  - **S4T HIDDEN**: T1 FILTER is MODES, T2 MODULATOR 1 is BLEND, T3 MOSAIC has the four experimental values at 0.5.
+- `S4T_TREMOLO.torsoplugin/`: a Pd tremolo. Knob 1 **Rate** (1-20 Hz), knob 2 **Depth** (0-1). It prints "s4tools tremolo loaded", the track number and every knob value to the log.
+- `make_test_projects.py BASE OUT` writes two projects from a small base project (S4T TIMING):
+  - **S4T PLUGIN:** the tremolo in COLOR on all four tracks (both `plugin_path` forms), with a sustained chord as the sample so the tremolo is heard.
+  - **S4T HIDDEN:** T1's FILTER is MODES, T2's modulator 1 is BLEND, on the base project's click.
 
-Both projects and the plugin were copied onto the S-4 on 2026-12-05 (`/data/PROJECTS/S4T PLUGIN.s4project`, `/data/PROJECTS/S4T HIDDEN.s4project`, `/data/PLUGINS/S4T_TREMOLO.torsoplugin`). Delete those three folders to undo it.
+Both projects and the plugin are on the S-4 (copied 2026-12-05). Delete `/data/PLUGINS/S4T_TREMOLO.torsoplugin`, `/data/PROJECTS/S4T PLUGIN.s4project` and `/data/PROJECTS/S4T HIDDEN.s4project` to undo it.
 
-### Running the test
+```powershell
+scp -r device/user-plugins/S4T_TREMOLO.torsoplugin root@192.168.1.55:/data/PLUGINS/
+```
 
-1. On the S-4, load **S4T PLUGIN** and play. A track whose plugin loaded has a tremolo on the click; the COLOR page may show the USER device.
-2. Then read the app's log:
-   ```powershell
-   ssh root@192.168.1.55 "grep -i -E 'plugin|pd:|metadata|clap|S4TOOLS|param|control' /tmp/torso/latest/torso.log | tail -40"
-   ```
-   It names what loaded and, if something failed, what it missed ("metadata.json missing required field '...'", "Plugin not found at ...").
-3. Load **S4T HIDDEN** and look at T1's FILTER, T2's modulator 1 and T3's MOSAIC. Then try both projects again with experimental mode on: create the empty file `/data/__torso_experimental_mode__` and restart the app (`echo s4_app > /tmp/s4_service`, or power-cycle); delete the file to turn it off again.
-
-If a plugin crashes the app, load another project after it restarts; the app doesn't reopen the last project by itself.
+```powershell
+ssh root@192.168.1.55 "grep -E 'Pd:|PureData|Plugin|parameter|Bound control' /tmp/torso/latest/torso.log | tail -40"
+```
 
 ## What it could become
 
-- Build gets a USER device in each slot: pick a plugin from `/data/PLUGINS` (or bundle one with the export), set its 16 parameters, and write the `user` block.
-- A small library of Pd plugins in this repo (tremolo, bitcrusher, comb, freeze, a sequencer that fills `array_data`), each with its own `.glsl` picture.
-- CLAP plugins need an aarch64 toolchain (glibc, Buildroot 2025.08): for example `zig cc -target aarch64-linux-gnu.2.40`. Not set up on this computer.
-- Build could drop the experimental-mode file on export, for people who want MODES and BLEND.
+- **Build:** USER in each slot with a plugin picker and its knobs, the plugin copied into the export, and an "experimental" switch that also writes the mode file. MODES, BLEND and MIDI TRIG behind the same switch.
+- **A library of Pd plugins** in this repo, each with its own picture: bitcrusher, comb, freeze/stutter, ring mod, a gate sequencer that keeps its pattern in `array_data`, synced to `_playhead`.
+- **CLAP plugins** need an aarch64 toolchain (glibc, Buildroot 2025.08): for example `zig cc -target aarch64-linux-gnu.2.40`. Not set up on this computer.

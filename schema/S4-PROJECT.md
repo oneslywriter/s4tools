@@ -184,21 +184,21 @@ One track of a scene (four per scene, T1-T4).
 | Field | On the S-4 | Values | Description |
 |---|---|---|---|
 | `track.material` | | object | MATERIAL slot: the sound source. The S-4 keeps the blocks of devices used before next to the active one. Samples are not inherited from the scene before: an empty track is silent (VERIFY2). |
-| `track.material.selected` |  | `0`, `1`, `2`, `4` | Active material: 0 = DISC, 1 = TAPE, 2 = POLY, 4 = BYPASS (live input through the track's effects). 3 = USER (a plugin). Hidden values from the app's own type list (2026-12-05, not shown in its menus, not measured): see [device/user-plugins](../device/user-plugins/README.md). |
+| `track.material.selected` |  | `0`, `1`, `2`, `4` | Active material: 0 = DISC, 1 = TAPE, 2 = POLY, 4 = BYPASS (live input through the track's effects). Experimental mode only (device/user-plugins/README.md): 3 = USER (a plugin). Outside it the S-4 loads the device but the track passes the sound dry (2026-12-05). |
 | `track.material.disc` | | see [disc](#disc) |  |
 | `track.material.tape` | | see [tape](#tape) |  |
 | `track.material.poly` | | see [poly](#poly) |  |
 | `track.granular` | | object | GRANULAR slot (MOSAIC). Empty ({}): the S-4 keeps the previous scene's on / bypass state for this slot and resets the values to its defaults (VERIFY2); the app writes every slot out in full for that reason. A bypassed device keeps its settings. |
-| `track.granular.selected` |  | `0`, `2` | 0 = MOSAIC on, 2 = BYPASS (measured on the S-4). 1 = USER. Hidden values from the app's own type list (2026-12-05, not shown in its menus, not measured): see [device/user-plugins](../device/user-plugins/README.md). |
+| `track.granular.selected` |  | `0`, `2` | 0 = MOSAIC on, 2 = BYPASS (measured on the S-4). Experimental mode only (device/user-plugins/README.md): 1 = USER. Outside it the S-4 loads the device but the track passes the sound dry (2026-12-05). |
 | `track.granular.mosaic` | | see [mosaic](#mosaic) |  |
 | `track.filter` | | object | FILTER slot (RING). Empty ({}): the S-4 keeps the previous scene's on / bypass state for this slot and resets the values to its defaults (VERIFY2); the app writes every slot out in full for that reason. A bypassed device keeps its settings. |
-| `track.filter.selected` |  | `0`, `3` | 0 = RING on, 3 = BYPASS (measured on the S-4). 1 = MODES (key `modes`), 2 = USER. Hidden values from the app's own type list (2026-12-05, not shown in its menus, not measured): see [device/user-plugins](../device/user-plugins/README.md). |
+| `track.filter.selected` |  | `0`, `3` | 0 = RING on, 3 = BYPASS (measured on the S-4). Experimental mode only (device/user-plugins/README.md): 1 = MODES (key `modes`, a modal resonator), 2 = USER. Outside it the S-4 loads the device but the track passes the sound dry (2026-12-05). |
 | `track.filter.ring` | | see [ring](#ring) |  |
 | `track.color` | | object | COLOR slot (DEFORM). Empty ({}): the S-4 keeps the previous scene's on / bypass state for this slot and resets the values to its defaults (VERIFY2); the app writes every slot out in full for that reason. A bypassed device keeps its settings. |
-| `track.color.selected` |  | `0`, `2` | 0 = DEFORM on, 2 = BYPASS (measured on the S-4). 1 = USER. Hidden values from the app's own type list (2026-12-05, not shown in its menus, not measured): see [device/user-plugins](../device/user-plugins/README.md). |
+| `track.color.selected` |  | `0`, `2` | 0 = DEFORM on, 2 = BYPASS (measured on the S-4). Experimental mode only (device/user-plugins/README.md): 1 = USER. Outside it the S-4 loads the device but the track passes the sound dry (2026-12-05). |
 | `track.color.deform` | | see [deform](#deform) |  |
 | `track.space` | | object | SPACE slot (VAST). Empty ({}): the S-4 keeps the previous scene's on / bypass state for this slot and resets the values to its defaults (VERIFY2); the app writes every slot out in full for that reason. A bypassed device keeps its settings. |
-| `track.space.selected` |  | `0`, `2` | 0 = VAST on, 2 = BYPASS (measured on the S-4). 1 = USER. Hidden values from the app's own type list (2026-12-05, not shown in its menus, not measured): see [device/user-plugins](../device/user-plugins/README.md). |
+| `track.space.selected` |  | `0`, `2` | 0 = VAST on, 2 = BYPASS (measured on the S-4). Experimental mode only (device/user-plugins/README.md): 1 = USER. Outside it the S-4 loads the device but the track passes the sound dry (2026-12-05). |
 | `track.space.vast` | | see [vast](#vast) |  |
 | `track.modulator1` | | see [modulator](#modulator) | MOD 1. Empty ({}): the previous scene's modulator is carried over (and saved into this scene; VERIFY2). Default types per slot: RANDOM, RANDOM, WAVE, WAVE. |
 | `track.modulator2` | | see [modulator](#modulator) | MOD 2. Empty ({}): the previous scene's modulator is carried over (and saved into this scene; VERIFY2). Default types per slot: RANDOM, RANDOM, WAVE, WAVE. |
@@ -490,7 +490,7 @@ A modulator slot (track MOD 1-4, a mix modulator or a perform modulator).
 
 | Field | On the S-4 | Values | Description |
 |---|---|---|---|
-| `modulator.selected` |  | `0`, `1`, `2`, `4` | The type in this slot: 0 = WAVE, 1 = RANDOM, 2 = FOLLOW, 4 = ADSR. 3 is BLEND (key `blend`) and 5 USER in the app's type list; outside experimental mode the S-4 makes nothing of a 3 (measured). Hidden values from the app's own type list (2026-12-05, not shown in its menus, not measured): see [device/user-plugins](../device/user-plugins/README.md). Missing: the slot's default type. The S-4 may keep an earlier type's block next to the active one. |
+| `modulator.selected` |  | `0`, `1`, `2`, `4` | The type in this slot: 0 = WAVE, 1 = RANDOM, 2 = FOLLOW, 4 = ADSR. Missing: the slot's default type. The S-4 may keep an earlier type's block next to the active one. Experimental mode only (device/user-plugins/README.md): 3 = BLEND (key `blend`), 5 = USER. Outside it the S-4 makes nothing of a 3 (measured). |
 | `modulator.wave` | | see [wave](#wave) |  |
 | `modulator.random` | | see [random](#random) |  |
 | `modulator.follow` | | see [follow](#follow) |  |
@@ -515,7 +515,7 @@ WAVE modulator values (the S-4's defaults where missing). x-cc is n in cc = 14 +
 | `wave.curve` | **CURVE**<br>CC 6 | number -1 to 1 ±<br>default `0` | Curve, -1 to +1. |
 | `wave.spread` | **SPREAD**<br>CC 7 | number -1 to 1 ±<br>default `0` | Stereo spread, -1 to +1. |
 | `wave.shape` | **SHAPE** | `0`, `1`, `2` <br>default `0` | SHAPE: 0 = SINE, 1 = TRIANGLE, 2 = SQUARE (measured on the pitch trace, read on the screen; VERIFY5). |
-| `wave.midi_trig` | **MIDI TRIG** | `0`, `1` <br>default `0` | Stored with every WAVE modulator, but the S-4 has no setting for it (checked on the screen, 2026-10-22). 0 in every save; kept as stored. |
+| `wave.midi_trig` | **MIDI TRIG** | `0`, `1` <br>default `0` | Stored with every WAVE modulator. The S-4 shows it (as MIDI on the modulator page) only in experimental mode (seen on RANDOM, 2026-12-05; device/user-plugins); probably restarts the modulator on a MIDI note, not measured. 0 in every save; kept as stored. |
 
 ## random
 
@@ -536,7 +536,7 @@ RANDOM modulator values (the S-4's defaults where missing). x-cc is n in cc = 14
 | `random.smoothing` | **SMOOTH**<br>CC 6 | number 0 to 1 %<br>default `0.001` | Smoothing, 0 to 1. A fresh RANDOM is at 0.001. |
 | `random.spread` | **SPREAD**<br>CC 7 | number -1 to 1 ±<br>default `0` | Stereo spread, -1 to +1. |
 | `random.buffer` |  | array[32] of number -1 to 1 | The random sequence: 32 numbers from -1 to 1. Written by the S-4 and kept as stored (float32); a new modulator gets random values. |
-| `random.midi_trig` | **MIDI TRIG** | `0`, `1` <br>default `0` | Stored with every RANDOM modulator, but the S-4 has no setting for it (checked on the screen, 2026-10-22). 0 in every save; kept as stored. |
+| `random.midi_trig` | **MIDI TRIG** | `0`, `1` <br>default `0` | Stored with every RANDOM modulator. The S-4 shows it (as MIDI on the modulator page) only in experimental mode (seen on RANDOM, 2026-12-05; device/user-plugins); probably restarts the modulator on a MIDI note, not measured. 0 in every save; kept as stored. |
 
 ## follow
 

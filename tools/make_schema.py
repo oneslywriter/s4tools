@@ -180,6 +180,13 @@ DEVICES = {  # slot: (device key, label, params, bypass "selected")
     'color': ('deform', 'DEFORM', DEFORM, 2),
     'space': ('vast', 'VAST', VAST, 2),
 }
+# Devices the S-4 has but shows only in experimental mode (an empty /data/__torso_experimental_mode__). Outside it a
+# project may hold them, but the tracks' audio skips them and the screen draws no page (2026-12-05).
+EXPERIMENTAL = ' Experimental mode only (device/user-plugins/README.md): {}. {}'
+DRY = 'Outside it the S-4 loads the device but the track passes the sound dry (2026-12-05).'
+HIDDEN = {'material': ('3 = USER (a plugin)', DRY), 'granular': ('1 = USER', DRY),
+          'filter': ('1 = MODES (key `modes`, a modal resonator), 2 = USER', DRY), 'color': ('1 = USER', DRY), 'space': ('1 = USER', DRY),
+          'modulator': ('3 = BLEND (key `blend`), 5 = USER', 'Outside it the S-4 makes nothing of a 3 (measured).')}
 
 # ---------------------------------------------------------------- modulators
 MODS = {
@@ -189,7 +196,7 @@ MODS = {
         'skew': bi('SKEW', 4, 'Skew, -1 to +1.'), 'fold': pct('FOLD', 5, 'Fold, 0 to 1.'), 'curve': bi('CURVE', 6, 'Curve, -1 to +1.'), 'spread': bi('SPREAD', 7, 'Stereo spread, -1 to +1.'),
         'shape': {'type': 'object', 'description': 'SHAPE: 0 = SINE, 1 = TRIANGLE, 2 = SQUARE (measured on the pitch trace, read on the screen; VERIFY5).', 'x-label': 'SHAPE',
                   'default': {'value': 0}, 'properties': {'value': {'enum': [0, 1, 2]}}, 'required': ['value'], 'additionalProperties': False},
-        'midi_trig': toggle('MIDI TRIG', 'Stored with every WAVE modulator, but the S-4 has no setting for it (checked on the screen, 2026-10-22). 0 in every save; kept as stored.'),
+        'midi_trig': toggle('MIDI TRIG', 'Stored with every WAVE modulator. The S-4 shows it (as MIDI on the modulator page) only in experimental mode (seen on RANDOM, 2026-12-05; device/user-plugins); probably restarts the modulator on a MIDI note, not measured. 0 in every save; kept as stored.'),
     }),
     'random': (1, 'RANDOM', {
         'rate': param('RATE', 'Step rate of the random sequence.', num(2, 11, True), 'div', 9, 0, SYNC_RATE(2, 11, 50)),
@@ -198,7 +205,7 @@ MODS = {
         'variation': pct('VARIATION', 5, 'Variation, 0 to 1.'), 'smoothing': pct('SMOOTH', 6, 'Smoothing, 0 to 1. A fresh RANDOM is at 0.001.', 0.001),
         'spread': bi('SPREAD', 7, 'Stereo spread, -1 to +1.'),
         'buffer': {'type': 'array', 'description': 'The random sequence: 32 numbers from -1 to 1. Written by the S-4 and kept as stored (float32); a new modulator gets random values.', 'items': num(-1, 1), 'minItems': 32, 'maxItems': 32},
-        'midi_trig': toggle('MIDI TRIG', 'Stored with every RANDOM modulator, but the S-4 has no setting for it (checked on the screen, 2026-10-22). 0 in every save; kept as stored.'),
+        'midi_trig': toggle('MIDI TRIG', 'Stored with every RANDOM modulator. The S-4 shows it (as MIDI on the modulator page) only in experimental mode (seen on RANDOM, 2026-12-05; device/user-plugins); probably restarts the modulator on a MIDI note, not measured. 0 in every save; kept as stored.'),
     }),
     'follow': (2, 'FOLLOW', {
         'delay_time': param('DELAY', 'Delay in seconds, 0 to 2, exponential knob.', num(0, 2), 's', 0, 0),
@@ -335,7 +342,7 @@ def slot(slot_name):
     dev, label, params, byp = DEVICES[slot_name]
     return {'type': 'object',
             'description': f"{slot_name.upper()} slot ({label}). Empty ({{}}): the S-4 keeps the previous scene's on / bypass state for this slot and resets the values to its defaults (VERIFY2); the app writes every slot out in full for that reason. A bypassed device keeps its settings.",
-            'properties': {'selected': {'enum': [0, byp], 'description': f'0 = {label} on, {byp} = BYPASS (measured on the S-4).'}, dev: REF(dev)},
+            'properties': {'selected': {'enum': [0, byp], 'description': f'0 = {label} on, {byp} = BYPASS (measured on the S-4).' + EXPERIMENTAL.format(*HIDDEN[slot_name])}, dev: REF(dev)},
             'additionalProperties': False}
 
 
@@ -362,7 +369,7 @@ DEFS = {
         'type': 'object', 'description': 'One track of a scene (four per scene, T1-T4).',
         'properties': {
             'material': {'type': 'object', 'description': 'MATERIAL slot: the sound source. The S-4 keeps the blocks of devices used before next to the active one. Samples are not inherited from the scene before: an empty track is silent (VERIFY2).',
-                         'properties': {'selected': {'enum': [0, 1, 2, 4], 'description': "Active material: 0 = DISC, 1 = TAPE, 2 = POLY, 4 = BYPASS (live input through the track's effects)."},
+                         'properties': {'selected': {'enum': [0, 1, 2, 4], 'description': "Active material: 0 = DISC, 1 = TAPE, 2 = POLY, 4 = BYPASS (live input through the track's effects)." + EXPERIMENTAL.format(*HIDDEN['material'])},
                                         'disc': REF('disc'), 'tape': REF('tape'), 'poly': REF('poly')},
                          'additionalProperties': False},
             **{s: slot(s) for s in DEVICES},
@@ -376,7 +383,7 @@ DEFS = {
         'required': ['material'], 'additionalProperties': False,
     },
     'modulator': {'type': 'object', 'description': 'A modulator slot (track MOD 1-4, a mix modulator or a perform modulator).',
-                  'properties': dict({'selected': {'enum': [0, 1, 2, 4], 'description': "The type in this slot: 0 = WAVE, 1 = RANDOM, 2 = FOLLOW, 4 = ADSR (3 is not a type: the S-4 makes nothing of it). Missing: the slot's default type. The S-4 may keep an earlier type's block next to the active one."}},
+                  'properties': dict({'selected': {'enum': [0, 1, 2, 4], 'description': "The type in this slot: 0 = WAVE, 1 = RANDOM, 2 = FOLLOW, 4 = ADSR. Missing: the slot's default type. The S-4 may keep an earlier type's block next to the active one." + EXPERIMENTAL.format(*HIDDEN['modulator'])}},
                                      **{key: REF(key) for key in MODS}),
                   'additionalProperties': False},
     **{key: obj(f"{label} modulator values (the S-4's defaults where missing). x-cc is n in cc = 14 + 8 x (slot - 1) + n.", params) for key, (_, label, params) in MODS.items()},
