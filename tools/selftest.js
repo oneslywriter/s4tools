@@ -122,11 +122,11 @@
   }
   function overflow() {
     const bad = [];
-    ['#hdr', '#subbar', '.lv-top', '.lane', '.tiles', '.lane-head', '.lane-mix', '.recbar', '.lv-insp', '.insp-head', '.bd-pads', '.pads-head',
+    ['#hdr', '#subbar', '.lv-top', '.pane-head', '.lane', '.tiles', '.lane-head', '.lane-mix', '.recbar', '.lv-insp', '.lv-mac', '.insp-head', '.bd-pads', '.pads-head',
       '.blane', '.bl-info', '.bl-head', '.bd-insp', '.ibody', '.itabs', '.lib-head', '.modal'].forEach(sel => $$(sel).forEach(el => {
       if (el.offsetParent && el.scrollWidth > el.clientWidth + 1) bad.push(`${sel} ${el.scrollWidth}>${el.clientWidth}`);
     }));
-    $$('#hdr > *, #subbar > *, .recbar > *, .lv-top > *').forEach(el => {
+    $$('#hdr > *, #subbar > *, .recbar > *, .lv-top > *, .pane-head > *').forEach(el => {
       const r = el.getBoundingClientRect(), p = el.parentElement.getBoundingClientRect();
       if (el.offsetParent && r.right > p.right + 1) bad.push('clipped ' + (el.className || el.tagName));
     });
@@ -135,6 +135,11 @@
   }
   T.audit = audit;
   T.overflow = overflow;
+  // Live's panes
+  const PANES = ['tracks', 'device', 'macros'];
+  const paneEl = n => $(`.lv-pane[data-pane="${n}"]`);
+  const folded = n => paneEl(n).classList.contains('folded');
+  const setPane = (n, open) => { if (folded(n) === open) $(open ? '.pane-strip' : '.pane-fold', paneEl(n)).click(); };
 
   await section('startup', async () => {
     ok(M.out === fakeOut && M.s4in === fakeS4in, 'fake ports picked');
@@ -156,19 +161,35 @@
     ok($('.lv-master') && $$('.lv-master .knob').length === 2, 'master knobs');
     ok(!!$('.recbar'), 'recorder bar');
     ok(overflow().length === 0, 'live: nothing overflows', overflow());
-    // the split: a tile widens the inspector, the grip gives the width back
-    const lv = $('.lv'), insp = $('.lv-insp');
+    // the panes: tracks, device, macros; each folds to a strip, the grips share the width
+    const lv = $('.lv'), was = PANES.map(n => !folded(n));
     lv.style.transition = 'none';
-    $('.lv-grip').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    if (insp.offsetWidth > 400) $('.lv-grip').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    const narrow = insp.offsetWidth;
+    ok($$('.lv-pane').map(p => p.dataset.pane).join() === PANES.join() && $$('.lv-grip').length === 2, 'three panes, two grips');
+    ok(!$$('#hdr .btn').some(b => b.textContent === 'Macros'), 'no Macros button');
+    PANES.forEach(n => setPane(n, true));
+    ok(PANES.every(n => !folded(n)) && $$('.lv-grip.off').length === 0, 'a strip opens its pane');
+    ok(overflow().length === 0, 'all three panes: nothing overflows', overflow());
+    setPane('device', false);
+    ok(folded('device') && $('.pane-strip', paneEl('device')).offsetWidth > 0 && paneEl('device').offsetWidth < 40, 'the device pane folds to a strip', paneEl('device').offsetWidth);
+    ok($$('.lv-grip.off').length === 2, 'no grip beside a folded pane');
+    ok(S4.store.get('livePanes').open.join() === 'true,false,true', 'the panes are remembered', S4.store.get('livePanes'));
     $$('.lane')[0].querySelector('.tile').click();
-    await sleep(50);
-    ok(insp.offsetWidth > lv.offsetWidth * 0.55 && insp.offsetWidth > narrow, 'a tile widens the inspector', [narrow, insp.offsetWidth]);
-    ok(overflow().length === 0, 'compact lanes: nothing overflows', overflow());
-    $('.lv-grip').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    await sleep(50);
-    ok(insp.offsetWidth === narrow, 'double-clicking the grip narrows it again', insp.offsetWidth);
+    ok(!folded('device'), 'a tile opens the device pane');
+    setPane('tracks', false); setPane('macros', false);
+    const last = $('.pane-fold', paneEl('device'));
+    ok(last.disabled, 'the last open pane cannot fold');
+    last.click();
+    ok(!folded('device'), 'and stays open');
+    setPane('tracks', true); setPane('macros', true);
+    ok(!last.disabled, 'it can fold again once another pane is open');
+    const g = $$('.lv-grip')[0], tw = () => paneEl('tracks').getBoundingClientRect().width;
+    g.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    const w0 = tw();
+    key(g, 'ArrowLeft');
+    ok(Math.abs(tw() - (w0 - 24)) < 1.5, 'the arrow keys move a grip', [w0, tw()]);
+    g.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    ok(Math.abs(tw() - w0) < 1.5, 'double-clicking a grip evens the two panes out again', [w0, tw()]);
+    PANES.forEach((n, i) => setPane(n, was[i]));
     lv.style.transition = '';
   });
 
@@ -272,15 +293,17 @@
       key($(`.lv-master .knob[data-target="${id}"]`), 'ArrowUp');
       ok(take()[0].startsWith(hex([0xBF, cc])), `${id} sends CC ${cc}`);
     });
-    $$('.lv-top .btn').find(b => b.textContent === 'Macros').click();
-    ok($$('.lv-insp .knob').length === 8 && $$('.lv-insp .macro-btns .tb').length === 4, 'macros: eight knobs and four buttons');
-    $$('.lv-insp .knob').forEach((k, n) => { S4.ctl.set('macro.' + (n + 1), 10, { send: false }); take(); key(k, 'ArrowUp'); ok(take()[0].startsWith(hex([0xBE, 46 + n])), `M${n + 1} sends CC ${46 + n} on ch 15`); });
-    $$('.lv-insp .macro-btns .tb').forEach((b, n) => {
+    const macOpen = !folded('macros');
+    setPane('macros', true);
+    ok($$('.lv-mac .knob').length === 8 && $$('.lv-mac .macro-btns .tb').length === 4, 'macros: eight knobs and four buttons');
+    $$('.lv-mac .knob').forEach((k, n) => { S4.ctl.set('macro.' + (n + 1), 10, { send: false }); take(); key(k, 'ArrowUp'); ok(take()[0].startsWith(hex([0xBE, 46 + n])), `M${n + 1} sends CC ${46 + n} on ch 15`); });
+    $$('.lv-mac .macro-btns .tb').forEach((b, n) => {
       take(); tap(b);
       ok(take().join() === [hex([0x9E, 24 + n, 127]), hex([0x8E, 24 + n, 0])].join(), `M${n + 9} plays note ${24 + n} on ch 15`);
     });
     $$('.lane')[0].querySelectorAll('.tile')[0].click();
-    ok(!$('.lv-insp .macro-btns') && !$$('.lv-top .btn').find(b => b.textContent === 'Macros').classList.contains('on'), 'a tile click leaves the macros');
+    ok(!folded('macros') && !!$('.lv-mac .macro-btns') && !$('.lv-insp .macro-btns'), 'a tile click leaves the macros where they are');
+    setPane('macros', macOpen);
   });
 
   await section('live buttons and transport', async () => {

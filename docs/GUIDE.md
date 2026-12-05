@@ -51,25 +51,27 @@ Open s4tools and allow MIDI. At the top right, a green dot on the Settings butto
 
 ## 2. Playing the S-4 live
 
-Live shows the S-4's four tracks as four lanes, each marked with the shape of its track key.
+Live shows the S-4 in three panes side by side: the tracks, the device you picked, and the macros.
 
-**Along the top:**
+**In the header:**
 
 - **Scene**: the arrows step through the scenes, and the number opens all 128 as pads. Picking one sends the S-4 a program change.
-- **Master**: MAIN and COMPRESS.
-- **Macros**: shows M1–M8 as knobs and M9–M12 as buttons, held while you press them.
-- In the header: **play** starts and stops the S-4 (or press **Space**), **Rec** is the S-4's main recording, and the tempo appears while the S-4 plays.
+- **play** starts and stops the S-4 (or press **Space**), **Rec** is the S-4's main recording, and the tempo appears while the S-4 plays.
 
-**Each lane:**
+**The panes.** The **–** at the top right of a pane folds it away to a thin strip; click the strip to open it again. One pane always stays open. Drag the grip between two open panes to share the width your way (or focus it and use the arrow keys), and double-click it to even them out again. s4tools remembers your layout. On a screen narrower than 1600 pixels the macros start folded.
+
+**The tracks** are four lanes, each marked with the shape of its track key. The master's MAIN and COMPRESS sit at the top of the pane. In each lane:
 
 - **M** mutes the track and **S** solos it. Under them, the track's own start / stop, record and monitor.
 - Six tiles: MATERIAL, GRANULAR, FILTER, COLOR, SPACE and MODS. The little bars on a tile are its knobs at a glance. A tile turns pale when the device is switched off.
 - At the end: the track's LVL, PAN and FLTR from the S-4's mixer.
 
-**The inspector** on the right holds the knobs of the tile you clicked (keys **1–4** jump between tracks). Clicking a tile gives the inspector most of the screen and the tracks go compact on the left. Drag the grip between them to share the width your way, or double-click it to swap between the narrow and the wide inspector; s4tools remembers where you left it.
+**The device pane** holds the knobs of the tile you clicked (keys **1–4** jump between tracks), and a click on a tile opens it if it was folded.
 
 - Its name is a menu. Set it to the device your S-4 really has in that slot, since MIDI can't tell s4tools, or change it on the S-4. For MODS, the menu sets each modulator's type (WAVE, RANDOM, FOLLOW, ADSR).
 - The three buttons switch the device off, put its knobs back to their defaults, and roll random values. Switching off turns its WET (or LEVEL) down to zero and remembers where it was, because MIDI has no bypass.
+
+**The macros pane** shows M1–M8 as knobs and M9–M12 as buttons, held while you press them.
 
 **What the knobs show.** The S-4 never reports its knobs, so Live shows what s4tools last sent. When you pick a scene, **Follow the project** (on by default) moves the knobs to that scene's values in the Build project, so open your S-4's project in Build first. The mixer and the macros belong to the whole project, not to a scene, so Live takes them once: on the first scene you pick after exporting or opening a project. After that they stay as you set them, as they do on the S-4. With the MIDI bridge installed on the S-4 (device/midi-bridge), Live then asks the S-4 for its own values, and they replace the project's wherever the bridge reads them. **Settings › Scenes and transport › Resend** goes the other way and sends every value to the S-4.
 
@@ -296,7 +298,7 @@ The sliders button at the top right. The categories down the left side each open
 
 **The S-4 didn't reply** (yellow dot). The S-4 didn't answer a start or stop. This happens after it has dropped off USB: the browser can hold on to a dead connection that still looks alive. s4tools reopens MIDI by itself, so try once more; if it still fails, reload the page. Otherwise make sure the S-4 isn't in USB storage mode, plug it in again, or restart the browser.
 
-**Knobs do nothing.** Switch on CC CONTROL on the S-4, and check that the inspector names the device the S-4 really has.
+**Knobs do nothing.** Switch on CC CONTROL on the S-4, and check that the device pane names the device the S-4 really has.
 
 **Scenes don't change.** Switch on PROGRAM CHANGE on the S-4, and check the scene channel in Settings.
 

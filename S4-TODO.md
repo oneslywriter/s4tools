@@ -18,15 +18,9 @@ What's still open, then what's done. The S-4 project format is documented in [sc
 
 - **Dead MIDI port:** whether the app's fresh MIDI access (after an unanswered START / STOP) revives a dead port. Reloading the page fixed it both times it was seen (2026-10-16). On 2026-10-21 a USB storage mode round trip and a cable replug both left the port working, so it couldn't be tried. On 2026-10-22, after two storage-mode round trips, the S-4 came back without its audio and then dropped off USB altogether; a power cycle fixed it. A controlled run afterwards (idle, MIDI, its audio input, its 10-channel output, 10 output reopenings, 14 count-ins) never dropped it, so storage mode is the likely trigger.
 
-### Ideas
-
-1. **Rethink Live's layout (its own branch).** It feels busy, especially on an ultrawide screen. Ideas so far:
-   - Split Live into about three pages instead of one screen.
-   - Or three resizable panes in the main window, each with its own expand / collapse button: the tracks, the selected track's device settings (for example T1 VAST's delay time and size), and the macros. The macros pane would replace the MACROS button at the top right.
-   - Cut the header's wasted space.
-
 ## Done
 
+- **2026-12-04, Live in three panes:** the tracks, the picked device's knobs and the macros side by side. Each pane folds to a strip and opens again from it (a tile click opens the device pane), one always stays open, and the grips between open panes share the width (drag, arrow keys, double-click to even out); the layout is remembered. The macros pane replaces the MACROS button, the scene moved into the page header and the master into the tracks' head. The macros start folded under 1600 px wide.
 - **2026-10-12 to 10-14:** first hardware tests (S4T TEST to TEST4: DISC sync and free tempo, TAPE, POLY, level, pan, mixer, key shifting). The TST re-saves showed sends, device bypass, ADSR, scenes, mixer, Perform, config fields and the modes TST used. Bugs found with them, all fixed: bypassed effects showing as on, TAPE FREE length in seconds, the empty-TAPE warning, tape / POLY file names from `scene_index` / `track_index`, scenes without a sample being dropped.
 - **2026-10-15:** calibration rounds 1-3 (S4T CAL, CAL2, CAL3): every CC's stored units and curve, scale steps, TRIPLET / DOTTED steps, FREE ranges (expo k = 8), ADSR, RANDOM LENGTH, TAPE LEVEL on CC 50.
 - **2026-10-15 to 10-20, in the app:** modes on every effect parameter; modulators with routings; Perform (macros, action macros, Perform modulators); Mix modulators; scenes (CHAIN, LOCK, RULE, CHANCE, all six QUANTIZE modes in Project settings and the Scene launch panel); sends; track inputs and MIDI channels; material switches; SPEED / PITCH modes in the material panel; FOLLOW INPUT picker; Project settings; the 36-buffer sample pool warning; the hardware preview.
