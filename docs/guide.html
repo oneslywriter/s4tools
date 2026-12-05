@@ -16,8 +16,8 @@
       const apply = () => {
         let t = 'system';
         try { t = JSON.parse(localStorage.getItem('s4tools.theme') || '"system"'); } catch (e) { /* the default */ }
-        const dark = matchMedia('(prefers-color-scheme: dark)').matches;
-        document.documentElement.dataset.theme = t === 'system' || !t ? (dark ? 's4black' : 's4white') : t;
+        t = { s4black: 'black', s4white: 'white' }[t] || t; // the S-4 themes' earlier names
+        document.documentElement.dataset.theme = /^(black|white|light|dark|mono|chalk|slate|meadow)$/.test(t) ? t : matchMedia('(prefers-color-scheme: dark)').matches ? 'black' : 'white';
       };
       apply();
       matchMedia('(prefers-color-scheme: dark)').addEventListener('change', apply);

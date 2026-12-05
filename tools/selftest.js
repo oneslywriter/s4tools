@@ -89,7 +89,7 @@
   const over = (top, bot) => [0, 1, 2].map(i => top[i] * top[3] + bot[i] * (1 - top[3])).concat(1);
   const tok = n => parseColor(getComputedStyle(document.documentElement).getPropertyValue(n));
   function bgOf(el) {
-    // the picked track's key is filled by its masked ::before (css/s4.css): the number sits on that colour
+    // the picked track's key is filled by its masked ::before (css/style.css): the number sits on that colour
     const key = el.closest('.lane.sel .lane-name');
     if (key) return parseColor(getComputedStyle(key, '::before').backgroundColor);
     const layers = [];
@@ -1027,12 +1027,11 @@
     ok($$('.modal .set-tab').length === 4 && $$('.modal .set-pane:not([hidden])').length === 1, 'one category shown at a time');
     $('.modal .set-tab[data-tab="look"]').click();
     ok(!$('.modal .set-pane[data-pane="look"]').hidden && $('.modal .set-pane[data-pane="ports"]').hidden && S4.store.get('settingsTab') === 'look', 'a category opens its page and is remembered');
-    const sw = $('.modal .swatch[data-pick="mono"]');
+    const sw = $('.modal .swatch[data-pick="white"]');
     sw.click();
-    ok(document.documentElement.dataset.theme === 'mono' && sw.classList.contains('on') && $$('.modal .swatch.on').length === 1, 'a swatch picks its theme');
+    ok(document.documentElement.dataset.theme === 'white' && sw.classList.contains('on') && $$('.modal .swatch.on').length === 1, 'a swatch picks its theme');
     $$('.modal .swatch')[0].click();
-    ok(['s4white', 's4black'].includes(document.documentElement.dataset.theme) && S4.theme.get() === 'system', 'System resolves to S-4 White or Black', document.documentElement.dataset.theme);
-    ok(document.documentElement.dataset.look === 'screen', 'the page is drawn like the S-4\'s screen');
+    ok(['white', 'black'].includes(document.documentElement.dataset.theme) && S4.theme.get() === 'system', 'System resolves to white or black', document.documentElement.dataset.theme);
     const tr = $$('.modal .seg').find(s => s.textContent.includes('MIDI start'));
     tr.children[1].click();
     ok(M.settings.transport === 'realtime', 'start / stop: MIDI start');

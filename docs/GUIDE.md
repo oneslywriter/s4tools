@@ -51,7 +51,7 @@ Open s4tools and allow MIDI. At the top right, a green dot on the Settings butto
 
 ## 2. Playing the S-4 live
 
-Live shows the S-4's four tracks as four coloured lanes.
+Live shows the S-4's four tracks as four lanes, each marked with the shape of its track key.
 
 **Along the top:**
 
@@ -165,7 +165,7 @@ Build makes a complete S-4 project: up to 128 scenes of four tracks each.
 
 ### Scenes
 
-The pads show the 128 scenes; coloured marks show which tracks have something in them.
+The pads show the 128 scenes; marks show which tracks have something in them.
 
 - **Click** a pad to work on that scene. While the preview plays, it changes over when the time comes.
 - **Double-click** to name it.
@@ -281,7 +281,7 @@ The sliders button at the top right. The categories down the left side each open
 |---|---|
 | **MIDI ports** | **S-4 output / S-4 input**: the MIDI ports. Left alone, s4tools finds the S-4 by name ("MIDI function" on Windows). **Controllers**: the inputs Learn and your control maps listen to. |
 | **Scenes and transport** | **Scene channel**: the channel for program changes (16 unless you changed it on the S-4). **Start / stop**: note C0 on channel 16 (the default), or MIDI start / stop. **Follow the project**: picking a scene in Live shows its values from the Build project. **Resend**: sends every value in Live to the S-4. |
-| **Theme** | s4tools is drawn like the S-4's display. The four tracks are told apart by the shapes of the S-4's track keys: triangle, square, hexagon and circle. **Colours:** S-4 Black and S-4 White (the S-4's screen and its white theme), Paper (light), Night (dark), Mono and Chalk (shades of grey), Slate and Meadow. System picks black or white to match your computer. |
+| **Theme** | s4tools is drawn like the S-4's display. The four tracks are told apart by the shapes of the S-4's track keys: triangle, square, hexagon and circle. **Colours:** Black and White (the S-4's screen and its white theme), Paper (light), Night (dark), Mono and Chalk (shades of grey), Slate and Meadow. System picks Black or White to match your computer. |
 | **MIDI monitor** | What went out and came in, newest first. |
 
 **Keys:** **Space** starts and stops the S-4 in Live and the preview in Build. In Live, **L** toggles Learn and **1–4** pick a track. **Esc** ends Learn and closes menus and windows.

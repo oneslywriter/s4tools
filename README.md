@@ -8,7 +8,7 @@ Open the page in Chrome or Edge, plug the S-4 in over USB, and:
 - **Record** the S-4's main out to WAV files, or start a take on a threshold or after a pre-click, on the computer or on the S-4.
 - **Build**: make S-4 projects from your own samples. A Library to browse folders, 128 scene pads, lanes with tempo and key handling, effects, sends and modulators in the S-4's own units. Preview it in the browser or play it through the S-4 itself, then write the project straight onto the S-4's drive. Projects from the S-4 open back up for editing.
 
-Six colour themes, or System to follow your computer: Paper and Night, Mono and Chalk in shades of grey, Slate and Meadow.
+Drawn like the S-4's own screen, in Black or White (or System, to follow your computer) or six other colour themes, with the four tracks in the shapes of its track keys.
 
 The [guide](docs/GUIDE.md) explains setup, each view, recording, building, and what to do when something goes wrong.
 
