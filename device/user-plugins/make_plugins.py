@@ -180,7 +180,15 @@ GLSL_HEAD = ('uniform vec2 resolution;\nuniform float amplitude;\nuniform float 
 
 class FX:
     """Scaffolding for a stereo effect: loadbang, adc~/dac~, controls declared to the S-4 and given a starting
-    value, MIDI in. param() returns an [unpack f f] whose outlets 0 and 1 give the left and right values."""
+    value, MIDI in. param() returns an [unpack f f] whose outlets 0 and 1 give the left and right values.
+
+    A plugin picked from the S-4's PATCH BROWSER gets every knob at its minimum (2026-12-06: FM came up with
+    Level 0, silent), not the defaults it declares. So every knob passes through a gate: the values that arrive in
+    the first 50 ms after the first one are held, and if every one of them is at its knob's minimum (a fresh pick)
+    they are dropped and the plugin keeps its own starting values; otherwise (a project's stored values) they are
+    applied. After that, values pass straight through. The S-4's screen still shows the minimum until a knob is
+    turned. The patch reads a knob from $0-k-<receiver> (inner()), so its own sends (a MIDI note setting Note,
+    say) skip the gate."""
 
     def __init__(self, title):
         self.p = Patch()
@@ -190,25 +198,86 @@ class FX:
         self.dac = self.p.obj('dac~ 1 2')
         self.params, self.actions = [], []
         self._notein = None
+        self._gate_built = False
 
-    def _init(self, receiver, text):
-        m, s = self.p.msg(text), self.p.obj(f's {receiver}')
-        self.p.connect(self.lb, 0, m, 0)
-        self.p.connect(m, 0, s, 0)
+    @staticmethod
+    def inner(receiver):
+        """Where the patch reads a knob's values (after the gate): send here to set a knob from inside."""
+        return f'$0-k-{receiver}'
+
+    def _gate(self):
+        """The shared part of the knob gate (see the class): a 50 ms window from the first value the S-4 sends,
+        a flag set by any value above its knob's minimum, then: stop holding, apply the held values if the flag is
+        set, let values through."""
+        if self._gate_built:
+            return
+        self._gate_built = True
+        p = self.p
+        once, close = p.obj('spigot 1'), p.msg('0')
+        p.connect(p.obj('r $0-any'), 0, once, 0)
+        tb = chainobj(p, once, 0, 't b b')
+        p.connect(tb, 1, close, 0)
+        p.connect(close, 0, once, 1)
+        dl = p.obj('delay 50')
+        p.connect(tb, 0, dl, 0)
+        flag, one = p.obj('f 0'), p.msg('1')
+        p.connect(p.obj('r $0-above'), 0, one, 0)
+        p.connect(one, 0, flag, 1)
+        dec = chainobj(p, dl, 0, 't b b b')
+        stop, go = p.msg('0'), p.msg('1')
+        p.connect(stop, 0, p.obj('s $0-hold'), 0)
+        p.connect(go, 0, p.obj('s $0-pass'), 0)
+        p.connect(dec, 2, stop, 0)
+        p.connect(dec, 1, flag, 0)
+        p.connect(chainobj(p, flag, 0, 'sel 1'), 0, p.obj('s $0-release'), 0)
+        p.connect(dec, 0, go, 0)
+
+    def _gated(self, receiver, init_text, minimum, maximum, stereo):
+        """The S-4's messages to `receiver` through the gate to inner(receiver); returns [r inner(receiver)]."""
+        p = self.p
+        self._gate()
+        inner = self.inner(receiver)
+        eps = (maximum - minimum) * 1e-4 if maximum > minimum else 1e-4
+        t = chainobj(p, p.obj(f'r {receiver}'), 0, 't a a a b')
+        p.connect(t, 3, p.obj('s $0-any'), 0)
+        u = p.obj('unpack f f')
+        p.connect(t, 2, u, 0)
+        for side in (0, 1) if stereo else (0,):
+            p.connect(chainobj(p, u, side, f'> {minimum + eps:g}', 'sel 1'), 0, p.obj('s $0-above'), 0)
+        hold, held = p.obj('spigot 1'), p.msg(init_text)
+        p.connect(p.obj('r $0-hold'), 0, hold, 1)
+        p.connect(t, 1, hold, 0)
+        setm = p.msg('set $1 $2' if stereo else 'set $1')
+        p.connect(hold, 0, setm, 0)
+        p.connect(setm, 0, held, 0)
+        p.connect(p.obj('r $0-release'), 0, held, 0)
+        out = p.obj(f's {inner}')
+        p.connect(held, 0, out, 0)
+        through = p.obj('spigot 0')
+        p.connect(p.obj('r $0-pass'), 0, through, 1)
+        p.connect(t, 0, through, 0)
+        p.connect(through, 0, out, 0)
+        start = p.msg(init_text)
+        p.connect(self.lb, 0, start, 0)
+        p.connect(start, 0, out, 0)
+        return p.obj(f'r {inner}')
+
+    @staticmethod
+    def _range(fields):
+        if 'states' in fields:
+            return 0, len(fields['states']) - 1
+        return fields.get('min', 0), fields.get('max', 1)
 
     def param(self, label, init, **fields):
         self.params += self.p.control('param', label, **fields)
-        r, u = self.p.obj(f'r {label}_values'), self.p.obj('unpack f f')
+        r, u = self._gated(f'{label}_values', f'{init} {init}', *self._range(fields), True), self.p.obj('unpack f f')
         self.p.connect(r, 0, u, 0)
-        self._init(f'{label}_values', f'{init} {init}')
         return u
 
     def scalar(self, label, init, **fields):
-        """A control used as one value for both channels (a stepped choice, a phase): its [r Label]."""
+        """A control used as one value for both channels (a stepped choice, a phase): its [r] (after the gate)."""
         self.params += self.p.control('param', label, **fields)
-        r = self.p.obj(f'r {label}')
-        self._init(label, str(init))
-        return r
+        return self._gated(label, str(init), *self._range(fields), False)
 
     def action(self, label, **fields):
         self.actions += self.p.control('action', label, **fields)
@@ -442,7 +511,7 @@ def comb():
     p.connect(fx.notein(), 1, strip, 1)
     m = p.msg('$1 $1')
     p.connect(strip, 0, m, 0)
-    p.connect(m, 0, p.obj('s Note_values'), 0)
+    p.connect(m, 0, p.obj('s ' + FX.inner('Note_values')), 0)
     for c, line in ((0, '$0-combL'), (1, '$0-combR')):
         sw, div = p.obj('swap 1000'), p.obj('/')
         p.connect(chainobj(p, note, c, 'mtof', 'max 1'), 0, sw, 0)
@@ -600,7 +669,7 @@ def ring():
     p.connect(fx.notein(), 1, strip, 1)
     m = p.msg('$1 $1')
     p.connect(strip, 0, m, 0)
-    p.connect(m, 0, p.obj('s Note_values'), 0)
+    p.connect(m, 0, p.obj('s ' + FX.inner('Note_values')), 0)
     t = p.obj('t f f')
     p.connect(shape, 0, t, 0)
     is_sq = chainobj(p, t, 0, '== 1')
@@ -1846,7 +1915,7 @@ def shift():
     p.connect(fx.notein(), 1, strip, 1)
     m = p.msg('$1 $1')
     p.connect(chainobj(p, strip, 0, '- 60'), 0, m, 0)
-    p.connect(m, 0, p.obj('s Pitch_values'), 0)
+    p.connect(m, 0, p.obj('s ' + FX.inner('Pitch_values')), 0)
     win = fx.smooth(window, 0, 50)
     for c, line in ((0, '$0-shL'), (1, '$0-shR')):
         st = p.obj('+~')

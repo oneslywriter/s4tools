@@ -14,6 +14,7 @@ What's still open, then what's done. The S-4 project format is documented in [sc
 
 1. **Calibration round 6**, to finish the CC reference: the mixer's and Perform's own modulators, TAPE LENGTH on grids other than 1/1 and in FREE, and MAIN (not stored in a project: measure it from the audio with the recorder).
 2. **A summary of the site's access logs** (visitors, session lengths from the version.json checks, guide reads, Build's stretch use), once archived logs exist. Kept out of the repo.
+3. **A plugin loader:** pick a track, a slot and a USER plugin, and s4tools writes it with sensible knob values into a copy of the project, to open on the S-4. The app keeps a slot's plugin when the device type changes and loads a new one only from a project or the PATCH BROWSER (CTRL + double press on the slot), and the browser's pick starts every knob at its minimum ([device/user-plugins](device/user-plugins/README.md)). Also try a project that clears every slot's plugin, so USER brings the browser back.
 
 ### Keep in mind
 
