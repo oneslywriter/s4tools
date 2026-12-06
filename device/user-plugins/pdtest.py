@@ -4,6 +4,7 @@ without touching the app: no audio device, no JACK.
 
     python3 pdtest.py PLUGIN_FOLDER [--set Label=L,R[@T] ...] [--action Label=V[@T]] [--note N[:VEL][@T][+DUR]]
                       [--seconds S] [--input chord|clicks|silence] [--silence-after S] [--start default|min]
+                      [--playing 1[@T]]
 
 It opens <NAME>.pd, collects what the patch declares to _torso_param / _torso_action / _torso_array, sends each
 control its default the way the app does (Label and Label_values), applies --set, --action and --note (at the
@@ -134,6 +135,7 @@ def main():
     ap.add_argument('--action', action='append', default=[], help='Label=v, then @T for a time')
     ap.add_argument('--note', action='append', default=[], help='N or N:VEL on channel 1, then @T, then +DUR')
     ap.add_argument('--start', default='default', choices=['default', 'min'])
+    ap.add_argument('--playing', action='append', default=[], help='0 or 1, then @T: the S-4 stops or plays (_playhead)')
     ap.add_argument('--seconds', type=float, default=2)
     ap.add_argument('--input', default='chord', choices=['chord', 'clicks', 'silence'])
     ap.add_argument('--silence-after', type=float, default=0, help='input goes silent after this many seconds')
@@ -181,6 +183,9 @@ def main():
         events.append((t, f'note {s}', lambda n=int(n), v=int(vel or 100): pd.libpd_noteon(0, n, v)))
         if dur:
             events.append((t + float(dur), f'note off {n}', lambda n=int(n): pd.libpd_noteon(0, n, 0)))
+    for s in o.playing:
+        s, t = at(s)
+        events.append((t, f'playing {s}', lambda v=float(s): send_list('_playhead', ['playing', v])))
     events.sort(key=lambda e: e[0])
 
     print(f'== {name}')

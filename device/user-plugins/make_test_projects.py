@@ -22,6 +22,10 @@ sample is copied to all four tracks, so each track can be heard on its own. Writ
   S4T LAB.s4project     One load for the next tests (make_plugins.py): T1 MATERIAL is S4T SYNTH (MIDI channel 1),
                         T2 COLOR is S4T LAB (prints the clock, MIDI and knob tests), T3 MODULATOR 1 is S4T LFO
                         mapped to T3's DISC level, T4 has TREMOLO (stereo, stored values) and FREEZE.
+  S4T LAB2.s4project    T1 MATERIAL S4T WAVE into CHORUS and VERB (MIDI channel 1). T2 the chord into SHIFT (+12,
+                        feedback: a shimmer) and VERB. T3 the chord into RING, its Note sequenced by S4T STEPS
+                        (modulator 1); modulator 2 is S4T MODPROBE (does a modulator get the clock?). T4 MATERIAL
+                        S4T SYNTH into VERB (MIDI channel 4).
 """
 import copy
 import json
@@ -31,7 +35,7 @@ import shutil
 import sys
 import wave
 
-from make_plugins import SYNTH_KNOBS
+from make_plugins import SYNTH_KNOBS, WAVE_KNOBS
 
 PLUGIN = 'S4T_TREMOLO.torsoplugin'
 # The two forms the app finds (2026-12-05). A path to the .pd itself, or the bare folder name, is "not found".
@@ -54,6 +58,10 @@ FX_VALUES = {
     'S4T_RING': [60, 0, 0, 1],              # Note, Fine, Shape SINE, Mix
     'S4T_CHORUS': [0.6, 0.5, 0.25, 0.5],    # Rate Hz, Depth, Width, Mix
     'S4T_SYNTH': [v for _, v, _ in SYNTH_KNOBS],
+    'S4T_WAVE': [v for _, v, _ in WAVE_KNOBS],
+    'S4T_VERB': [0.6, 0.5, 1, 0.3, 10],     # Size, Damp, Width, Mix, Pre-delay ms
+    'S4T_SHIFT': [12, 0, 60, 0, 0.5],       # Pitch st, Fine, Window ms, Feedback, Mix
+    'S4T_STEPS': [120, 2, 8, 0, 0, 1, 1, 0],  # BPM, Div 1/16, Length, Change, Smooth, Seed, Amount, Offset
 }
 
 
@@ -169,6 +177,31 @@ def main(src, out):
     tracks[3]['space']['selected'] = SPACE_USER
     tracks[3]['space']['user'] = user('S4T_FREEZE')
     print(write(out, 'S4T LAB', p, src, pad=True))
+
+    p = base(src)
+    tracks = every_track_plays_t1(p)
+    tracks[0]['material']['selected'] = MATERIAL_USER
+    tracks[0]['material']['user'] = user('S4T_WAVE')
+    tracks[0]['color']['selected'] = COLOR_USER
+    tracks[0]['color']['user'] = user('S4T_CHORUS', [0.6, 0.5, 0.25, 0.4])
+    tracks[0]['space']['selected'] = SPACE_USER
+    tracks[0]['space']['user'] = user('S4T_VERB', [0.7, 0.5, 1, 0.3, 20])
+    tracks[1]['color']['selected'] = COLOR_USER
+    tracks[1]['color']['user'] = user('S4T_SHIFT', [12, 0, 80, 0.6, 0.4])
+    tracks[1]['space']['selected'] = SPACE_USER
+    tracks[1]['space']['user'] = user('S4T_VERB', [0.85, 0.4, 1, 0.5, 30])
+    tracks[2]['color']['selected'] = COLOR_USER
+    tracks[2]['color']['user'] = user('S4T_RING', [60, 0, 0, 0.7])
+    tracks[2]['modulator1']['selected'] = MOD_USER
+    tracks[2]['modulator1']['user'] = user('S4T_STEPS', [120, 2, 8, 0, 0.1, 7, 1, 0])
+    tracks[2]['modulator2']['selected'] = MOD_USER
+    tracks[2]['modulator2']['user'] = user('S4T_MODPROBE', [])
+    tracks[2]['modulator_mappings'] = {'color': {'user': {'param1': {'0': {'value': 0.15, 'mode': 0}}}}}
+    tracks[3]['material']['selected'] = MATERIAL_USER
+    tracks[3]['material']['user'] = user('S4T_SYNTH')
+    tracks[3]['space']['selected'] = SPACE_USER
+    tracks[3]['space']['user'] = user('S4T_VERB')
+    print(write(out, 'S4T LAB2', p, src, pad=True))
 
 
 if __name__ == '__main__':

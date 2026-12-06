@@ -1,0 +1,6 @@
+{
+  "name": "S4T MODPROBE",
+  "creator": "s4tools",
+  "description": "Test plugin: prints a USER modulator input.",
+  "main_plugin_file": "S4T_MODPROBE.pd"
+}
