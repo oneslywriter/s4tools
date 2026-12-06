@@ -4,3 +4,5 @@ tools/uploads/
 *.wav
 *.s4project/
 __pycache__/
+# built by device/user-plugins/clap/build_clap.py
+device/user-plugins/clap/clapcheck

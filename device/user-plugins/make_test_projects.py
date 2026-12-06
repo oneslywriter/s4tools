@@ -26,6 +26,10 @@ sample is copied to all four tracks, so each track can be heard on its own. Writ
                         feedback: a shimmer) and VERB. T3 the chord into RING, its Note sequenced by S4T STEPS
                         (modulator 1); modulator 2 is S4T MODPROBE (does a modulator get the clock?). T4 MATERIAL
                         S4T SYNTH into VERB (MIDI channel 4).
+  S4T CLAP.s4project    The first CLAP plugin, S4T CLAPPROBE (a tremolo that logs what the host does to
+                        /tmp/s4t_clapprobe.log), in COLOR on the chord: T1 free at 4 Hz, T2 synced to 1/8 notes, T3 at
+                        no depth with S4T LFO (modulator 1) mapped to its Depth (do modulators reach a CLAP plugin?). T4 has
+                        it as MATERIAL, to see whether a CLAP material gets notes.
 """
 import copy
 import json
@@ -202,6 +206,18 @@ def main(src, out):
     tracks[3]['space']['selected'] = SPACE_USER
     tracks[3]['space']['user'] = user('S4T_VERB')
     print(write(out, 'S4T LAB2', p, src, pad=True))
+
+    p = base(src)
+    tracks = every_track_plays_t1(p)
+    for t, vals in enumerate(([4, 1, 0, 1], [4, 1, 2, 1], [4, 0, 0, 1])):
+        tracks[t]['color']['selected'] = COLOR_USER
+        tracks[t]['color']['user'] = user('S4T_CLAPPROBE', vals)
+    tracks[2]['modulator1']['selected'] = MOD_USER
+    tracks[2]['modulator1']['user'] = user('S4T_LFO', [1, 1])
+    tracks[2]['modulator_mappings'] = {'color': {'user': {'param2': {'0': {'value': 0.8, 'mode': 0}}}}}
+    tracks[3]['material']['selected'] = MATERIAL_USER
+    tracks[3]['material']['user'] = user('S4T_CLAPPROBE', [4, 1, 0, 1])
+    print(write(out, 'S4T CLAP', p, src, pad=True))
 
 
 if __name__ == '__main__':
