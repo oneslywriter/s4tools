@@ -154,6 +154,8 @@ S4T LAB3, playing as it loads (2026-12-05): 74% on average, a floor near 72% wit
 - CLOUD restarts its recording every 4 s; that costs nothing measurable (no slower call at 4, 8 or 12 s).
 - `jackrec.py` runs Python inside the real-time cycle: while it records, the S-4 clicks more (it did in the drum tests). Use it for tests, not while listening.
 
+With the lighter plugins, LAB3 reloaded and playing the same way: 68% on average, a floor near 66%, peaks of 83-84%, and **no xruns in 90 s** (before: 74.5% average, peaks up to 92%, 4 xruns in 30 s). The S-4's own engine is still most of the load, so a heavier project can still click: keep the busiest track's plugins light.
+
 ## CLAP plugins
 
 A `.torsoplugin` folder can hold `<NAME>.clap` instead of a patch; the app looks for it first. **The S-4 has no compiler, so a CLAP plugin is cross-compiled on a computer.** `clap/build_clap.py` does it with [zig](https://ziglang.org) (0.17.1) and the [CLAP SDK](https://github.com/free-audio/clap)'s headers (1.2.11, MIT), for `aarch64-linux-gnu` with glibc 2.36 (the S-4 has 2.41; zig carries every glibc's stubs, so no Linux toolchain is needed):
