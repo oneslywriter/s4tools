@@ -323,7 +323,7 @@ FAT32, `/dev/mmcblk0p8`, the same tree a computer sees in USB storage mode:
 │   ├── RECORDINGS/                 S4_MainOut_<N>.wav, .file_counter, peaks/
 │   └── BOUNCES/<PROJECT>/
 ├── SOUNDS/                         sound packs (from *.torsosounds.zip)         (not present on this unit)
-├── PLUGINS/                        .torsoplugin packages                          (made by the app; the s4tools test plugin since 2026-12-05)
+├── PLUGINS/                        .torsoplugin packages                          (made by the app; the s4tools plugins since 2026-12-05)
 └── S-4-OS*.zip                     an update waiting to be installed           (only when one is copied there)
 ```
 
@@ -414,7 +414,7 @@ Things to keep in mind whatever the port does:
 
 ## 19. Open questions
 
-1. **Plugin format:** answered for Pd patches (2026-12-05, [device/user-plugins](../device/user-plugins/README.md)). Still open: actions, arrays, `_playhead`, a plugin's own `.glsl` picture, CLAP, the USER modulator, and where `metadata.json` is shown.
+1. **Plugin format:** answered for Pd patches (2026-12-05, [device/user-plugins](../device/user-plugins/README.md)), including actions, stereo values, MIDI in, `_playhead` and a plugin's own `.glsl` picture. Still open: saving arrays (`array_data` stays empty), `_torso_gui`, a clock or position to sync to, CLAP, the USER modulator, and where `metadata.json` is shown.
 2. ~~**On-device MIDI into the app**~~ Answered 2026-12-05: yes, an ALSA sequencer event to client 32:0 (§9).
 3. **Pipe value format and defaults** for `/tmp/torso/pipes` (the log suggests text tokens).
 4. **The LED driver chip on i2c-6 and the panel bit map** (buttons, encoder phases). The Launcher's `s4::Panel` has the answers; its source is the place to look.

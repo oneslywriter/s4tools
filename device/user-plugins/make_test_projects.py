@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make the two test projects for USER plugins and the S-4's hidden devices (README.md).
+"""Make the test projects for USER plugins and the S-4's hidden devices (README.md).
 
     python make_test_projects.py BASE_PROJECT_FOLDER OUT_FOLDER
 
@@ -12,6 +12,12 @@ sample is copied to all four tracks, so each track can be heard on its own. Writ
   S4T HIDDEN.s4project  T1 FILTER is MODES (filter slot device 1), T2 MODULATOR 1 is BLEND (type 3).
                         No experimental_* MOSAIC values: OS 2.2.0 rejects the whole project for them
                         ("unknown_key", 2026-12-05).
+  S4T PROBE.s4project   The probe plugin (make_plugins.py) three ways: T1 MATERIAL is USER (a sound source,
+                        played by MIDI notes on channel 1), T2 COLOR is USER (on the chord), T3 MODULATOR 1 is
+                        USER. T4 plays the chord as it is.
+  S4T FX.s4project      The effects pack (make_plugins.py) on the chord, in COLOR: T1 TREMOLO, T2 CRUSH, T3 COMB
+                        (MIDI notes on channel 3 tune it), T4 TAPE, with FREEZE in T4's SPACE (the triangle
+                        button freezes).
 """
 import copy
 import json
@@ -29,7 +35,7 @@ PLUGIN_PATHS = [
     f'/data/PLUGINS/{PLUGIN}',
     f'/tmp/S-4/browser/PLUGINS/USER/{PLUGIN}',
 ]
-COLOR_USER, FILTER_MODES, MOD_BLEND = 1, 1, 3
+COLOR_USER, SPACE_USER, FILTER_MODES, MOD_BLEND, MATERIAL_USER, MOD_USER = 1, 1, 1, 3, 3, 5
 P = lambda v: {'value': v, 'mode': ''}
 
 
@@ -102,6 +108,27 @@ def main(src, out):
     tracks[1]['modulator1']['selected'] = MOD_BLEND
     tracks[1]['modulator1']['blend'] = {}
     print(write(out, 'S4T HIDDEN', p, src))
+
+    p = base(src)
+    tracks = every_track_plays_t1(p)
+    probe = {'plugin_path': '/data/PLUGINS/S4T_PROBE.torsoplugin'}
+    tracks[0]['material']['selected'] = MATERIAL_USER
+    tracks[0]['material']['user'] = dict(probe)
+    tracks[1]['color']['selected'] = COLOR_USER
+    tracks[1]['color']['user'] = dict(probe)
+    tracks[2]['modulator1']['selected'] = MOD_USER
+    tracks[2]['modulator1']['user'] = dict(probe)
+    print(write(out, 'S4T PROBE', p, src, pad=True))
+
+    p = base(src)
+    tracks = every_track_plays_t1(p)
+    fx = lambda name: {'plugin_path': f'/data/PLUGINS/{name}.torsoplugin'}
+    for t, name in enumerate(['S4T_TREMOLO', 'S4T_CRUSH', 'S4T_COMB', 'S4T_TAPE']):
+        tracks[t]['color']['selected'] = COLOR_USER
+        tracks[t]['color']['user'] = fx(name)
+    tracks[3]['space']['selected'] = SPACE_USER
+    tracks[3]['space']['user'] = fx('S4T_FREEZE')
+    print(write(out, 'S4T FX', p, src, pad=True))
 
 
 if __name__ == '__main__':

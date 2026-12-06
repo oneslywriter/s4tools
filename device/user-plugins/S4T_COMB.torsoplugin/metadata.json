@@ -1,0 +1,6 @@
+{
+  "name": "S4T COMB",
+  "creator": "s4tools",
+  "description": "Tuned comb resonator, playable from MIDI. 1 Note, 2 Feedback, 3 Damp, 4 Mix.",
+  "main_plugin_file": "S4T_COMB.pd"
+}

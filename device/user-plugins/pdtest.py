@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""Run an S-4 Pd plugin offline on the S-4 itself, through the same libpd the app uses (/usr/lib/libpd-multi.so),
+without touching the app: no audio device, no JACK.
+
+    python3 pdtest.py PLUGIN_FOLDER [--set Label=L,R[@T] ...] [--action Label=V[@T]] [--note N[@T]] [--seconds S]
+                      [--input chord|clicks|silence] [--silence-after S]
+
+It opens <NAME>.pd, collects what the patch declares to _torso_param / _torso_action / _torso_array, sends each
+control its default the way the app does (Label and Label_values), applies --set, --action and --note (at the
+start, or at T seconds with @T, rounded to the half second), plays a test signal through it and prints: Pd's own
+messages (a "couldn't create" means an object Pd doesn't have), the controls, and per channel per half second the
+output's peak, RMS and f~, its RMS frequency (a sine reads as its own frequency; brighter sound reads higher).
+Exit code 1 on a Pd error or a non-finite output.
+"""
+import argparse
+import ctypes as C
+import math
+import os
+import sys
+
+SR, BLOCK, CH = 48000, 64, 2
+
+pd = C.CDLL('libpd-multi.so')
+PRINT = C.CFUNCTYPE(None, C.c_char_p)
+LIST = C.CFUNCTYPE(None, C.c_char_p, C.c_int, C.c_void_p)
+MSG = C.CFUNCTYPE(None, C.c_char_p, C.c_char_p, C.c_int, C.c_void_p)
+for name, res, args in [
+    ('libpd_set_printhook', None, [PRINT]), ('libpd_set_listhook', None, [LIST]), ('libpd_set_messagehook', None, [MSG]),
+    ('libpd_init', C.c_int, []), ('libpd_init_audio', C.c_int, [C.c_int, C.c_int, C.c_int]),
+    ('libpd_openfile', C.c_void_p, [C.c_char_p, C.c_char_p]), ('libpd_bind', C.c_void_p, [C.c_char_p]),
+    ('libpd_start_message', C.c_int, [C.c_int]), ('libpd_add_float', None, [C.c_float]),
+    ('libpd_add_symbol', None, [C.c_char_p]), ('libpd_finish_message', C.c_int, [C.c_char_p, C.c_char_p]),
+    ('libpd_finish_list', C.c_int, [C.c_char_p]), ('libpd_float', C.c_int, [C.c_char_p, C.c_float]),
+    ('libpd_noteon', C.c_int, [C.c_int, C.c_int, C.c_int]),
+    ('libpd_process_float', C.c_int, [C.c_int, C.POINTER(C.c_float), C.POINTER(C.c_float)]),
+    ('libpd_is_float', C.c_int, [C.c_void_p]), ('libpd_is_symbol', C.c_int, [C.c_void_p]),
+    ('libpd_get_float', C.c_float, [C.c_void_p]), ('libpd_get_symbol', C.c_char_p, [C.c_void_p]),
+    ('libpd_next_atom', C.c_void_p, [C.c_void_p]),
+]:
+    f = getattr(pd, name)
+    f.restype, f.argtypes = res, args
+
+printed, declared, errors = [], [], []
+_line = []
+
+
+def on_print(s):
+    _line.append(s.decode(errors='replace'))
+    if _line[-1].endswith('\n'):
+        text = ''.join(_line).rstrip('\n')
+        _line.clear()
+        printed.append(text)
+        if 'error' in text.lower() or "couldn't create" in text or 'no such object' in text:
+            errors.append(text)
+
+
+def atoms(argc, argv):
+    out, a = [], argv
+    for _ in range(argc):
+        out.append(round(pd.libpd_get_float(a), 6) if pd.libpd_is_float(a) else
+                   pd.libpd_get_symbol(a).decode() if pd.libpd_is_symbol(a) else '?')
+        a = pd.libpd_next_atom(a)
+    return out
+
+
+def on_list(recv, argc, argv):
+    declared.append([recv.decode()] + atoms(argc, argv))
+
+
+def on_message(recv, msg, argc, argv):
+    declared.append([recv.decode(), msg.decode()] + atoms(argc, argv))
+
+
+hooks = [PRINT(on_print), LIST(on_list), MSG(on_message)]  # keep references
+
+
+def start():
+    """libpd_init first: in this multi-instance build the hooks and binds live in the instance it makes."""
+    pd.libpd_init()
+    pd.libpd_set_printhook(hooks[0])
+    pd.libpd_set_listhook(hooks[1])
+    pd.libpd_set_messagehook(hooks[2])
+    for r in ('_torso_param', '_torso_action', '_torso_array', '_torso_gui'):
+        pd.libpd_bind(r.encode())
+    pd.libpd_init_audio(CH, CH, SR)
+    pd.libpd_start_message(1)
+    pd.libpd_add_float(1)
+    pd.libpd_finish_message(b'pd', b'dsp')
+
+
+def send_list(recv, values):
+    pd.libpd_start_message(len(values))
+    for v in values:
+        if isinstance(v, str):
+            pd.libpd_add_symbol(v.encode())
+        else:
+            pd.libpd_add_float(float(v))
+    pd.libpd_finish_list(recv.encode())
+
+
+def controls():
+    """{label: {field: value}} for params and actions, from the declarations."""
+    out = {}
+    for d in declared:
+        if d[0] in ('_torso_param', '_torso_action') and len(d) >= 3:
+            label, field, vals = d[1], d[2], d[3:]
+            c = out.setdefault(label, {'kind': d[0][7:]})
+            c[field] = vals if field == 'states' else (vals[0] if vals else None)
+    return out
+
+
+def signal(kind, n, t0):
+    if kind == 'silence':
+        return [0.0] * n, [0.0] * n
+    if kind == 'clicks':
+        s = [(0.8 if ((t0 + i) % (SR // 2)) < 48 else 0.0) for i in range(n)]
+        return s, s
+    l, r = [], []
+    for i in range(n):  # a quiet chord, the same as S4T PLUGIN's sample
+        t = (t0 + i) / SR
+        v = sum(math.sin(2 * math.pi * f * t) for f in (110, 220, 261.5, 329.5)) * 0.12
+        l.append(v)
+        r.append(v)
+    return l, r
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('plugin')
+    ap.add_argument('--set', action='append', default=[], help='Label=v or Label=l,r, then @T for a time')
+    ap.add_argument('--action', action='append', default=[], help='Label=v, then @T for a time')
+    ap.add_argument('--note', action='append', default=[], help='a MIDI note on channel 1, then @T for a time')
+    ap.add_argument('--seconds', type=float, default=2)
+    ap.add_argument('--input', default='chord', choices=['chord', 'clicks', 'silence'])
+    ap.add_argument('--silence-after', type=float, default=0, help='input goes silent after this many seconds')
+    o = ap.parse_args()
+
+    folder = os.path.abspath(o.plugin.rstrip('/'))
+    name = os.path.basename(folder).rsplit('.', 1)[0]
+    start()
+    if not pd.libpd_openfile(f'{name}.pd'.encode(), folder.encode()):
+        sys.exit(f'could not open {folder}/{name}.pd')
+
+    ctl = controls()
+    for label, c in ctl.items():  # what the app does after binding: each control gets its value
+        if c['kind'] == 'param':
+            d = c.get('default', c.get('min', 0))
+            d = 0 if isinstance(d, str) else d
+            pd.libpd_float(label.encode(), d)
+            send_list(f'{label}_values', [d, d])
+            send_list(f'{label}_mode', [''])  # a symbol in the app; harmless here
+        else:
+            pd.libpd_float(label.encode(), c.get('default') or 0)
+    events = []  # (seconds, what, function)
+
+    def at(text):
+        text, _, t = text.partition('@')
+        return text, float(t or 0)
+
+    def do_set(label, vals):
+        pd.libpd_float(label.encode(), vals[0])
+        send_list(f'{label}_values', vals)
+
+    for s in o.set:
+        s, t = at(s)
+        label, v = s.split('=')
+        vals = [float(x) for x in v.split(',')]
+        events.append((t, f'set {s}', lambda label=label, vals=vals * 2 if len(vals) == 1 else vals: do_set(label, vals)))
+    for s in o.action:
+        s, t = at(s)
+        label, v = s.split('=')
+        events.append((t, f'action {s}', lambda label=label, v=float(v): pd.libpd_float(label.encode(), v)))
+    for s in o.note:
+        s, t = at(s)
+        events.append((t, f'note {s}', lambda n=int(s): pd.libpd_noteon(0, n, 100)))
+    events.sort(key=lambda e: e[0])
+
+    print(f'== {name}')
+    for label, c in ctl.items():
+        print(f'   {c["kind"]:6} {label}: ' + ', '.join(f'{k} {v}' for k, v in c.items() if k != 'kind'))
+    arrays = [d for d in declared if d[0] == '_torso_array']
+    if arrays:
+        print('   arrays:', arrays)
+
+    ticks = SR // BLOCK // 2  # half a second per row
+    frames = ticks * BLOCK
+    inbuf, outbuf = (C.c_float * (frames * CH))(), (C.c_float * (frames * CH))()
+    bad, t0 = False, 0
+    for row in range(int(o.seconds * 2)):
+        while events and events[0][0] * SR <= t0:
+            t, what, fn = events.pop(0)
+            fn()
+            if t:
+                print(f'   {t:4.1f}s {what}')
+        kind = 'silence' if o.silence_after and t0 >= o.silence_after * SR else o.input
+        l, r = signal(kind, frames, t0)
+        inbuf[0::2], inbuf[1::2] = l, r
+        pd.libpd_process_float(ticks, inbuf, outbuf)
+        out = list(outbuf)
+        stats = []
+        for ch in range(CH):
+            x = out[ch::2]
+            if not all(math.isfinite(v) for v in x):
+                bad = True
+                stats.append('NaN/inf')
+                continue
+            pk = max(abs(v) for v in x)
+            rms = math.sqrt(sum(v * v for v in x) / len(x))
+            d = math.sqrt(sum((b - a) ** 2 for a, b in zip(x, x[1:])) / (len(x) - 1))
+            f = d / rms * SR / (2 * math.pi) if rms > 1e-6 else 0  # 2 sin(pi f / SR) ~ 2 pi f / SR
+            stats.append(f'peak {pk:5.3f} rms {rms:5.3f} f~ {f:5.0f}')
+        print(f'   {t0 / SR:4.1f}s in {kind:7} | L {stats[0]} | R {stats[1]}')
+        t0 += frames
+    for p in printed:
+        print('   pd:', p)
+    if errors or bad:
+        print('FAILED:', errors or 'non-finite output')
+        sys.exit(1)
+
+
+if __name__ == '__main__':
+    main()

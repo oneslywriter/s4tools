@@ -11,15 +11,15 @@ Everything is in place for these. Each takes a few minutes.
 3. **Projects on the stick.** `stick-test.sh up`, load **STICKTEST**, change a knob, save, record a DISC clip, save, load another project, `stick-test.sh down` ([device/stick-projects](../device/stick-projects/README.md)).
 4. **Native threshold REC, for real.** `s4-thresh.py --target t1` with a test project playing and a sound into the input ([device/thresh](../device/thresh/README.md)).
 
-Left on the S-4: `/data/PLUGINS/S4T_TREMOLO.torsoplugin`, `/data/PROJECTS/S4T PLUGIN.s4project`, `/data/PROJECTS/S4T HIDDEN.s4project`, and `S4-STICK-TEST/` on the SanDisk stick. Nothing is mounted. **Experimental mode is on** (`/data/__torso_experimental_mode__`, since 2026-12-05).
+Left on the S-4: the `S4T_*.torsoplugin` folders in `/data/PLUGINS` (the tremolo, the probe and the effects pack), the projects `S4T PLUGIN`, `S4T HIDDEN`, `S4T PROBE` and `S4T FX`, and `S4-STICK-TEST/` on the SanDisk stick. Nothing is mounted. **Experimental mode is on** (`/data/__torso_experimental_mode__`, since 2026-12-05).
 
 ## The ideas, best-founded first
 
 ### 1. User plugins, and the hidden devices, from Build
 
-**Found, and working (2026-12-05):** with experimental mode on (one empty file on the drive), the app runs Pure Data patches as a USER device in every slot, and offers MODES in FILTER, BLEND among the modulators and a MIDI trigger on RANDOM. The first plugin, a tremolo, works with its knobs and with modulators. A project stores one as `"user": {"plugin_path", "param1"-"param16", ...}`; the patch declares its knobs itself. The format: [device/user-plugins](../device/user-plugins/README.md). CLAP plugins and the USER modulator are not tried.
+**Found, and working (2026-12-05):** with experimental mode on (one empty file on the drive), the app runs Pure Data patches as a USER device in every slot, and offers MODES in FILTER, BLEND among the modulators and a MIDI trigger on RANDOM. The first plugin, a tremolo, works with its knobs and with modulators. A probe then mapped stereo knob values, the two buttons, MIDI in, the transport flag and custom pictures, and an effects pack followed (tremolo, crush, comb, freeze, tape). A project stores one as `"user": {"plugin_path", "param1"-"param16", ...}`; the patch declares its knobs itself. The format: [device/user-plugins](../device/user-plugins/README.md). CLAP plugins and the USER modulator are not tried.
 
-**Could be:** Build offers USER in each slot with a plugin picker and its 16 knobs, writes the plugin into the export, and ships a small library of Pd plugins from this repo (tremolo, bitcrusher, comb, freeze, a step sequencer in `array_data`). MODES and BLEND appear behind an "experimental" switch that also writes the mode file.
+**Could be:** Build offers USER in each slot with a plugin picker and its 16 knobs, writes the plugin into the export, and ships the Pd plugins from this repo (the effects pack, later a step sequencer once `array_data` saves). MODES and BLEND appear behind an "experimental" switch that also writes the mode file.
 
 **Depends on:** nothing more for Pd: it's Build work plus writing plugins. CLAP needs a cross-compiler (an aarch64 glibc toolchain, for example `zig cc`), which means a download.
 

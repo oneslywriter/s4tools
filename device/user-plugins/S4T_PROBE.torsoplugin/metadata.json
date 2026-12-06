@@ -1,0 +1,6 @@
+{
+  "name": "S4T PROBE",
+  "creator": "s4tools",
+  "description": "Test plugin: tries the rest of the plugin format and prints what it gets.",
+  "main_plugin_file": "S4T_PROBE.pd"
+}

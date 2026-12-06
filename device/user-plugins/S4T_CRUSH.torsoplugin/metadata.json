@@ -1,0 +1,6 @@
+{
+  "name": "S4T CRUSH",
+  "creator": "s4tools",
+  "description": "Bitcrusher. 1 Bits, 2 Down, 3 Drive, 4 Mix.",
+  "main_plugin_file": "S4T_CRUSH.pd"
+}

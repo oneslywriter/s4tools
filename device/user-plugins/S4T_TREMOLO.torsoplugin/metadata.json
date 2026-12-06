@@ -1,6 +1,6 @@
 {
   "name": "S4T TREMOLO",
   "creator": "s4tools",
-  "description": "Test plugin: a tremolo. PARAM 1 sets its rate, 1 to 20 Hz.",
+  "description": "Stereo tremolo. 1 Rate, 2 Depth, 3 Shape, 4 Phase.",
   "main_plugin_file": "S4T_TREMOLO.pd"
 }

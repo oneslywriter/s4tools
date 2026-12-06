@@ -1,0 +1,6 @@
+{
+  "name": "S4T TAPE",
+  "creator": "s4tools",
+  "description": "Wow, flutter and saturation. 1 Wow, 2 Flutter, 3 Drive, 4 Tone, 5 Mix.",
+  "main_plugin_file": "S4T_TAPE.pd"
+}
