@@ -262,6 +262,63 @@ def chainobj(p, src, outlet, *texts):
     return prev
 
 
+class Voice:
+    """A part of a patch that computes only while it sounds: a subpatch [pd name] with [switch~], which starts off.
+    on(obj, outlet) takes a bang that switches it on (and cancels a pending off); off_in(obj, outlet) takes a time
+    in ms after which it switches off, so send it the length of the sound. Pd skips a switched-off subpatch, so an
+    idle voice costs nothing (2026-12-05: in LAB3 the idle voices of DRUM and FM took 3-4% of a core each).
+
+    Inside, .q is the subpatch. ctl(obj) and sig(obj) bring a parent object's control or signal output in: one
+    [s]/[s~] in the parent per source (shared by every voice, through `bus`), one [r]/[r~] in each voice. out(sig)
+    sends the sound to [throw~ $0-L] and [throw~ $0-R] (or one side); the parent has the [catch~]es."""
+
+    def __init__(self, p, name, bus):
+        self.p, self.bus, self.got = p, bus, {}
+        self.q = q = p.sub(name)
+        sw, off = q.obj('switch~'), q.msg('0')
+        q.connect(q.obj('loadbang'), 0, off, 0)
+        q.connect(off, 0, sw, 0)
+        self.dl = q.obj('delay')
+        q.connect(self.dl, 0, off, 0)
+        self.on_t = q.obj('t b b')
+        on, stop = q.msg('1'), q.msg('stop')
+        q.connect(self.on_t, 1, stop, 0)  # first: cancel a pending off
+        q.connect(stop, 0, self.dl, 0)
+        q.connect(self.on_t, 0, on, 0)
+        q.connect(on, 0, sw, 0)
+
+    def on(self, obj, outlet=0):
+        self.q.connect(obj, outlet, self.on_t, 0)
+
+    def off_in(self, obj, outlet=0):
+        self.q.connect(obj, outlet, self.dl, 0)  # a float sets the delay's time and starts it
+
+    def _get(self, kind, obj, outlet):
+        key = (kind, obj, outlet)
+        if key not in self.bus:
+            name = f'$0-{kind}{obj}-{outlet}'
+            self.p.connect(obj, outlet, self.p.obj(f'{"s" if kind == "c" else "s~"} {name}'), 0)
+            self.bus[key] = name
+        if key not in self.got:
+            self.got[key] = self.q.obj(f'{"r" if kind == "c" else "r~"} {self.bus[key]}')
+        return self.got[key]
+
+    def ctl(self, obj, outlet=0):
+        return self._get('c', obj, outlet)
+
+    def sig(self, obj, outlet=0):
+        return self._get('s', obj, outlet)
+
+    def out(self, sig, outlet=0, sides='LR'):
+        for side in sides:
+            self.q.connect(sig, outlet, self.q.obj(f'throw~ $0-{side}'), 0)
+
+
+def catch_lr(p):
+    """The [catch~ $0-L] and [catch~ $0-R] that Voice.out() throws to."""
+    return p.obj('catch~ $0-L'), p.obj('catch~ $0-R')
+
+
 def tremolo():
     fx = FX('S4T TREMOLO: 1 Rate, 2 Depth, 3 Shape, 4 Phase (right channel). A MIDI note restarts the cycle.')
     p = fx.p
@@ -634,10 +691,13 @@ FV_SPREAD = 23
 
 
 def verb():
-    """Freeverb in Pd: the input summed to mono (x 0.015) through a pre-delay into eight parallel combs, each with
-    a one-pole low-pass in its feedback (the damping), then four allpasses in series, per channel. Size and Damp
-    follow the S-4's stereo modulation per channel. Freeze (the triangle button) stops the input, sets the combs'
-    feedback to 1 and their damping off, so the tail holds."""
+    """Freeverb's tuning in Pd, made lighter: the input summed to mono (x 0.015) through a pre-delay into eight
+    parallel combs, each with a one-pole low-pass in its feedback (the damping). The input is mono, so one bank of
+    combs serves both sides: left gets their sum, right the even ones minus the odd ones, which sounds as wide as a
+    second bank and costs nothing. Then four allpasses in series per side, the right ones 23 samples longer. Half
+    the work of two banks (2026-12-05: 4.9% of a core before, in LAB3). Size and Damp follow the left channel of
+    the S-4's modulation. Freeze (the triangle button) stops the input, sets the combs' feedback to 1 and opens
+    their low-pass, so the tail holds."""
     fx = FX('S4T VERB: Freeverb (public domain). 1 Size, 2 Damp, 3 Width, 4 Mix, 5 Pre-delay; triangle freezes.')
     p = fx.p
     size = fx.param('Size', 0.6, index=0, min=0, max=1, default=0.6)
@@ -656,51 +716,41 @@ def verb():
     p.connect(gate, 0, p.obj('delwrite~ $0-pre 110'), 0)
     pd_ms = chainobj(p, pre, 0, 'max 0.1')
     into = chainobj(p, fx.smooth(pd_ms, 0, 50), 0, 'delread4~ $0-pre')
+    # feedback 0.7 to 0.98 by Size; frozen: fb + fz * (1 - fb)
+    fb = chainobj(p, fx.smooth(size, 0, 50), 0, '*~ 0.28', '+~ 0.7')
+    d1, d2, fbe = p.obj('*~ -1'), p.obj('*~'), p.obj('+~')
+    p.connect(fb, 0, d1, 0)
+    p.connect(chainobj(p, d1, 0, '+~ 1'), 0, d2, 0)
+    p.connect(fz, 0, d2, 1)
+    p.connect(fb, 0, fbe, 0)
+    p.connect(d2, 0, fbe, 1)
+    # lop~'s cutoff for a coefficient of 1 - 0.4 * damp (sr / 2pi = 7639.44 Hz is a coefficient of 1); frozen: open
+    hz = calc(p, [(damp, 0), (frz, 0)], 'if($f2 > 0.5, 8000, (1 - 0.4 * $f1) * 7639.44)')
+    left, right = p.obj('+~'), p.obj('-~')  # inlet 0 sums the even combs, inlet 1 the odd ones
+    for i, n in enumerate(FV_COMBS):
+        line = f'$0-c{i}'
+        rd = p.obj(f'delread~ {line} {n / 44.1:.3f}')
+        lp = p.obj('lop~ 7639')
+        p.connect(rd, 0, lp, 0)
+        p.connect(hz, 0, lp, 1)
+        g = p.obj('*~')
+        p.connect(lp, 0, g, 0)
+        p.connect(fbe, 0, g, 1)
+        w = p.obj(f'delwrite~ {line} 50')
+        p.connect(into, 0, w, 0)  # Pd sums what meets at a signal inlet
+        p.connect(g, 0, w, 0)
+        p.connect(rd, 0, left, i % 2)
+        p.connect(rd, 0, right, i % 2)
     taps = []
-    for c in (0, 1):
-        fb = chainobj(p, fx.smooth(size, c, 50), 0, '*~ 0.28', '+~ 0.7')
-        # frozen: feedback fb + fz * (1 - fb)
-        d1, d2, fbe = p.obj('*~ -1'), p.obj('*~'), p.obj('+~')
-        p.connect(fb, 0, d1, 0)
-        p.connect(chainobj(p, d1, 0, '+~ 1'), 0, d2, 0)
-        p.connect(fz, 0, d2, 1)
-        p.connect(fb, 0, fbe, 0)
-        p.connect(d2, 0, fbe, 1)
-        hz = chainobj(p, damp, c, '* -0.4', '+ 1', '* 7639.44')  # k = 1 - 0.4 * damp as lop~'s cutoff
-        combs = p.obj('*~ 1')
-        for i, n in enumerate(FV_COMBS):
-            line = f'$0-c{c}{i}'
-            ms = (n + FV_SPREAD * c) / 44.1
-            rd = p.obj(f'delread~ {line} {ms:.3f}')
-            lp = p.obj('lop~ 7639')
-            p.connect(rd, 0, lp, 0)
-            p.connect(hz, 0, lp, 1)
-            # frozen: no damping, lop + fz * (rd - lop)
-            df, dw, de = p.obj('-~'), p.obj('*~'), p.obj('+~')
-            p.connect(rd, 0, df, 0)
-            p.connect(lp, 0, df, 1)
-            p.connect(df, 0, dw, 0)
-            p.connect(fz, 0, dw, 1)
-            p.connect(lp, 0, de, 0)
-            p.connect(dw, 0, de, 1)
-            g = p.obj('*~')
-            p.connect(de, 0, g, 0)
-            p.connect(fbe, 0, g, 1)
-            w = p.obj('+~')
-            p.connect(into, 0, w, 0)
-            p.connect(g, 0, w, 1)
-            p.connect(w, 0, p.obj(f'delwrite~ {line} 50'), 0)
-            p.connect(rd, 0, combs, 0)
-        x = combs
+    for c, x in ((0, left), (1, right)):
         for i, n in enumerate(FV_ALLPASS):
             line = f'$0-a{c}{i}'
-            ms = (n + FV_SPREAD * c) / 44.1
-            rd = p.obj(f'delread~ {line} {ms:.3f}')
-            h, wr, out = p.obj('*~ 0.5'), p.obj('+~'), p.obj('-~')
+            rd = p.obj(f'delread~ {line} {(n + FV_SPREAD * c) / 44.1:.3f}')
+            h, out = p.obj('*~ 0.5'), p.obj('-~')
             p.connect(rd, 0, h, 0)
-            p.connect(x, 0, wr, 0)
-            p.connect(h, 0, wr, 1)
-            p.connect(wr, 0, p.obj(f'delwrite~ {line} 20'), 0)
+            w = p.obj(f'delwrite~ {line} 20')
+            p.connect(x, 0, w, 0)
+            p.connect(h, 0, w, 0)
             p.connect(rd, 0, out, 0)
             p.connect(x, 0, out, 1)
             x = out
@@ -742,11 +792,13 @@ void main() {
 
 
 def poly_synth(fx, k, voices, source, filt='vcf'):
-    """The voice machinery both synths share. MIDI notes go to [poly] (oldest note stolen); each voice has a pitch
+    """The voice machinery the synths share. MIDI notes go to [poly] (oldest note stolen); each voice has a pitch
     with glide, an ADSR (vline~) that also opens its filter, a resonant low-pass and a place in the stereo spread.
-    source(freq, env, v) makes voice v's raw sound from its frequency signal and envelope. Knobs used from k:
-    Cutoff, Reso, Env, Attack, Decay, Sustain, Release, Glide, Spread, Level, Octave, Velocity (all 0-1 except
-    Octave), mapped inside to musical ranges because the S-4 maps a knob straight from min to max.
+    Each voice is a Voice: it computes from its note-on until its release is over, so silent voices cost nothing.
+    source(vo, freq, env, v) makes voice v's raw sound in vo.q from its frequency signal and envelope (vo.ctl and
+    vo.sig bring the parent's values in). Knobs used from k: Cutoff, Reso, Env, Attack, Decay, Sustain, Release,
+    Glide, Spread, Level, Octave, Velocity (all 0-1 except Octave), mapped inside to musical ranges because the
+    S-4 maps a knob straight from min to max.
     filt='bob' uses Pd's Moog-style bob~: warmer, but six voices of it took 38% of a core on the S-4 against 6.6%
     for vcf~ (pdtest.py, 2026-12-05)."""
     p = fx.p
@@ -756,11 +808,10 @@ def poly_synth(fx, k, voices, source, filt='vcf'):
 
     cutoff = val('Cutoff', '* 5.70378', 'exp', '* 40')          # 40 Hz to 12 kHz, even per octave
     reso = val('Reso', '* 3.9')
-    q = val('Reso', '* 7.3', '+ 0.7')                          # vcf~'s Q, 0.7 to 8
+    qf = val('Reso', '* 7.3', '+ 0.7')                         # vcf~'s Q, 0.7 to 8
     envamt = val('Env', '* 3.46574')                           # the envelope opens the filter up to 5 octaves
     attack = val('Attack', '* 7.6009', 'exp')                  # 1 ms to 2 s
     decay = val('Decay', '* 6.39693', 'exp', '* 5')            # 5 ms to 3 s
-    sustain = k['Sustain']
     release = val('Release', '* 6.68461', 'exp', '* 5')        # 5 ms to 4 s
     gt = val('Glide', 't f f')
     gsq = p.obj('*')
@@ -783,77 +834,86 @@ def poly_synth(fx, k, voices, source, filt='vcf'):
     out_l, out_r = p.obj('*~'), p.obj('*~')
     p.connect(level, 0, out_l, 1)
     p.connect(level, 0, out_r, 1)
+    catch_l, catch_r = catch_lr(p)
+    p.connect(catch_l, 0, out_l, 0)
+    p.connect(catch_r, 0, out_r, 0)
 
+    bus = {}
     for v in range(voices):
+        vo = Voice(p, f'voice{v + 1}', bus)
+        q = vo.q
+        p.connect(route, v, p.obj(f's $0-voice{v + 1}'), 0)
         # Messages: the note is stored first, then the velocity starts (or releases) the envelope.
-        t = p.obj('t l l')
-        p.connect(route, v, t, 0)
-        note = chainobj(p, t, 1, 'unpack f f')
-        plus = p.obj('+ 0')
-        p.connect(note, 0, plus, 0)
-        p.connect(octave, 0, plus, 1)
-        store = p.obj('f')
-        p.connect(plus, 0, store, 1)
-        mo = chainobj(p, t, 0, 'unpack f f')
-        moses = p.obj('moses 1')
-        p.connect(mo, 1, moses, 0)
-        env = p.obj('vline~')
-        rel = p.obj('f')
-        p.connect(release, 0, rel, 1)
-        p.connect(chainobj(p, moses, 0, 't b'), 0, rel, 0)
-        rm = p.msg('0 $1')
-        p.connect(rel, 0, rm, 0)
-        p.connect(rm, 0, env, 0)
-        tfb = p.obj('t f b')
-        p.connect(moses, 1, tfb, 0)
-        p.connect(tfb, 1, store, 0)
-        gp = p.obj('pack f f')
-        p.connect(chainobj(p, store, 0, 'mtof'), 0, gp, 0)
-        p.connect(glide, 0, gp, 1)
-        gm, freq = p.msg('$1 $2'), p.obj('line~')
-        p.connect(gp, 0, gm, 0)
-        p.connect(gm, 0, freq, 0)
-        vel = chainobj(p, tfb, 0, '/ 127')
-        scaled, peak = p.obj('* 0'), p.obj('+ 1')
-        p.connect(vel, 0, scaled, 0)
-        p.connect(vt, 0, scaled, 1)
-        p.connect(scaled, 0, peak, 0)
-        p.connect(one_minus, 0, peak, 1)
-        tp, sus, ep = p.obj('t f f'), p.obj('* 0'), p.obj('pack f f f f')
-        p.connect(peak, 0, tp, 0)
-        p.connect(tp, 1, sus, 0)
-        p.connect(sustain, 0, sus, 1)
-        p.connect(sus, 0, ep, 2)
-        p.connect(attack, 0, ep, 1)
-        p.connect(decay, 0, ep, 3)
-        p.connect(tp, 0, ep, 0)
-        em = p.msg('$1 $2, $3 $4 $2')
-        p.connect(ep, 0, em, 0)
-        p.connect(em, 0, env, 0)
+        t = q.obj('t l l')
+        q.connect(q.obj(f'r $0-voice{v + 1}'), 0, t, 0)
+        note = chainobj(q, t, 1, 'unpack f f')
+        plus = q.obj('+ 0')
+        q.connect(note, 0, plus, 0)
+        q.connect(vo.ctl(octave), 0, plus, 1)
+        store = q.obj('f')
+        q.connect(plus, 0, store, 1)
+        mo = chainobj(q, t, 0, 'unpack f f')
+        moses = q.obj('moses 1')
+        q.connect(mo, 1, moses, 0)
+        env = q.obj('vline~')
+        rel = q.obj('f')
+        q.connect(vo.ctl(release), 0, rel, 1)
+        q.connect(chainobj(q, moses, 0, 't b'), 0, rel, 0)
+        rm = q.msg('0 $1')
+        q.connect(rel, 0, rm, 0)
+        q.connect(rm, 0, env, 0)
+        vo.off_in(chainobj(q, rel, 0, '+ 30'))  # note off: switch off once the release is over
+        tfb = q.obj('t f b')
+        q.connect(moses, 1, tfb, 0)
+        q.connect(tfb, 1, store, 0)
+        vo.on(tfb, 1)                           # note on: switch on
+        gp = q.obj('pack f f')
+        q.connect(chainobj(q, store, 0, 'mtof'), 0, gp, 0)
+        q.connect(vo.ctl(glide), 0, gp, 1)
+        gm, freq = q.msg('$1 $2'), q.obj('line~')
+        q.connect(gp, 0, gm, 0)
+        q.connect(gm, 0, freq, 0)
+        vel = chainobj(q, tfb, 0, '/ 127')
+        scaled, peak = q.obj('* 0'), q.obj('+ 1')
+        q.connect(vel, 0, scaled, 0)
+        q.connect(vo.ctl(vt), 0, scaled, 1)
+        q.connect(scaled, 0, peak, 0)
+        q.connect(vo.ctl(one_minus), 0, peak, 1)
+        tp, sus, ep = q.obj('t f f'), q.obj('* 0'), q.obj('pack f f f f')
+        q.connect(peak, 0, tp, 0)
+        q.connect(tp, 1, sus, 0)
+        q.connect(vo.ctl(k['Sustain']), 0, sus, 1)
+        q.connect(sus, 0, ep, 2)
+        q.connect(vo.ctl(attack), 0, ep, 1)
+        q.connect(vo.ctl(decay), 0, ep, 3)
+        q.connect(tp, 0, ep, 0)
+        em = q.msg('$1 $2, $3 $4 $2')
+        q.connect(ep, 0, em, 0)
+        q.connect(em, 0, env, 0)
 
-        src = source(freq, env, v)
-        ce = p.obj('*~ 0')
-        p.connect(env, 0, ce, 0)
-        p.connect(envamt, 0, ce, 1)
-        cc = p.obj('*~ 1000')
-        p.connect(chainobj(p, ce, 0, 'exp~'), 0, cc, 0)
-        p.connect(cutoff, 0, cc, 1)
-        flt = p.obj('bob~' if filt == 'bob' else 'vcf~')
-        p.connect(src, 0, flt, 0)
-        p.connect(chainobj(p, cc, 0, 'clip~ 20 16000'), 0, flt, 1)
-        p.connect(reso if filt == 'bob' else q, 0, flt, 2)
-        vca = p.obj('*~')
-        p.connect(flt, 0 if filt == 'bob' else 1, vca, 0)
-        p.connect(env, 0, vca, 1)
+        src = source(vo, freq, env, v)
+        ce = q.obj('*~ 0')
+        q.connect(env, 0, ce, 0)
+        q.connect(vo.ctl(envamt), 0, ce, 1)
+        cc = q.obj('*~ 1000')
+        q.connect(chainobj(q, ce, 0, 'exp~'), 0, cc, 0)
+        q.connect(vo.ctl(cutoff), 0, cc, 1)
+        flt = q.obj('bob~' if filt == 'bob' else 'vcf~')
+        q.connect(src, 0, flt, 0)
+        q.connect(chainobj(q, cc, 0, 'clip~ 20 16000'), 0, flt, 1)
+        q.connect(vo.ctl(reso if filt == 'bob' else qf), 0, flt, 2)
+        vca = q.obj('*~')
+        q.connect(flt, 0 if filt == 'bob' else 1, vca, 0)
+        q.connect(env, 0, vca, 1)
         pos = PAN[v % len(PAN)]
-        sp = val('Spread', f'* {pos:.3f}', 't f f')
-        gl, gr = p.obj(f'*~ {VOICE_GAIN}'), p.obj(f'*~ {VOICE_GAIN}')
-        p.connect(chainobj(p, sp, 0, 'max 0', '* -1', '+ 1', f'* {VOICE_GAIN}'), 0, gl, 1)
-        p.connect(chainobj(p, sp, 1, 'min 0', '+ 1', f'* {VOICE_GAIN}'), 0, gr, 1)
-        p.connect(vca, 0, gl, 0)
-        p.connect(vca, 0, gr, 0)
-        p.connect(gl, 0, out_l, 0)
-        p.connect(gr, 0, out_r, 0)
+        sp = chainobj(q, vo.ctl(k['Spread']), 0, f'* {pos:.3f}', 't f f')
+        gl, gr = q.obj(f'*~ {VOICE_GAIN}'), q.obj(f'*~ {VOICE_GAIN}')
+        q.connect(chainobj(q, sp, 0, 'max 0', '* -1', '+ 1', f'* {VOICE_GAIN}'), 0, gl, 1)
+        q.connect(chainobj(q, sp, 1, 'min 0', '+ 1', f'* {VOICE_GAIN}'), 0, gr, 1)
+        q.connect(vca, 0, gl, 0)
+        q.connect(vca, 0, gr, 0)
+        vo.out(gl, sides='L')
+        vo.out(gr, sides='R')
     p.connect(chainobj(p, out_l, 0, 'clip~ -1 1'), 0, fx.dac, 0)
     p.connect(chainobj(p, out_r, 0, 'clip~ -1 1'), 0, fx.dac, 1)
 
@@ -1051,7 +1111,7 @@ def cloud():
     voices replay pieces of it, each with a smooth (Hann) window, Size long, Density a second, from Position back
     in time with some Spray, at Pitch (± Wander, random per grain), placed across the stereo field by Width.
     Feedback sends the cloud back into the buffer. The triangle button freezes the buffer: recording stops and the
-    grains keep playing what's there."""
+    grains keep playing what's there. Each grain voice is a Voice: it computes only while its grain plays."""
     fx = FX('S4T CLOUD: granular cloud. 1 Position, 2 Size, 3 Density, 4 Pitch, 5 Spray, 6 Wander, 7 Width, '
             '8 Feedback, 9 Mix; triangle freezes.')
     p = fx.p
@@ -1103,7 +1163,9 @@ def cloud():
     # $f1 head ms, $f2 Position, $f3 Spray, $f4 Size, $f5 Pitch, $f6 Wander, $f7 Width, $f8-$f10 random 0-1
     ratio = 'pow(2, ($f5 + $f6 * (2 * $f9 - 1)) / 12)'
     dl = f'min(max(20 + $f2 * 3400 + $f3 * 500 * (2 * $f8 - 1), ({ratio} - 1) * $f4 + 10), 3900)'
-    e = expr(p, '$f4', f'fmod(($f1 - {dl}) * 48 + {2 * CLOUD_N}, {CLOUD_N})', ratio,
+    start = f'fmod(($f1 - {dl}) * 48 + {2 * CLOUD_N}, {CLOUD_N})'
+    # out: Size ms, the start and end in the table (end - start = Size at Pitch), the left and right gains
+    e = expr(p, '$f4', start, f'{start} + $f4 * 48 * {ratio}',
              '1 - max($f7 * (2 * $f10 - 1), 0)', '1 + min($f7 * (2 * $f10 - 1), 0)')
     for src, inlet in ((pos, 1), (spray, 2), (size, 3), (pitch, 4), (wander, 5), (width, 6)):
         p.connect(src, 0, e, inlet)
@@ -1130,33 +1192,33 @@ def cloud():
     p.connect(gm, 0, gl, 0)
     p.connect(gl, 0, sum_l, 1)
     p.connect(gl, 0, sum_r, 1)
+    catch_l, catch_r = catch_lr(p)
+    p.connect(catch_l, 0, sum_l, 0)
+    p.connect(catch_r, 0, sum_r, 0)
+    bus = {}
     for v in range(CLOUD_VOICES):
-        u = chainobj(p, route, v, 'unpack f f f f f')  # size ms, start, ratio, left, right (right to left)
-        st = p.obj('t f f')
-        p.connect(u, 0, st, 0)
-        ramp = p.obj('vline~')
-        rm = p.msg('0, $1 $1')  # t: 0 to Size ms, over Size ms
-        p.connect(st, 0, rm, 0)
-        p.connect(rm, 0, ramp, 0)
-        ph = p.obj('/~ 1')
-        p.connect(ramp, 0, ph, 0)
-        p.connect(st, 1, ph, 1)
-        adv = p.obj('*~ 1')
-        p.connect(chainobj(p, ramp, 0, '*~ 48'), 0, adv, 0)
-        p.connect(u, 2, adv, 1)
-        idx = p.obj('+~ 0')
-        p.connect(adv, 0, idx, 0)
-        p.connect(u, 1, idx, 1)
-        rd = chainobj(p, idx, 0, f'/~ {CLOUD_N}', 'wrap~', f'*~ {CLOUD_N}', 'tabread4~ $0-cloud')
-        win = chainobj(p, ph, 0, 'clip~ 0 1', '-~ 0.5', 'cos~', '*~ 0.5', '+~ 0.5')
-        g = p.obj('*~')
-        p.connect(rd, 0, g, 0)
-        p.connect(win, 0, g, 1)
-        for side, outlet, dest in ((0, 3, sum_l), (1, 4, sum_r)):
-            pan = p.obj('*~ 0')
-            p.connect(g, 0, pan, 0)
-            p.connect(u, outlet, pan, 1)
-            p.connect(pan, 0, dest, 0)
+        vo = Voice(p, f'grain{v + 1}', bus)
+        q = vo.q
+        g = q.obj('t l l b')  # first switch on, then start the ramps; off 20 ms after the grain's end
+        q.connect(vo.ctl(route, v), 0, g, 0)
+        vo.on(g, 2)
+        idx, im = q.obj('vline~'), q.msg('$2, $3 $1')  # the read position, start to end over Size ms
+        ph, pm = q.obj('vline~'), q.msg('0, 1 $1')     # the window's phase, 0 to 1 over Size ms
+        for m, vl in ((im, idx), (pm, ph)):
+            q.connect(g, 1, m, 0)
+            q.connect(m, 0, vl, 0)
+        u = chainobj(q, g, 0, 'unpack f f f f f')
+        vo.off_in(chainobj(q, u, 0, '+ 20'))
+        rd = chainobj(q, idx, 0, f'*~ {1 / CLOUD_N:.9g}', 'wrap~', f'*~ {CLOUD_N}', 'tabread4~ $0-cloud')
+        win = chainobj(q, ph, 0, 'clip~ 0 1', 'cos~', '*~ -0.5', '+~ 0.5')  # Hann: 0.5 - 0.5 cos(2 pi ph)
+        gg = q.obj('*~')
+        q.connect(rd, 0, gg, 0)
+        q.connect(win, 0, gg, 1)
+        for side, outlet in (('L', 3), ('R', 4)):
+            pan = q.obj('*~ 0')
+            q.connect(gg, 0, pan, 0)
+            q.connect(u, outlet, pan, 1)
+            vo.out(pan, sides=side)
 
     # Into the buffer: the input, plus the cloud times Feedback.
     mono = p.obj('*~ 0.5')
@@ -1229,24 +1291,25 @@ def fm(voices=6):
     p.connect(rm, 0, rl, 0)
     index, idxenv = fx.smooth(k['Index'], 0), fx.smooth(k['IdxEnv'], 0)
 
-    def source(freq, env, v):
-        mf = p.obj('*~')
-        p.connect(freq, 0, mf, 0)
-        p.connect(rl, 0, mf, 1)
-        mod = chainobj(p, mf, 0, 'osc~')
-        ie = p.obj('*~')
-        p.connect(env, 0, ie, 0)
-        p.connect(idxenv, 0, ie, 1)
-        idx = p.obj('+~')
-        p.connect(ie, 0, idx, 0)
-        p.connect(index, 0, idx, 1)
-        pm = p.obj('*~')
-        p.connect(mod, 0, pm, 0)
-        p.connect(chainobj(p, idx, 0, '*~ 1.2'), 0, pm, 1)  # up to 1.2 cycles: an index of about 7.5
-        ph = p.obj('+~')
-        p.connect(chainobj(p, freq, 0, 'phasor~'), 0, ph, 0)
-        p.connect(pm, 0, ph, 1)
-        return chainobj(p, ph, 0, 'cos~')
+    def source(vo, freq, env, v):
+        q = vo.q
+        mf = q.obj('*~')
+        q.connect(freq, 0, mf, 0)
+        q.connect(vo.sig(rl), 0, mf, 1)
+        mod = chainobj(q, mf, 0, 'osc~')
+        ie = q.obj('*~')
+        q.connect(env, 0, ie, 0)
+        q.connect(vo.sig(idxenv), 0, ie, 1)
+        idx = q.obj('+~')
+        q.connect(ie, 0, idx, 0)
+        q.connect(vo.sig(index), 0, idx, 1)
+        pm = q.obj('*~')
+        q.connect(mod, 0, pm, 0)
+        q.connect(chainobj(q, idx, 0, '*~ 1.2'), 0, pm, 1)  # up to 1.2 cycles: an index of about 7.5
+        ph = q.obj('+~')
+        q.connect(chainobj(q, freq, 0, 'phasor~'), 0, ph, 0)
+        q.connect(pm, 0, ph, 1)
+        return chainobj(q, ph, 0, 'cos~')
 
     poly_synth(fx, k, voices, source)
     return fx.finish()
@@ -1284,7 +1347,8 @@ def drum():
     """A drum synth for MATERIAL, played by MIDI notes on the track's channel, by pitch class: C kick, D snare, F#
     closed hat, A# open hat (a closed hat chokes it); every other note plays a tom at its own pitch, so toms are
     melodic. Kick: a sine with a pitch drop (Punch) and saturation (Drive). Snare: two sines and filtered noise
-    (Snap). Hats: six square waves and noise through a high-pass (Tone). Tune transposes everything."""
+    (Snap). Hats: six square waves and noise through a high-pass (Tone). Tune transposes everything. Each part
+    (kick, snare, hats, two toms) is a Voice: it computes from its hit until its decay is over."""
     fx = FX('S4T DRUM: drum synth for MATERIAL. C kick, D snare, F# closed hat, A# open hat, other notes toms. '
             '16 knobs: kick 1-4, snare 5-7, hats 8-10, toms 11-12, 13 Spread, 14 Level, 15 Velocity, 16 Tune.')
     p = fx.p
@@ -1294,35 +1358,64 @@ def drum():
     tunef = chainobj(p, k['Tune'], 0, '/ 12', 't f')
     tunef = calc(p, [(tunef, 0)], 'pow(2, $f1)')
 
-    def env(msg_text, *srcs):
+    def env(q, msg_text, *srcs):
         """A vline~ fired by a list into msg_text; returns (pack, vline~), the pack's inlet 0 hot."""
-        pk = p.obj('pack' + ' f' * (1 + len(srcs)))
+        pk = q.obj('pack' + ' f' * (1 + len(srcs)))
         for i, (o, outlet) in enumerate(srcs):
-            p.connect(o, outlet, pk, i + 1)
-        m, vl = p.msg(msg_text), p.obj('vline~')
-        p.connect(pk, 0, m, 0)
-        p.connect(m, 0, vl, 0)
+            q.connect(o, outlet, pk, i + 1)
+        m, vl = q.msg(msg_text), q.obj('vline~')
+        q.connect(pk, 0, m, 0)
+        q.connect(m, 0, vl, 0)
         return pk, vl
 
-    def squared(sig):
-        sq = p.obj('*~')
-        p.connect(sig, 0, sq, 0)
-        p.connect(sig, 0, sq, 1)
+    def squared(q, sig):
+        sq = q.obj('*~')
+        q.connect(sig, 0, sq, 0)
+        q.connect(sig, 0, sq, 1)
         return sq
 
-    def times(a, b):
-        o = p.obj('*~')
-        p.connect(a, 0, o, 0)
-        p.connect(b, 0, o, 1)
+    def times(q, a, b):
+        o = q.obj('*~')
+        q.connect(a, 0, o, 0)
+        q.connect(b, 0, o, 1)
         return o
 
-    def ctl_times(sig, ctl, outlet=0):
-        o = p.obj('*~ 0')
-        p.connect(sig, 0, o, 0)
-        p.connect(ctl, outlet, o, 1)
+    def ctl_times(q, sig, ctl, outlet=0):
+        o = q.obj('*~ 0')
+        q.connect(sig, 0, o, 0)
+        q.connect(ctl, outlet, o, 1)
         return o
 
-    # Notes: velocity to an amplitude first, then the note picks the voice.
+    def hit(vo, src, outlet, decay):
+        """vo switches on when src's outlet fires (the parent object src: an amp, or a list), and off again `decay`
+        (a knob) + 30 ms later. Returns a [t a b] whose outlet 0 then passes the message on."""
+        q = vo.q
+        t, bt, f = q.obj('t a b'), q.obj('t b b'), q.obj('f')
+        q.connect(vo.ctl(src, outlet), 0, t, 0)
+        q.connect(t, 1, bt, 0)
+        vo.on(bt, 1)
+        q.connect(vo.ctl(decay), 0, f, 1)
+        q.connect(bt, 0, f, 0)
+        vo.off_in(chainobj(q, f, 0, '+ 30'))
+        return t
+
+    def to_out(vo, sig, gain, pan_ctl=None, side=0):
+        """sig x gain out to both sides; pan_ctl (Spread) moves it toward side (-1 left, 1 right)."""
+        q = vo.q
+        g = q.obj(f'*~ {gain}')
+        q.connect(sig, 0, g, 0)
+        if pan_ctl is None:
+            vo.out(g)
+            return
+        far = calc(q, [(vo.ctl(pan_ctl), 0)], f'1 - $f1 * {abs(side) * 0.7:.3f}')
+        gl, gr = q.obj('*~ 1'), q.obj('*~ 1')
+        q.connect(g, 0, gl, 0)
+        q.connect(g, 0, gr, 0)
+        q.connect(far, 0, gl if side > 0 else gr, 1)
+        vo.out(gl, sides='L')
+        vo.out(gr, sides='R')
+
+    # Notes: velocity to an amplitude first, then the note picks the part.
     n = fx.notein()
     sn = p.obj('stripnote')
     p.connect(n, 0, sn, 0)
@@ -1345,97 +1438,95 @@ def drum():
     lvl = fx.smooth(k['Level'], 0)
     p.connect(lvl, 0, out_l, 1)
     p.connect(lvl, 0, out_r, 1)
-
-    def to_out(sig, gain, pan_ctl=None, side=0):
-        """sig x gain into both sides; pan_ctl (Spread) moves it toward side (-1 left, 1 right)."""
-        g = p.obj(f'*~ {gain}')
-        p.connect(sig, 0, g, 0)
-        if pan_ctl is None:
-            p.connect(g, 0, out_l, 0)
-            p.connect(g, 0, out_r, 0)
-            return
-        far = calc(p, [(pan_ctl, 0)], f'1 - $f1 * {abs(side) * 0.7:.3f}')
-        gl, gr = p.obj('*~ 1'), p.obj('*~ 1')
-        p.connect(g, 0, gl, 0)
-        p.connect(g, 0, gr, 0)
-        p.connect(far, 0, gl if side > 0 else gr, 1)
-        p.connect(gl, 0, out_l, 0)
-        p.connect(gr, 0, out_r, 0)
+    catch_l, catch_r = catch_lr(p)
+    p.connect(catch_l, 0, out_l, 0)
+    p.connect(catch_r, 0, out_r, 0)
+    bus = {}
 
     # Kick
-    kpk, kenv = env('$1 1, 0 $2 1', (k['KickDecay'], 0))
-    p.connect(bang_amp[0], 0, kpk, 0)
-    kp = p.obj('vline~')
-    kpm = p.msg('1, 0 45 1')
-    p.connect(bang_amp[0], 0, kpm, 0)
-    p.connect(kpm, 0, kp, 0)
-    kfreq = calc(p, [(k['KickTune'], 0), (tunef, 0)], '$f1 * $f2')
-    kpunch = chainobj(p, k['KickPunch'], 0, '* 8')
-    bend = chainobj(p, ctl_times(squared(kp), kpunch), 0, '+~ 1')
-    kf = ctl_times(bend, kfreq)
-    kosc = p.obj('osc~')
-    p.connect(kf, 0, kosc, 0)
-    reset = p.msg('0')
-    p.connect(chainobj(p, bang_amp[0], 0, 't b'), 0, reset, 0)
-    p.connect(reset, 0, kosc, 1)
-    kbody = times(kosc, squared(kenv))
-    kg = chainobj(p, k['KickDrive'], 0, '* 8', '+ 1')
-    ksig = p.obj('sig~ 1')
-    p.connect(kg, 0, ksig, 0)
-    to_out(chainobj(p, softclip(p, kbody, ksig), 0, '*~ 1.5'), 0.8)
+    kv = Voice(p, 'kick', bus)
+    q = kv.q
+    kt = hit(kv, bang_amp[0], 0, k['KickDecay'])
+    kpk, kenv = env(q, '$1 1, 0 $2 1', (kv.ctl(k['KickDecay']), 0))
+    q.connect(kt, 0, kpk, 0)
+    kp = q.obj('vline~')
+    kpm = q.msg('1, 0 45 1')
+    q.connect(kt, 0, kpm, 0)
+    q.connect(kpm, 0, kp, 0)
+    kfreq = calc(q, [(kv.ctl(k['KickTune']), 0), (kv.ctl(tunef), 0)], '$f1 * $f2')
+    kpunch = chainobj(q, kv.ctl(k['KickPunch']), 0, '* 8')
+    bend = chainobj(q, ctl_times(q, squared(q, kp), kpunch), 0, '+~ 1')
+    kf = ctl_times(q, bend, kfreq)
+    kosc = q.obj('osc~')
+    q.connect(kf, 0, kosc, 0)
+    reset = q.msg('0')
+    q.connect(chainobj(q, kt, 0, 't b'), 0, reset, 0)
+    q.connect(reset, 0, kosc, 1)
+    kbody = times(q, kosc, squared(q, kenv))
+    kg = chainobj(q, kv.ctl(k['KickDrive']), 0, '* 8', '+ 1')
+    ksig = q.obj('sig~ 1')
+    q.connect(kg, 0, ksig, 0)
+    to_out(kv, chainobj(q, softclip(q, kbody, ksig), 0, '*~ 1.5'), 0.8)
 
     # Snare
-    sb_dec = chainobj(p, k['SnareDecay'], 0, '* 0.6')
-    spk, senv = env('$1 1, 0 $2 1', (sb_dec, 0))
-    npk, nenv = env('$1 1, 0 $2 1', (k['SnareDecay'], 0))
-    p.connect(bang_amp[1], 0, spk, 0)
-    p.connect(bang_amp[1], 0, npk, 0)
-    sfreq = calc(p, [(k['SnareTune'], 0), (tunef, 0)], '$f1 * $f2', '$f1 * $f2 * 1.47')
-    s1, s2 = p.obj('osc~'), p.obj('osc~')
-    p.connect(sfreq, 1, s2, 0)
-    p.connect(sfreq, 0, s1, 0)
-    sbody = p.obj('*~ 0.6')
-    p.connect(s1, 0, sbody, 0)
-    s2g = p.obj('*~ 0.4')
-    p.connect(s2, 0, s2g, 0)
-    p.connect(s2g, 0, sbody, 0)
-    snap = k['SnareSnap']
-    bodyg = calc(p, [(snap, 0)], '1 - $f1 * 0.6')
-    sb = ctl_times(times(sbody, squared(senv)), bodyg)
-    noise = chainobj(p, p.obj('noise~'), 0, 'hip~ 1200', 'lop~ 9000')
-    sn_sig = ctl_times(times(noise, squared(nenv)), snap)
-    snare = p.obj('+~')
-    p.connect(sb, 0, snare, 0)
-    p.connect(sn_sig, 0, snare, 1)
-    to_out(snare, 0.7)
+    sv = Voice(p, 'snare', bus)
+    q = sv.q
+    st = hit(sv, bang_amp[1], 0, k['SnareDecay'])
+    sdec = sv.ctl(k['SnareDecay'])
+    spk, senv = env(q, '$1 1, 0 $2 1', (chainobj(q, sdec, 0, '* 0.6'), 0))
+    npk, nenv = env(q, '$1 1, 0 $2 1', (sdec, 0))
+    q.connect(st, 0, spk, 0)
+    q.connect(st, 0, npk, 0)
+    sfreq = calc(q, [(sv.ctl(k['SnareTune']), 0), (sv.ctl(tunef), 0)], '$f1 * $f2', '$f1 * $f2 * 1.47')
+    s1, s2 = q.obj('osc~'), q.obj('osc~')
+    q.connect(sfreq, 1, s2, 0)
+    q.connect(sfreq, 0, s1, 0)
+    sbody = q.obj('*~ 0.6')
+    q.connect(s1, 0, sbody, 0)
+    s2g = q.obj('*~ 0.4')
+    q.connect(s2, 0, s2g, 0)
+    q.connect(s2g, 0, sbody, 0)
+    snap = sv.ctl(k['SnareSnap'])
+    bodyg = calc(q, [(snap, 0)], '1 - $f1 * 0.6')
+    sb = ctl_times(q, times(q, sbody, squared(q, senv)), bodyg)
+    noise = chainobj(q, q.obj('noise~'), 0, 'hip~ 1200', 'lop~ 9000')
+    sn_sig = ctl_times(q, times(q, noise, squared(q, nenv)), snap)
+    snare = q.obj('+~')
+    q.connect(sb, 0, snare, 0)
+    q.connect(sn_sig, 0, snare, 1)
+    to_out(sv, snare, 0.7)
 
     # Hats: one metallic source, two envelopes; a closed hat chokes the open one.
-    hfac = calc(p, [(k['HatTone'], 0), (tunef, 0)], '(0.8 + $f1 * 0.8) * $f2')
-    metal = p.obj('*~ 0.16')
+    hv = Voice(p, 'hats', bus)
+    q = hv.q
+    ct = hit(hv, bang_amp[2], 0, k['HatDecay'])
+    ot = hit(hv, bang_amp[3], 0, k['OpenDecay'])
+    hfac = calc(q, [(hv.ctl(k['HatTone']), 0), (hv.ctl(tunef), 0)], '(0.8 + $f1 * 0.8) * $f2')
+    metal = q.obj('*~ 0.16')
     for f in HAT_FREQS:
-        fr = calc(p, [(hfac, 0)], f'$f1 * {f}')
-        sq = chainobj(p, fr, 0, 'phasor~', 'cos~', '*~ 1000', 'clip~ -1 1')
-        p.connect(sq, 0, metal, 0)
-    hn = p.obj('*~ 0.5')
-    p.connect(p.obj('noise~'), 0, hn, 0)
-    p.connect(hn, 0, metal, 0)
-    hcut = calc(p, [(k['HatTone'], 0)], '4000 + $f1 * 8000')
-    h1, h2 = p.obj('hip~ 6000'), p.obj('hip~ 6000')
-    p.connect(metal, 0, h1, 0)
-    p.connect(h1, 0, h2, 0)
-    p.connect(hcut, 0, h1, 1)
-    p.connect(hcut, 0, h2, 1)
-    cpk, cenv = env('$1 1, 0 $2 1', (k['HatDecay'], 0))
-    opk, oenv = env('$1 1, 0 $2 1', (k['OpenDecay'], 0))
-    p.connect(bang_amp[2], 0, cpk, 0)
-    p.connect(bang_amp[3], 0, opk, 0)
-    choke = p.msg('0 5')
-    p.connect(chainobj(p, bang_amp[2], 0, 't b'), 0, choke, 0)
-    p.connect(choke, 0, oenv, 0)
-    henv = p.obj('+~')
-    p.connect(squared(cenv), 0, henv, 0)
-    p.connect(squared(oenv), 0, henv, 1)
-    to_out(times(h2, henv), 0.9, k['Spread'], 1)
+        fr = calc(q, [(hfac, 0)], f'$f1 * {f}')
+        sq = chainobj(q, fr, 0, 'phasor~', 'cos~', '*~ 1000', 'clip~ -1 1')
+        q.connect(sq, 0, metal, 0)
+    hn = q.obj('*~ 0.5')
+    q.connect(q.obj('noise~'), 0, hn, 0)
+    q.connect(hn, 0, metal, 0)
+    hcut = calc(q, [(hv.ctl(k['HatTone']), 0)], '4000 + $f1 * 8000')
+    h1, h2 = q.obj('hip~ 6000'), q.obj('hip~ 6000')
+    q.connect(metal, 0, h1, 0)
+    q.connect(h1, 0, h2, 0)
+    q.connect(hcut, 0, h1, 1)
+    q.connect(hcut, 0, h2, 1)
+    cpk, cenv = env(q, '$1 1, 0 $2 1', (hv.ctl(k['HatDecay']), 0))
+    opk, oenv = env(q, '$1 1, 0 $2 1', (hv.ctl(k['OpenDecay']), 0))
+    q.connect(ct, 0, cpk, 0)
+    q.connect(ot, 0, opk, 0)
+    choke = q.msg('0 5')
+    q.connect(chainobj(q, ct, 0, 't b'), 0, choke, 0)
+    q.connect(choke, 0, oenv, 0)
+    henv = q.obj('+~')
+    q.connect(squared(q, cenv), 0, henv, 0)
+    q.connect(squared(q, oenv), 0, henv, 1)
+    to_out(hv, times(q, h2, henv), 0.9, k['Spread'], 1)
 
     # Toms: two voices in turn, each a sine at the note's pitch, dropping by Bend.
     tc, tinc = p.obj('f 0'), p.obj('+ 1')
@@ -1454,20 +1545,23 @@ def drum():
     p.connect(tc, 0, tlp, 1)
     p.connect(tsel, 0, tlp, 0)
     troute = chainobj(p, tlp, 0, 'route 0 1')
-    tbend = chainobj(p, k['TomBend'], 0, '* 2')
     for v, side in ((0, -1), (1, 1)):
-        tu = chainobj(p, troute, v, 'unpack f f')  # amp, note: the note (right) comes out first, setting the pitch
-        tf = calc(p, [(chainobj(p, tu, 1, 'mtof'), 0), (tunef, 0)], '$f1 * $f2')
-        tpk, tenv = env('$1 1, 0 $2 1', (k['TomDecay'], 0))
-        p.connect(tu, 0, tpk, 0)
-        pb = p.obj('vline~')
-        pbm = p.msg('1, 0 120 1')
-        p.connect(tu, 0, pbm, 0)
-        p.connect(pbm, 0, pb, 0)
-        fb_ = chainobj(p, ctl_times(squared(pb), tbend), 0, '+~ 1')
-        osc = p.obj('osc~')
-        p.connect(ctl_times(fb_, tf), 0, osc, 0)
-        to_out(times(osc, squared(tenv)), 0.6, k['Spread'], side)
+        tv = Voice(p, f'tom{v + 1}', bus)
+        q = tv.q
+        tt = hit(tv, troute, v, k['TomDecay'])
+        tu = chainobj(q, tt, 0, 'unpack f f')  # amp, note: the note (right) comes out first, setting the pitch
+        tf = calc(q, [(chainobj(q, tu, 1, 'mtof'), 0), (tv.ctl(tunef), 0)], '$f1 * $f2')
+        tpk, tenv = env(q, '$1 1, 0 $2 1', (tv.ctl(k['TomDecay']), 0))
+        q.connect(tu, 0, tpk, 0)
+        pb = q.obj('vline~')
+        pbm = q.msg('1, 0 120 1')
+        q.connect(tu, 0, pbm, 0)
+        q.connect(pbm, 0, pb, 0)
+        tbend = chainobj(q, tv.ctl(k['TomBend']), 0, '* 2')
+        fb_ = chainobj(q, ctl_times(q, squared(q, pb), tbend), 0, '+~ 1')
+        osc = q.obj('osc~')
+        q.connect(ctl_times(q, fb_, tf), 0, osc, 0)
+        to_out(tv, times(q, osc, squared(q, tenv)), 0.6, k['Spread'], side)
     p.connect(chainobj(p, out_l, 0, 'clip~ -1 1'), 0, fx.dac, 0)
     p.connect(chainobj(p, out_r, 0, 'clip~ -1 1'), 0, fx.dac, 1)
     return fx.finish()
@@ -1504,35 +1598,37 @@ def synth(voices=6, filt='vcf'):
     p.connect(noise, 0, nz, 0)
     p.connect(noise_lv, 0, nz, 1)
 
-    def morph(phasor):
-        saw = chainobj(p, phasor, 0, '*~ 2', '-~ 1')
-        sq = chainobj(p, phasor, 0, 'cos~', '*~ 1000', 'clip~ -1 1')
-        d, w, o = p.obj('-~'), p.obj('*~'), p.obj('+~')
-        p.connect(sq, 0, d, 0)
-        p.connect(saw, 0, d, 1)
-        p.connect(d, 0, w, 0)
-        p.connect(wave, 0, w, 1)
-        p.connect(w, 0, o, 0)
-        p.connect(saw, 0, o, 1)
+    def morph(vo, phasor):
+        q = vo.q
+        saw = chainobj(q, phasor, 0, '*~ 2', '-~ 1')
+        sq = chainobj(q, phasor, 0, 'cos~', '*~ 1000', 'clip~ -1 1')
+        d, w, o = q.obj('-~'), q.obj('*~'), q.obj('+~')
+        q.connect(sq, 0, d, 0)
+        q.connect(saw, 0, d, 1)
+        q.connect(d, 0, w, 0)
+        q.connect(vo.sig(wave), 0, w, 1)
+        q.connect(w, 0, o, 0)
+        q.connect(saw, 0, o, 1)
         return o
 
-    def source(freq, env, v):
-        osc1 = morph(chainobj(p, freq, 0, 'phasor~'))
-        f2 = p.obj('*~ 1')
-        p.connect(freq, 0, f2, 0)
-        p.connect(ratio, 0, f2, 1)
-        osc2 = morph(chainobj(p, f2, 0, 'phasor~'))
-        sq = chainobj(p, freq, 0, '*~ 0.5', 'phasor~', 'cos~', '*~ 1000', 'clip~ -1 1')
-        subl = p.obj('*~')
-        p.connect(sq, 0, subl, 0)
-        p.connect(sub, 0, subl, 1)
-        mix = p.obj('*~ 0.5')
-        p.connect(osc1, 0, mix, 0)
-        p.connect(osc2, 0, mix, 0)
-        src = p.obj('+~')
-        p.connect(mix, 0, src, 0)
-        p.connect(subl, 0, src, 1)
-        p.connect(nz, 0, src, 0)
+    def source(vo, freq, env, v):
+        q = vo.q
+        osc1 = morph(vo, chainobj(q, freq, 0, 'phasor~'))
+        f2 = q.obj('*~ 1')
+        q.connect(freq, 0, f2, 0)
+        q.connect(vo.ctl(ratio), 0, f2, 1)
+        osc2 = morph(vo, chainobj(q, f2, 0, 'phasor~'))
+        sq = chainobj(q, freq, 0, '*~ 0.5', 'phasor~', 'cos~', '*~ 1000', 'clip~ -1 1')
+        subl = q.obj('*~')
+        q.connect(sq, 0, subl, 0)
+        q.connect(vo.sig(sub), 0, subl, 1)
+        mix = q.obj('*~ 0.5')
+        q.connect(osc1, 0, mix, 0)
+        q.connect(osc2, 0, mix, 0)
+        src = q.obj('+~')
+        q.connect(mix, 0, src, 0)
+        q.connect(subl, 0, src, 1)
+        q.connect(vo.sig(nz), 0, src, 0)
         return src
 
     poly_synth(fx, k, voices, source, filt)
@@ -1655,44 +1751,45 @@ def wave(voices=6):
     bank = chainobj(p, k['Table'], 0, f'* {WT_FRAMES * WT_POINTS}', '+ 1')  # + 1: past the first guard point
     ratio = chainobj(p, k['Detune'], 0, '* 0.0173287', 'exp')  # 0-30 cents
 
-    def osc(freq, base, frac):
-        idx = chainobj(p, freq, 0, 'phasor~', f'*~ {WT_SIZE}')
-        a = p.obj('+~')
-        p.connect(idx, 0, a, 0)
-        p.connect(base, 0, a, 1)
-        ra = chainobj(p, a, 0, 'tabread4~ s4t_wt')
-        rb = chainobj(p, a, 0, f'+~ {WT_POINTS}', 'tabread4~ s4t_wt')
-        d, w, o = p.obj('-~'), p.obj('*~'), p.obj('+~')
-        p.connect(rb, 0, d, 0)
-        p.connect(ra, 0, d, 1)
-        p.connect(d, 0, w, 0)
-        p.connect(frac, 0, w, 1)
-        p.connect(w, 0, o, 0)
-        p.connect(ra, 0, o, 1)
+    def osc(q, freq, base, frac):
+        idx = chainobj(q, freq, 0, 'phasor~', f'*~ {WT_SIZE}')
+        a = q.obj('+~')
+        q.connect(idx, 0, a, 0)
+        q.connect(base, 0, a, 1)
+        ra = chainobj(q, a, 0, 'tabread4~ s4t_wt')
+        rb = chainobj(q, a, 0, f'+~ {WT_POINTS}', 'tabread4~ s4t_wt')
+        d, w, o = q.obj('-~'), q.obj('*~'), q.obj('+~')
+        q.connect(rb, 0, d, 0)
+        q.connect(ra, 0, d, 1)
+        q.connect(d, 0, w, 0)
+        q.connect(frac, 0, w, 1)
+        q.connect(w, 0, o, 0)
+        q.connect(ra, 0, o, 1)
         return o
 
-    def source(freq, env, v):
-        sw = p.obj('*~ 0')
-        p.connect(env, 0, sw, 0)
-        p.connect(sweep, 0, sw, 1)
-        pos = p.obj('+~')
-        p.connect(position, 0, pos, 0)
-        p.connect(sw, 0, pos, 1)
-        pos = chainobj(p, pos, 0, f'clip~ 0 {WT_FRAMES - 1 - 0.001}')
-        frac = chainobj(p, pos, 0, 'wrap~')
-        whole = p.obj('-~')
-        p.connect(pos, 0, whole, 0)
-        p.connect(frac, 0, whole, 1)
-        base = chainobj(p, whole, 0, f'*~ {WT_POINTS}')
-        base2 = p.obj('+~ 0')
-        p.connect(base, 0, base2, 0)
-        p.connect(bank, 0, base2, 1)
-        f2 = p.obj('*~ 1')
-        p.connect(freq, 0, f2, 0)
-        p.connect(ratio, 0, f2, 1)
-        mix = p.obj('*~ 0.8')
-        p.connect(osc(freq, base2, frac), 0, mix, 0)
-        p.connect(osc(f2, base2, frac), 0, mix, 0)
+    def source(vo, freq, env, v):
+        q = vo.q
+        sw = q.obj('*~ 0')
+        q.connect(env, 0, sw, 0)
+        q.connect(vo.ctl(sweep), 0, sw, 1)
+        pos = q.obj('+~')
+        q.connect(vo.sig(position), 0, pos, 0)
+        q.connect(sw, 0, pos, 1)
+        pos = chainobj(q, pos, 0, f'clip~ 0 {WT_FRAMES - 1 - 0.001}')
+        frac = chainobj(q, pos, 0, 'wrap~')
+        whole = q.obj('-~')
+        q.connect(pos, 0, whole, 0)
+        q.connect(frac, 0, whole, 1)
+        base = chainobj(q, whole, 0, f'*~ {WT_POINTS}')
+        base2 = q.obj('+~ 0')
+        q.connect(base, 0, base2, 0)
+        q.connect(vo.ctl(bank), 0, base2, 1)
+        f2 = q.obj('*~ 1')
+        q.connect(freq, 0, f2, 0)
+        q.connect(vo.ctl(ratio), 0, f2, 1)
+        mix = q.obj('*~ 0.8')
+        q.connect(osc(q, freq, base2, frac), 0, mix, 0)
+        q.connect(osc(q, f2, base2, frac), 0, mix, 0)
         return mix
 
     poly_synth(fx, k, voices, source)

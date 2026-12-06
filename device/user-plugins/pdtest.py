@@ -8,11 +8,13 @@ without touching the app: no audio device, no JACK.
 
 It opens <NAME>.pd, collects what the patch declares to _torso_param / _torso_action / _torso_array, sends each
 control its default the way the app does (Label and Label_values), applies --set, --action and --note (at the
-start, or at T seconds with @T, rounded to the half second), plays a test signal through it and prints: Pd's own
+start, or at T seconds with @T, to the nearest call), plays a test signal through it and prints: Pd's own
 messages (a "couldn't create" means an object Pd doesn't have), the controls, and per channel per half second the
 output's peak, RMS and f~, its RMS frequency (a sine reads as its own frequency; brighter sound reads higher).
 --start min starts every knob at its minimum, as the S-4 does for a knob the project stores no value for. At the
-end it prints how much of one core the patch took (the S-4 has four, shared with everything else).
+end it prints how much of one core the patch took (the S-4 has four, shared with everything else): the time this
+thread actually ran, so waiting for the app's real-time threads doesn't count. --loop S repeats the notes every S
+seconds, for a pattern.
 Exit code 1 on a Pd error or a non-finite output.
 """
 import argparse
@@ -139,6 +141,9 @@ def main():
     ap.add_argument('--seconds', type=float, default=2)
     ap.add_argument('--input', default='chord', choices=['chord', 'clicks', 'silence'])
     ap.add_argument('--silence-after', type=float, default=0, help='input goes silent after this many seconds')
+    ap.add_argument('--loop', type=float, default=0, help='repeat the --note events every this many seconds')
+    ap.add_argument('--block', type=int, default=128,
+                    help='frames per libpd call, as the app does (128); each row shows its slowest call')
     o = ap.parse_args()
 
     folder = os.path.abspath(o.plugin.rstrip('/'))
@@ -183,6 +188,12 @@ def main():
         events.append((t, f'note {s}', lambda n=int(n), v=int(vel or 100): pd.libpd_noteon(0, n, v)))
         if dur:
             events.append((t + float(dur), f'note off {n}', lambda n=int(n): pd.libpd_noteon(0, n, 0)))
+    if o.loop:
+        notes = [e for e in events if e[1].startswith('note')]
+        k = 1
+        while k * o.loop < o.seconds:
+            events += [(t + k * o.loop, what, fn) for t, what, fn in notes if t + k * o.loop < o.seconds]
+            k += 1
     for s in o.playing:
         s, t = at(s)
         events.append((t, f'playing {s}', lambda v=float(s): send_list('_playhead', ['playing', v])))
@@ -198,19 +209,31 @@ def main():
     ticks = SR // BLOCK // 2  # half a second per row
     frames = ticks * BLOCK
     inbuf, outbuf = (C.c_float * (frames * CH))(), (C.c_float * (frames * CH))()
-    bad, t0, busy = False, 0, 0.0
+    bad, t0, busy, cpu, slowest = False, 0, 0.0, 0.0, 0.0
+    shown = 0
     for row in range(int(o.seconds * 2)):
-        while events and events[0][0] * SR <= t0:
-            t, what, fn = events.pop(0)
-            fn()
-            if t:
-                print(f'   {t:4.1f}s {what}')
         kind = 'silence' if o.silence_after and t0 >= o.silence_after * SR else o.input
         l, r = signal(kind, frames, t0)
         inbuf[0::2], inbuf[1::2] = l, r
-        c0 = time.perf_counter()
-        pd.libpd_process_float(ticks, inbuf, outbuf)
-        busy += time.perf_counter() - c0
+        per = max(1, o.block // BLOCK)  # ticks per call
+        worst = worst_cpu = 0.0
+        for k in range(0, ticks, per):
+            n = min(per, ticks - k)
+            off = k * BLOCK * CH
+            while events and events[0][0] * SR <= t0 + k * BLOCK:
+                t, what, fn = events.pop(0)
+                fn()
+                if t and shown < 40:
+                    print(f'   {t:5.2f}s {what}')
+                    shown += 1
+            c0, u0 = time.perf_counter(), time.thread_time()
+            pd.libpd_process_float(n, C.cast(C.addressof(inbuf) + off * 4, C.POINTER(C.c_float)),
+                                   C.cast(C.addressof(outbuf) + off * 4, C.POINTER(C.c_float)))
+            dt, du = time.perf_counter() - c0, time.thread_time() - u0
+            cpu += du
+            busy += dt
+            worst, worst_cpu = max(worst, dt), max(worst_cpu, du)
+        slowest = max(slowest, worst)
         out = list(outbuf)
         stats = []
         for ch in range(CH):
@@ -224,9 +247,10 @@ def main():
             d = math.sqrt(sum((b - a) ** 2 for a, b in zip(x, x[1:])) / (len(x) - 1))
             f = d / rms * SR / (2 * math.pi) if rms > 1e-6 else 0  # 2 sin(pi f / SR) ~ 2 pi f / SR
             stats.append(f'peak {pk:5.3f} rms {rms:5.3f} f~ {f:5.0f}')
-        print(f'   {t0 / SR:4.1f}s in {kind:7} | L {stats[0]} | R {stats[1]}')
+        print(f'   {t0 / SR:4.1f}s in {kind:7} | L {stats[0]} | R {stats[1]} | slowest call {worst * 1000:.2f} ms ({worst_cpu * 1000:.2f} cpu)')
         t0 += frames
-    print(f'   cpu: {busy / (t0 / SR) * 100:.1f}% of one core')
+    print(f'   cpu: {cpu / (t0 / SR) * 100:.1f}% of one core ({busy / (t0 / SR) * 100:.1f}% by the clock); slowest {o.block}-frame call {slowest * 1000:.2f} ms '
+          f'({slowest / (o.block / SR) * 100:.0f}% of its {o.block / SR * 1000:.2f} ms)')
     for p in printed:
         print('   pd:', p)
     if errors or bad:

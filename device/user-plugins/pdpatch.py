@@ -7,7 +7,9 @@
     p.save('X.torsoplugin/X.pd')
 
 obj() / msg() / text() return the object's number; connect(a, outlet, b, inlet) wires them. chain(a, b, c) wires
-outlet 0 to inlet 0 down a line. Objects are laid out on a grid: Pd doesn't care where they sit.
+outlet 0 to inlet 0 down a line. Objects are laid out on a grid: Pd doesn't care where they sit. sub(name) adds a
+subpatch [pd name] and returns it as a Patch to fill: its objects are numbered on their own, and its $0 is the
+parent's, so the two talk through s/r, s~/r~ and throw~/catch~ (no inlets, whose order would follow x position).
 """
 
 
@@ -19,17 +21,28 @@ def esc(text):
 class Patch:
     COLS, DX, DY = 5, 170, 36
 
-    def __init__(self, width=1000, height=700):
-        self.head = f'#N canvas 0 50 {width} {height} 12;'
+    def __init__(self, width=1000, height=700, name=None):
+        self.name = name
+        self.head = f'#N canvas 0 50 {width} {height} ' + ('12;' if name is None else f'{name} 0;')
         self.items = []
         self.wires = []
 
-    def _add(self, kind, text):
+    def _xy(self):
         n = len(self.items)
-        x = 20 + (n % self.COLS) * self.DX
-        y = 20 + (n // self.COLS) * self.DY
+        return 20 + (n % self.COLS) * self.DX, 20 + (n // self.COLS) * self.DY
+
+    def _add(self, kind, text):
+        x, y = self._xy()
         self.items.append(f'#X {kind} {x} {y} {text};')
-        return n
+        return len(self.items) - 1
+
+    def sub(self, name):
+        """A subpatch [pd name] here: one object of this patch (its number is .index), returned to be filled."""
+        sp = Patch(600, 400, name)
+        sp.where = self._xy()
+        self.items.append(sp)
+        sp.index = len(self.items) - 1
+        return sp
 
     def obj(self, text):
         return self._add('obj', text.replace('$', '\\$'))
@@ -64,6 +77,16 @@ class Patch:
         self.connect(m, 0, s, 0)
         return m
 
+    def lines(self):
+        out = [self.head]
+        for it in self.items:
+            if isinstance(it, Patch):
+                out += it.lines()
+                out.append(f'#X restore {it.where[0]} {it.where[1]} pd {it.name};')
+            else:
+                out.append(it)
+        return out + self.wires
+
     def save(self, path):
         with open(path, 'w', encoding='utf-8', newline='\n') as f:
-            f.write('\n'.join([self.head] + self.items + self.wires) + '\n')
+            f.write('\n'.join(self.lines()) + '\n')
