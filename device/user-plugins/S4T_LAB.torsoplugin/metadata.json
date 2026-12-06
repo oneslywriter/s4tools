@@ -1,0 +1,6 @@
+{
+  "name": "S4T LAB",
+  "creator": "s4tools",
+  "description": "Test plugin: prints the clock, MIDI and knob tests to the log.",
+  "main_plugin_file": "S4T_LAB.pd"
+}

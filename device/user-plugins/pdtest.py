@@ -2,14 +2,16 @@
 """Run an S-4 Pd plugin offline on the S-4 itself, through the same libpd the app uses (/usr/lib/libpd-multi.so),
 without touching the app: no audio device, no JACK.
 
-    python3 pdtest.py PLUGIN_FOLDER [--set Label=L,R[@T] ...] [--action Label=V[@T]] [--note N[@T]] [--seconds S]
-                      [--input chord|clicks|silence] [--silence-after S]
+    python3 pdtest.py PLUGIN_FOLDER [--set Label=L,R[@T] ...] [--action Label=V[@T]] [--note N[:VEL][@T][+DUR]]
+                      [--seconds S] [--input chord|clicks|silence] [--silence-after S] [--start default|min]
 
 It opens <NAME>.pd, collects what the patch declares to _torso_param / _torso_action / _torso_array, sends each
 control its default the way the app does (Label and Label_values), applies --set, --action and --note (at the
 start, or at T seconds with @T, rounded to the half second), plays a test signal through it and prints: Pd's own
 messages (a "couldn't create" means an object Pd doesn't have), the controls, and per channel per half second the
 output's peak, RMS and f~, its RMS frequency (a sine reads as its own frequency; brighter sound reads higher).
+--start min starts every knob at its minimum, as the S-4 does for a knob the project stores no value for. At the
+end it prints how much of one core the patch took (the S-4 has four, shared with everything else).
 Exit code 1 on a Pd error or a non-finite output.
 """
 import argparse
@@ -17,6 +19,7 @@ import ctypes as C
 import math
 import os
 import sys
+import time
 
 SR, BLOCK, CH = 48000, 64, 2
 
@@ -129,7 +132,8 @@ def main():
     ap.add_argument('plugin')
     ap.add_argument('--set', action='append', default=[], help='Label=v or Label=l,r, then @T for a time')
     ap.add_argument('--action', action='append', default=[], help='Label=v, then @T for a time')
-    ap.add_argument('--note', action='append', default=[], help='a MIDI note on channel 1, then @T for a time')
+    ap.add_argument('--note', action='append', default=[], help='N or N:VEL on channel 1, then @T, then +DUR')
+    ap.add_argument('--start', default='default', choices=['default', 'min'])
     ap.add_argument('--seconds', type=float, default=2)
     ap.add_argument('--input', default='chord', choices=['chord', 'clicks', 'silence'])
     ap.add_argument('--silence-after', type=float, default=0, help='input goes silent after this many seconds')
@@ -144,7 +148,7 @@ def main():
     ctl = controls()
     for label, c in ctl.items():  # what the app does after binding: each control gets its value
         if c['kind'] == 'param':
-            d = c.get('default', c.get('min', 0))
+            d = c.get('min', 0) if o.start == 'min' else c.get('default', c.get('min', 0))
             d = 0 if isinstance(d, str) else d
             pd.libpd_float(label.encode(), d)
             send_list(f'{label}_values', [d, d])
@@ -171,8 +175,12 @@ def main():
         label, v = s.split('=')
         events.append((t, f'action {s}', lambda label=label, v=float(v): pd.libpd_float(label.encode(), v)))
     for s in o.note:
+        s, _, dur = s.partition('+')
         s, t = at(s)
-        events.append((t, f'note {s}', lambda n=int(s): pd.libpd_noteon(0, n, 100)))
+        n, _, vel = s.partition(':')
+        events.append((t, f'note {s}', lambda n=int(n), v=int(vel or 100): pd.libpd_noteon(0, n, v)))
+        if dur:
+            events.append((t + float(dur), f'note off {n}', lambda n=int(n): pd.libpd_noteon(0, n, 0)))
     events.sort(key=lambda e: e[0])
 
     print(f'== {name}')
@@ -185,7 +193,7 @@ def main():
     ticks = SR // BLOCK // 2  # half a second per row
     frames = ticks * BLOCK
     inbuf, outbuf = (C.c_float * (frames * CH))(), (C.c_float * (frames * CH))()
-    bad, t0 = False, 0
+    bad, t0, busy = False, 0, 0.0
     for row in range(int(o.seconds * 2)):
         while events and events[0][0] * SR <= t0:
             t, what, fn = events.pop(0)
@@ -195,7 +203,9 @@ def main():
         kind = 'silence' if o.silence_after and t0 >= o.silence_after * SR else o.input
         l, r = signal(kind, frames, t0)
         inbuf[0::2], inbuf[1::2] = l, r
+        c0 = time.perf_counter()
         pd.libpd_process_float(ticks, inbuf, outbuf)
+        busy += time.perf_counter() - c0
         out = list(outbuf)
         stats = []
         for ch in range(CH):
@@ -211,6 +221,7 @@ def main():
             stats.append(f'peak {pk:5.3f} rms {rms:5.3f} f~ {f:5.0f}')
         print(f'   {t0 / SR:4.1f}s in {kind:7} | L {stats[0]} | R {stats[1]}')
         t0 += frames
+    print(f'   cpu: {busy / (t0 / SR) * 100:.1f}% of one core')
     for p in printed:
         print('   pd:', p)
     if errors or bad:

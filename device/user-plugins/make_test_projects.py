@@ -17,7 +17,11 @@ sample is copied to all four tracks, so each track can be heard on its own. Writ
                         USER. T4 plays the chord as it is.
   S4T FX.s4project      The effects pack (make_plugins.py) on the chord, in COLOR: T1 TREMOLO, T2 CRUSH, T3 COMB
                         (MIDI notes on channel 3 tune it), T4 TAPE, with FREEZE in T4's SPACE (the triangle
-                        button freezes).
+                        button freezes). Every knob has a stored value: without one the S-4 starts a knob at its
+                        minimum, which leaves Depth and Mix at 0 and every effect dry (2026-12-05).
+  S4T LAB.s4project     One load for the next tests (make_plugins.py): T1 MATERIAL is S4T SYNTH (MIDI channel 1),
+                        T2 COLOR is S4T LAB (prints the clock, MIDI and knob tests), T3 MODULATOR 1 is S4T LFO
+                        mapped to T3's DISC level, T4 has TREMOLO (stereo, stored values) and FREEZE.
 """
 import copy
 import json
@@ -26,6 +30,8 @@ import os
 import shutil
 import sys
 import wave
+
+from make_plugins import SYNTH_KNOBS
 
 PLUGIN = 'S4T_TREMOLO.torsoplugin'
 # The two forms the app finds (2026-12-05). A path to the .pd itself, or the bare folder name, is "not found".
@@ -37,6 +43,24 @@ PLUGIN_PATHS = [
 ]
 COLOR_USER, SPACE_USER, FILTER_MODES, MOD_BLEND, MATERIAL_USER, MOD_USER = 1, 1, 1, 3, 3, 5
 P = lambda v: {'value': v, 'mode': ''}
+
+# Stored knob values, in each control's own units, knob 1 first.
+FX_VALUES = {
+    'S4T_TREMOLO': [4, 1, 0, 0.25],         # Rate Hz, Depth, Shape SINE, Phase
+    'S4T_CRUSH': [6, 4, 6, 1],              # Bits, Down, Drive dB, Mix
+    'S4T_COMB': [48, 0.9, 0.3, 0.6],        # Note, Feedback, Damp, Mix
+    'S4T_TAPE': [0.4, 0.3, 0.4, 0.6, 1],    # Wow, Flutter, Drive, Tone, Mix
+    'S4T_FREEZE': [250, 1, 1],              # Length ms, Decay, Mix
+    'S4T_RING': [60, 0, 0, 1],              # Note, Fine, Shape SINE, Mix
+    'S4T_CHORUS': [0.6, 0.5, 0.25, 0.5],    # Rate Hz, Depth, Width, Mix
+    'S4T_SYNTH': [v for _, v, _ in SYNTH_KNOBS],
+}
+
+
+def user(name, values=None):
+    """A slot's `user` block: the plugin's folder and its knob values."""
+    vals = FX_VALUES.get(name, []) if values is None else values
+    return dict({'plugin_path': f'/data/PLUGINS/{name}.torsoplugin'}, **{f'param{i + 1}': P(v) for i, v in enumerate(vals)})
 
 
 def base(src):
@@ -122,13 +146,29 @@ def main(src, out):
 
     p = base(src)
     tracks = every_track_plays_t1(p)
-    fx = lambda name: {'plugin_path': f'/data/PLUGINS/{name}.torsoplugin'}
     for t, name in enumerate(['S4T_TREMOLO', 'S4T_CRUSH', 'S4T_COMB', 'S4T_TAPE']):
         tracks[t]['color']['selected'] = COLOR_USER
-        tracks[t]['color']['user'] = fx(name)
+        tracks[t]['color']['user'] = user(name)
     tracks[3]['space']['selected'] = SPACE_USER
-    tracks[3]['space']['user'] = fx('S4T_FREEZE')
+    tracks[3]['space']['user'] = user('S4T_FREEZE')
     print(write(out, 'S4T FX', p, src, pad=True))
+
+    p = base(src)
+    tracks = every_track_plays_t1(p)
+    tracks[0]['material']['selected'] = MATERIAL_USER
+    tracks[0]['material']['user'] = user('S4T_SYNTH')
+    tracks[1]['color']['selected'] = COLOR_USER
+    tracks[1]['color']['user'] = user('S4T_LAB', [None, None, 0.8])  # only Pos2 (knob 3) stored
+    for k in ('param1', 'param2'):
+        del tracks[1]['color']['user'][k]
+    tracks[2]['modulator1']['selected'] = MOD_USER
+    tracks[2]['modulator1']['user'] = user('S4T_LFO', [1, 1])
+    tracks[2]['modulator_mappings'] = {'material': {'disc': {'level': {'0': {'value': 0.5, 'mode': 0}}}}}
+    tracks[3]['color']['selected'] = COLOR_USER
+    tracks[3]['color']['user'] = user('S4T_TREMOLO', [3, 1, 1, 0.5])  # TRI, right channel half a cycle on
+    tracks[3]['space']['selected'] = SPACE_USER
+    tracks[3]['space']['user'] = user('S4T_FREEZE')
+    print(write(out, 'S4T LAB', p, src, pad=True))
 
 
 if __name__ == '__main__':

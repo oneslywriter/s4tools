@@ -1,0 +1,6 @@
+{
+  "name": "S4T LFO",
+  "creator": "s4tools",
+  "description": "Test plugin for the USER modulator: a sine on its output.",
+  "main_plugin_file": "S4T_LFO.pd"
+}

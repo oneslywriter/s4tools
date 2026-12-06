@@ -1,0 +1,6 @@
+{
+  "name": "S4T RING",
+  "creator": "s4tools",
+  "description": "Ring modulator, playable from MIDI. 1 Note, 2 Fine, 3 Shape, 4 Mix.",
+  "main_plugin_file": "S4T_RING.pd"
+}

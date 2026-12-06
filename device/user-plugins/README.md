@@ -36,6 +36,10 @@ After the app restarts, the log shows about 20 s of xruns, then none.
 - `curve` and `value` are accepted; what `curve` does on screen wasn't seen. **`modes`** is refused ("Invalid parameter field: modes"). A text `default` gives 0.
 - A message that starts with the label itself (no `list`) is ignored.
 
+**A knob with no stored value starts at its minimum,** not at its `default` (2026-12-05). The probe got `Rate_values: 1 1` for a Rate declared with min 1 and default 6, and turning the knob moved it up from 1. In the first S4T FX project that left Depth and every Mix at 0, so all four tracks played dry. **A project should store every knob's value** (below, "In the save"). Whether a plugin picked from the browser also starts at minimum, and whether declaring a `value` changes it, is what S4T LAB checks next.
+
+**MIDI CCs move a USER device's knobs,** on the track's channel, with the same CC numbers as the slot's own device: **knob n is the slot's first CC + n - 1.** Measured on the S-4: COLOR (from CC 94) and SPACE (from CC 110). The slots' first CCs are MATERIAL 46, GRANULAR 62, FILTER 78, COLOR 94 and SPACE 110, 16 apart, so all 16 knobs fit. s4tools' Live can drive plugin knobs as it drives the built-in devices.
+
 **What the patch gets when a knob turns,** or a modulator moves it:
 
 - **`r <Label>`:** one value, already scaled to min-max.
@@ -50,11 +54,11 @@ After the app restarts, the log shows about 20 s of xruns, then none.
 - `_playhead`: `playing 1` or `playing 0`, about 1,000 times a second. No position or tempo, so syncing to the S-4's clock is still open.
 - `_torso_array`: `list <arrayname>` registers a Pd array ("Received array … of size N"); the symbol form doesn't. The save still had `"array_data": []`, so keeping a pattern in the project doesn't work yet.
 - `_torso_gui`: the app reads it, but nothing tried was valid ("Invalid GUI data").
-- **MIDI:** `[notein]` gets the notes on the track's channel (channels 1-4 for tracks 1-4) in MATERIAL and effect slots. A USER modulator got none.
+- **MIDI:** `[notein]` gets the notes on the track's channel (channels 1-4 for tracks 1-4) in MATERIAL and effect slots: a held note froze S4T FREEZE in a SPACE slot, played over MIDI into the running app. A USER modulator got none. The app also calls libpd's realtime, CC, pitch bend and aftertouch functions, so `[midirealtimein]` (clock) and `[ctlin]` may work; S4T LAB checks. The strings "receiveNoteOn" and "Midi buffer is full" suggest a patch's `[noteout]` reaches the app too.
 
 Each device runs its own Pd instance, so two copies of a plugin don't share receivers.
 
-**The screen.** Without a picture of its own, the device shows the default `user.frag` shader (the triangles). **A `<NAME>.glsl` in the plugin's folder replaces it.** The shader gets `uniform`s `resolution`, `amplitude`, `energy`, `time` and `param1`-`param16` (the knobs, apparently 0-1), with `in vec2 uv` (y is 1 at the top) and `out vec4 color`. `make_plugins.py` has five examples.
+**The screen.** Without a picture of its own, the device shows the default `user.frag` shader (the triangles). **A `<NAME>.glsl` in the plugin's folder replaces it.** The shader gets `uniform`s `resolution`, `amplitude`, `energy`, `time` and `param1`-`param16` (the knobs, apparently 0-1), with `in vec2 uv` (y is 1 at the top) and `out vec4 color`. `make_plugins.py` has six examples.
 
 **In the save,** the slot's `user` holds `param1`-`param16` (`value` in the control's own units, and `mode`), `action1`-`action8` (`value`), `plugin_path` and `array_data`. A USER modulator's has `param1`-`param8` and `action1`-`action3`; it logged "No matching control found for index 0".
 
@@ -90,8 +94,13 @@ Written in Python with `pdpatch.py` (a small Pd patch builder) by **`make_plugin
 | **S4T_COMB** | A tuned comb resonator. 1 Note 24-84, 2 Feedback, 3 Damp, 4 Mix. MIDI notes on the track's channel set the note. |
 | **S4T_FREEZE** | Repeats the last moment. 1 Length 20-1000 ms, 2 Decay, 3 Mix. The triangle button freezes; so does a held MIDI note. |
 | **S4T_TAPE** | 1 Wow, 2 Flutter, 3 Drive (soft saturation), 4 Tone (700 Hz to 18 kHz), 5 Mix. |
+| **S4T_RING** | A ring modulator. 1 Note 24-96, 2 Fine (±1 semitone), 3 Shape SINE / SQUARE, 4 Mix. MIDI notes on the track's channel set the note. |
+| **S4T_CHORUS** | Two swept delay voices per channel. 1 Rate 0.05-5 Hz, 2 Depth, 3 Width (the right channel's sweep offset), 4 Mix. |
+| **S4T_SYNTH** | For MATERIAL: a six-voice synth played by MIDI notes on the track's channel. 1 Wave (saw to square), 2 Detune, 3 Cutoff, 4 Reso, 5 Env (filter envelope), 6 Attack, 7 Decay, 8 Sustain, 9 Release, 10 Glide, 11 Sub, 12 Noise, 13 Spread, 14 Level, 15 Octave, 16 Velocity. Knobs are 0-1, mapped inside to musical ranges. About 6.5% of one core; with Pd's Moog-style `bob~` filter it was 38%, so it uses `vcf~`. |
 
-**S4T_PROBE** tries the parts of the format listed above and prints everything it gets to the log.
+In the app (2026-12-05), recorded with `jackrec.py` while the knobs were set over MIDI: the tremolo pulsed, the crusher brightened (f~ 260 → 1300), the comb rang and the tape saturated.
+
+**Test plugins:** S4T_PROBE tries the parts of the format listed above and prints everything it gets to the log. **S4T_LAB** (an effect) prints what reaches the slot: adc~ channels 3-8, MIDI clock and raw bytes, CCs, bends, aftertouch, program changes and notes; echoes each note a fifth up with `[noteout 1]`; and tries a knob with `value`, a knob with two `mode`s, and a stored knob. **S4T_LFO** puts a 1 Hz sine on a USER modulator's output, to see whether the S-4 reads a modulator's audio as its value.
 
 **Testing offline: `pdtest.py`** runs a plugin on the S-4 through the app's own libpd (`/usr/lib/libpd-multi.so`), without touching the app. It declares the controls the way the app does, plays a chord, clicks or silence through the plugin, and prints peak, RMS and f~ (a brightness reading) per channel per half second. Pd errors fail it.
 
@@ -103,7 +112,15 @@ scp -r device/user-plugins/pdtest.py device/user-plugins/S4T_CRUSH.torsoplugin r
 ssh root@192.168.1.55 "cd /tmp/pdt && python3 pdtest.py S4T_CRUSH.torsoplugin --set Down=8@0.5 --set Bits=3@1 --seconds 2"
 ```
 
-`--set Label=L,R`, `--action Label=V` and `--note N` take `@T` for a time in seconds. `--input chord|clicks|silence`, `--silence-after S`.
+`--set Label=L,R`, `--action Label=V` and `--note N[:VEL]` take `@T` for a time in seconds; a note takes `+DUR` for its length. `--input chord|clicks|silence`, `--silence-after S`, `--start min` (every knob at its minimum, as in the app without stored values). It ends with the patch's CPU use.
+
+**Testing in the app: `jackrec.py`** records the running app's own audio on the S-4, as a JACK client, while it plays MIDI into the app (the same way as [device/thresh](../thresh/README.md)). No computer audio, no cable. The app's JACK clients are `track1`-`track4` (`out_1`, `out_2`), `mix` (`out_1`-`out_10`: the main pair, then each track's pair) and **`clock`**. `clock:out_1` is a ramp from 0 to 1 for each beat and `clock:out_2` counts beats; both feed every track's `in_5` and `in_6`, and run while the S-4 is stopped. A plugin that could read them would be in sync: S4T LAB checks whether they reach `adc~ 3`-`6`.
+
+```powershell
+ssh root@192.168.1.55 "cd /tmp/pdt && python3 jackrec.py --ports track1:out_1,track1:out_2 --tap 16:24@0.1 --cc 1:95:127@1 --tap 16:24@3.5 --seconds 4 --env"
+```
+
+That presses PLAY (a tap of note 24 on channel 16), turns T1's COLOR knob 2 up at 1 s, stops at 3.5 s, and prints each port's level, brightness and a 50 ms level line. `--note CH:NOTE:VEL@T+DUR` holds a note; `--out FILE.wav` keeps the audio. Connecting its ports to the app now and then costs the app an xrun (2 in about 8 runs).
 
 All five passed on 2026-12-05: no Pd errors, levels close to dry at the defaults, and each knob moved the readings the way it should.
 
@@ -113,9 +130,10 @@ All five passed on 2026-12-05: no Pd errors, levels close to dry at the defaults
   - **S4T PLUGIN:** the tremolo in COLOR on all four tracks (both `plugin_path` forms), with a sustained chord as the sample so the tremolo is heard.
   - **S4T HIDDEN:** T1's FILTER is MODES, T2's modulator 1 is BLEND, on the base project's click.
   - **S4T PROBE:** the probe as T1's MATERIAL, T2's COLOR and T3's modulator 1.
-  - **S4T FX:** the effects pack on the chord: T1 TREMOLO, T2 CRUSH, T3 COMB, T4 TAPE (all in COLOR), and FREEZE in T4's SPACE.
+  - **S4T FX:** the effects pack on the chord: T1 TREMOLO, T2 CRUSH, T3 COMB, T4 TAPE (all in COLOR), and FREEZE in T4's SPACE, every knob stored.
+  - **S4T LAB:** T1's MATERIAL is S4T SYNTH (play it on MIDI channel 1), T2's COLOR is S4T LAB, T3's modulator 1 is S4T LFO mapped to T3's DISC level, T4 has a stereo tremolo (stored values) and FREEZE.
 
-The projects and the plugins are on the S-4 (copied 2026-12-05). To undo it, delete the `S4T_*.torsoplugin` folders in `/data/PLUGINS` and the `S4T PLUGIN`, `S4T HIDDEN`, `S4T PROBE` and `S4T FX` projects.
+The projects and the plugins are on the S-4 (copied 2026-12-05). To undo it, delete the `S4T_*.torsoplugin` folders in `/data/PLUGINS` and the `S4T PLUGIN`, `S4T HIDDEN`, `S4T PROBE`, `S4T FX` and `S4T LAB` projects.
 
 ```powershell
 scp -r device/user-plugins/S4T_TREMOLO.torsoplugin root@192.168.1.55:/data/PLUGINS/
@@ -128,5 +146,7 @@ ssh root@192.168.1.55 "grep -E 'Pd:|PureData|Plugin|parameter|Bound control' /tm
 ## What it could become
 
 - **Build:** USER in each slot with a plugin picker and its knobs, the plugin copied into the export, and an "experimental" switch that also writes the mode file. MODES, BLEND and MIDI TRIG behind the same switch.
-- **More Pd plugins:** ring mod, a gate sequencer (once `array_data` saves and there's a clock to sync to), a USER material synth played from MIDI.
+- **Installing from s4tools, no SSH:** `js/s4drive.js` already writes projects to the S-4's drive in USB storage mode. The same can write `PLUGINS/<NAME>.torsoplugin/` and the empty `__torso_experimental_mode__` at the drive's root; the S-4 then needs a restart.
+- **Live:** plugin knobs are MIDI CCs (above), so Live's knob pages can name and drive them.
+- **More Pd plugins:** ring mod, chorus, a gate sequencer or arpeggiator (once the clock reaches a plugin and `array_data` saves).
 - **CLAP plugins** need an aarch64 toolchain (glibc, Buildroot 2025.08): for example `zig cc -target aarch64-linux-gnu.2.40`. Not set up on this computer.
