@@ -1200,8 +1200,9 @@ void main() {
 
 
 # ---------- FM synth ----------
-FM_RATIOS = ['0.5', '1', '1.5', '2', '3', '4', '5', '7']
-FM_KNOBS = [('Ratio', 1, {'states': FM_RATIOS}), ('Index', 0.35, {}), ('IdxEnv', 0.4, {}), ('Fine', 0.0, {}),
+# A stepped choice's states must be names: the S-4 refuses numbers ("Invalid parameter states value", 2026-12-05).
+FM_RATIOS = [('x0.5', 0.5), ('x1', 1), ('x1.5', 1.5), ('x2', 2), ('x3', 3), ('x4', 4), ('x5', 5), ('x7', 7)]
+FM_KNOBS = [('Ratio', 1, {'states': [n for n, _ in FM_RATIOS]}), ('Index', 0.35, {}), ('IdxEnv', 0.4, {}), ('Fine', 0.0, {}),
             ('Cutoff', 0.85, {}), ('Reso', 0.1, {}), ('Env', 0.1, {}), ('Attack', 0.02, {}), ('Decay', 0.45, {}),
             ('Sustain', 0.35, {}), ('Release', 0.4, {}), ('Glide', 0.0, {}), ('Spread', 0.6, {}),
             ('Level', 0.8, {}), ('Octave', 0, {'min': -2, 'max': 2, 'step': 1}), ('Velocity', 0.6, {})]
@@ -1218,8 +1219,8 @@ def fm(voices=6):
     k = knobs(fx, FM_KNOBS)
     sel = chainobj(p, k['Ratio'], 0, 'sel ' + ' '.join(str(i) for i in range(len(FM_RATIOS))))
     rv = p.obj('f 1')
-    for i, r in enumerate(FM_RATIOS):
-        m = p.msg(r)
+    for i, (_, r) in enumerate(FM_RATIOS):
+        m = p.msg(str(r))
         p.connect(sel, i, m, 0)
         p.connect(m, 0, rv, 0)
     ratio = calc(p, [(rv, 0), (k['Fine'], 0)], '$f1 + $f2')
