@@ -12,9 +12,14 @@ What's still open, then what's done. The S-4 project format is documented in [sc
 
 ### To do
 
-1. **Calibration round 6**, to finish the CC reference: the mixer's and Perform's own modulators, TAPE LENGTH on grids other than 1/1 and in FREE, and MAIN (not stored in a project: measure it from the audio with the recorder).
-2. **A summary of the site's access logs** (visitors, session lengths from the version.json checks, guide reads, Build's stretch use), once archived logs exist. Kept out of the repo.
-3. **A plugin loader:** pick a track, a slot and a USER plugin, and s4tools writes it with sensible knob values into a copy of the project, to open on the S-4. On the S-4 itself a plugin is swapped with CLEAR + triangle (unload) and the PATCH BROWSER, but the pick starts every knob at its minimum (or at the last plugin's values) and CLEAR + knob resets one knob at a time ([device/user-plugins](device/user-plugins/README.md)).
+1. **Release, free and in stages** (decided 2026-12-06: selling plugins now would earn next to nothing; getting them out matters more). The `s4-experiments` branch is too much for one release, so each stage stands alone, newest risk last:
+   1. **The plugin pack:** the S4T effects and synths as a zip (no test plugins: PROBE, LAB, LFO, MODPROBE, CLAPPROBE), installed by hand in USB storage mode with no SSH: the experimental-mode file and the folders in `PLUGINS`. A short user guide: picking (CTRL + double press, select knob), swapping (CLEAR + triangle), defaults (CLEAR + knob), MIDI channels, CPU and clicks, known issues. MIT, like the repo; Freeverb is public domain and Pd's examples BSD. A page on the site.
+   2. **The format notes and the kit** for people making their own: device/user-plugins/README.md as a stand-alone write-up, `pdpatch.py`, `make_plugins.py`, `pdtest.py`, `jackload.py`. The two Torso bug reports (CLAP knobs get 0; a pick ignores the declared defaults) go to Torso first or alongside.
+   3. **s4tools features** that build on them, merged to main one at a time: USER devices in Build, then the plugin loader (below).
+   4. **The tools that need SSH** (MIDI bridge, threshold REC on the S-4, autobackup, stick projects), last: they change the S-4's root filesystem, so each needs its safety notes and an uninstall.
+2. **Calibration round 6**, to finish the CC reference: the mixer's and Perform's own modulators, TAPE LENGTH on grids other than 1/1 and in FREE, and MAIN (not stored in a project: measure it from the audio with the recorder).
+3. **A summary of the site's access logs** (visitors, session lengths from the version.json checks, guide reads, Build's stretch use), once archived logs exist. Kept out of the repo.
+4. **A plugin loader:** pick a track, a slot and a USER plugin, and s4tools writes it with sensible knob values into a copy of the project, to open on the S-4. On the S-4 itself a plugin is swapped with CLEAR + triangle (unload) and the PATCH BROWSER, but the pick starts every knob at its minimum (or at the last plugin's values) and CLEAR + knob resets one knob at a time ([device/user-plugins](device/user-plugins/README.md)).
 
 ### Keep in mind
 
