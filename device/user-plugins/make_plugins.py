@@ -791,14 +791,14 @@ void main() {
 """
 
 
-def poly_synth(fx, k, voices, source, filt='vcf'):
+def poly_synth(fx, k, voices, source, filt='vcf', gain=1):
     """The voice machinery the synths share. MIDI notes go to [poly] (oldest note stolen); each voice has a pitch
     with glide, an ADSR (vline~) that also opens its filter, a resonant low-pass and a place in the stereo spread.
     Each voice is a Voice: it computes from its note-on until its release is over, so silent voices cost nothing.
     source(vo, freq, env, v) makes voice v's raw sound in vo.q from its frequency signal and envelope (vo.ctl and
     vo.sig bring the parent's values in). Knobs used from k: Cutoff, Reso, Env, Attack, Decay, Sustain, Release,
     Glide, Spread, Level, Octave, Velocity (all 0-1 except Octave), mapped inside to musical ranges because the
-    S-4 maps a knob straight from min to max.
+    S-4 maps a knob straight from min to max. gain scales the output, for a source quieter than the others.
     filt='bob' uses Pd's Moog-style bob~: warmer, but six voices of it took 38% of a core on the S-4 against 6.6%
     for vcf~ (pdtest.py, 2026-12-05)."""
     p = fx.p
@@ -818,7 +818,7 @@ def poly_synth(fx, k, voices, source, filt='vcf'):
     p.connect(gt, 1, gsq, 1)
     p.connect(gt, 0, gsq, 0)
     glide = chainobj(p, gsq, 0, '* 500')                       # 0 to 500 ms
-    level = fx.smooth(k['Level'], 0)
+    level = fx.smooth(chainobj(p, k['Level'], 0, f'* {gain}') if gain != 1 else k['Level'], 0)
     octave = val('Octave', '* 12')
     vt = val('Velocity', 't f f')                              # peak = 1 - v + v * velocity / 127
     one_minus = chainobj(p, vt, 1, '* -1', '+ 1')
@@ -1263,7 +1263,7 @@ void main() {
 
 # ---------- FM synth ----------
 # A stepped choice's states must be names: the S-4 refuses numbers ("Invalid parameter states value", 2026-12-05).
-FM_RATIOS = [('x0.5', 0.5), ('x1', 1), ('x1.5', 1.5), ('x2', 2), ('x3', 3), ('x4', 4), ('x5', 5), ('x7', 7)]
+FM_RATIOS = [('x0.5', 0.5), ('x1', 1), ('x1.5', 1.5), ('x2', 2), ('x3', 3), ('x4', 4), ('x5', 5), ('x6', 6), ('x7', 7)]
 FM_KNOBS = [('Ratio', 1, {'states': [n for n, _ in FM_RATIOS]}), ('Index', 0.35, {}), ('IdxEnv', 0.4, {}), ('Fine', 0.0, {}),
             ('Cutoff', 0.85, {}), ('Reso', 0.1, {}), ('Env', 0.1, {}), ('Attack', 0.02, {}), ('Decay', 0.45, {}),
             ('Sustain', 0.35, {}), ('Release', 0.4, {}), ('Glide', 0.0, {}), ('Spread', 0.6, {}),
@@ -1311,7 +1311,7 @@ def fm(voices=6):
         q.connect(pm, 0, ph, 1)
         return chainobj(q, ph, 0, 'cos~')
 
-    poly_synth(fx, k, voices, source)
+    poly_synth(fx, k, voices, source, gain=2)  # two sines alone are quieter than SYNTH or WAVE
     return fx.finish()
 
 
