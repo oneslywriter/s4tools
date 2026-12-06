@@ -30,7 +30,7 @@ How each one avoids trouble:
 
 From the gentlest to the most drastic:
 
-0. **SSH times out but ping answers:** the S-4 is out of memory (907 MB, no swap; the app uses about half). On 2026-12-06 a test tool holding about 200 MB did this: SSH stopped answering, and the kernel killed the app, which S4-service then restarts into the same shortage. Switch the S-4 off and on. Only `/tmp` and unsaved work are lost.
+0. **SSH times out but ping answers:** the S-4 is out of memory (907 MB, no swap; the app uses about half). On 2026-12-06 a test tool holding about 200 MB did this: SSH stopped answering for almost 2 hours, and the kernel killed the app three times (S4-service restarts it). Once the tool was killed it recovered by itself, except `alsa_out` (USB audio to a computer), which had quit. Switching the S-4 off and on fixes all of it. Only `/tmp` and unsaved work are lost.
 1. **A service misbehaves:** create its off file in `/persistent` over SSH or with the Launcher's Terminal app (USB storage mode shows only `/data`), then reboot. Or run its `uninstall.sh`.
 2. **The app won't start, SSH still works:** `ls /etc/init.d`, check `/var/log/messages`, and remove what was added. The stock `S30s4` is saved as `/opt/launcher/S30s4.factory`.
 3. **The S-4 boots to a broken state and SSH doesn't work: CTRL recovery.**
