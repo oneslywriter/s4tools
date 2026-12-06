@@ -1,6 +1,6 @@
 # USER plugins and the S-4's hidden devices
 
-The S-4 app (OS 2.2.0) runs Pure Data patches as a **USER device in any slot**, once its experimental mode is on. It also has a CLAP host: a first CLAP plugin is built and runs on the S-4 (below). The first one, **S4T TREMOLO**, ran on 2026-12-05: its knobs work, and modulators drive them like any other device's knobs. A probe plugin then mapped the rest of the format, and an effects pack followed (below). None of this is documented by Torso. Everything here comes from the app's log, its strings, a trace of the files it looks up, and tries on the S-4.
+The S-4 app (OS 2.2.0) runs Pure Data patches as a **USER device in any slot**, once its experimental mode is on. It also runs CLAP plugins, but in OS 2.2.0 their knobs don't reach them (below). The first one, **S4T TREMOLO**, ran on 2026-12-05: its knobs work, and modulators drive them like any other device's knobs. A probe plugin then mapped the rest of the format, and an effects pack followed (below). None of this is documented by Torso. Everything here comes from the app's log, its strings, a trace of the files it looks up, and tries on the S-4.
 
 ## Experimental mode
 
@@ -141,9 +141,18 @@ A `.torsoplugin` folder can hold `<NAME>.clap` instead of a patch; the app looks
 python device/user-plugins/clap/build_clap.py --zig C:\path	o\zig.exe --clap C:\path	o\clap\include
 ```
 
-**The app's host** (from its strings): the official `clap-helpers` Host with full checking that ignores misbehaviour rather than stopping. It loads `clap_entry`, takes the factory's first plugin, reads its parameters ("Found {} parameters", with name, min, max and default) and binds them to the knobs by index, as for a patch. It offers plugins `clap.log`, `clap.params`, `clap.state`, `clap.audio-ports`, `clap.latency`, `clap.tail`, `clap.gui`, `clap.timer-support`, `clap.posix-fd-support`, `clap.thread-check`, `clap.thread-pool` and `clap.remote-controls`.
+**The app's host**, measured with S4T CLAPPROBE in the app on 2026-12-05 (projects S4T CLAP and S4T CLAP2):
 
-**S4T_CLAPPROBE** (`clap/s4t_clapprobe.c`, 14 KB) is a stereo tremolo, 1 Rate, 2 Depth, 3 Sync (FREE or 1/4-1/32, locked to the host's transport if it sends one), 4 Gain, that writes everything the host does to `/tmp/s4t_clapprobe.log`: the extensions asked for and offered, sample rate and block sizes, ports and channels, the transport (tempo, beat position, playing) and each kind of event (parameter values and modulation, notes, MIDI). If the host sends a transport, CLAP plugins can lock to the S-4's tempo, which Pd patches can't.
+- **Audio works.** The app loads `clap_entry`, takes the factory's first plugin, initialises, activates and runs it: four copies at once, for minutes, no crash or xrun. 48 kHz in **128-frame blocks**, one stereo input and one stereo output (32-bit float). An effect slot gets the track's audio (the chord read RMS 0.17 on the way in); a MATERIAL slot gets silence in. The host calls itself "S-4" by "torso electronics", CLAP 1.2.5.
+- **It asks the plugin only for `clap.params`**: never `clap.audio-ports`, `clap.state` or `clap.note-ports`. It offers the plugin only `clap.thread-check` (no `clap.log`), though its strings name more.
+- **The knobs aren't connected.** It reads the parameters ("Found 4 parameters"), then sends every one as a `CLAP_EVENT_PARAM_VALUE` in every block, and every value is **0.0**: whatever the project stores, after the knobs are turned over MIDI, and below a parameter's minimum (Rate's is 0.1). The events are well formed (the raw bytes: size 56, type 5, the right ids, port 0, value 0). For a Pd patch the log binds each knob ("Bound control index 0 ('param1')"); for a CLAP plugin it binds none. So it is in the app, and a plugin can't work around it from its parameters.
+- **No transport** (`process->transport` is NULL, `steady_time` -1), **no notes and no MIDI** events, and a modulator mapped onto a CLAP knob sent nothing either.
+
+So **in OS 2.2.0 a CLAP plugin runs but can't be controlled**: Pd patches are the way to make plugins for now. Once Torso connects the knobs, CLAP builds are ready to go (`build_clap.py`, `clapcheck`). A CLAP plugin could still take settings from a file beside it, written by s4tools, but not live from the knobs.
+
+**Never copy over a `.clap` the app has loaded:** the app maps the file into memory, and rewriting it in place can crash the app. Copy a changed plugin under a new folder name (S4T CLAP2 used `S4T_CLAPPROBE2.torsoplugin`), or load another project first.
+
+**S4T_CLAPPROBE** (`clap/s4t_clapprobe.c`, 14 KB) is a stereo tremolo, 1 Rate, 2 Depth, 3 Sync (FREE or 1/4-1/32, locked to the host's transport if it sends one), 4 Gain, that writes everything the host does to `/tmp/s4t_clapprobe.log`: the extensions asked for and offered, sample rate and block sizes, ports and channels, input and output levels, the transport (tempo, beat position, playing), each kind of event (parameter values and modulation, notes, MIDI), and the raw bytes of the first events and of any parameter value that changes. The log stops growing after a few minutes.
 
 **`clapcheck`** (`clap/clapcheck.c`) runs a CLAP plugin on the S-4 offline, the way `pdtest.py` runs a patch: it loads it as a host does, lists its parameters and ports, plays the test chord through it with a 120 BPM transport at the S-4's 256-frame blocks, and prints peak, RMS, f~ and CPU. The probe passed (2026-12-05): it loads from `/data/PLUGINS` (a FAT drive), and at Depth 1 the RMS fell to 0.61 of dry, as a full tremolo should; 0.7% of one core.
 
@@ -166,9 +175,9 @@ ssh root@192.168.1.55 "cd /tmp/pdt/clap && chmod +x clapcheck && ./clapcheck ./S
   - **S4T FX:** the effects pack on the chord: T1 TREMOLO, T2 CRUSH, T3 COMB, T4 TAPE (all in COLOR), and FREEZE in T4's SPACE, every knob stored.
   - **S4T LAB:** T1's MATERIAL is S4T SYNTH (play it on MIDI channel 1), T2's COLOR is S4T LAB, T3's modulator 1 is S4T LFO mapped to T3's DISC level, T4 has a stereo tremolo (stored values) and FREEZE.
   - **S4T LAB2:** T1's MATERIAL is S4T WAVE (MIDI channel 1) into CHORUS and VERB; T2 plays the chord into SHIFT (+12 with feedback, a shimmer) and VERB; T3 plays it into RING, with S4T STEPS as modulator 1 mapped to RING's Note and S4T MODPROBE as modulator 2; T4's MATERIAL is S4T SYNTH (MIDI channel 4) into VERB. In the app (2026-12-05): WAVE loads in about 0.1 s (filling its table) and plays; CC 47 (MATERIAL knob 2, Position) brightened it (f~ 545 → 1006). SYNTH played on channel 4, SHIFT shimmered, and STEPS stepped RING through an 8-step pattern each second (120 BPM, 1/16), which went flat when its Amount knob (CC 20 on channel 3) went to 0 and came back the same.
-  - **S4T CLAP:** the first CLAP plugin, S4T CLAPPROBE (above), in COLOR on the chord: T1 free at 4 Hz, T2 synced to 1/8 notes, T3 at no depth with S4T LFO (modulator 1) mapped to its Depth, and T4 with it as MATERIAL.
+  - **S4T CLAP:** the first CLAP plugin, S4T CLAPPROBE (above), in COLOR on the chord: T1 free at 4 Hz, T2 synced to 1/8 notes, T3 at no depth with S4T LFO (modulator 1) mapped to its Depth, and T4 with it as MATERIAL. It plays silent: every knob reaches the plugin as 0, Gain included (above). **S4T CLAP2** is the same with S4T_CLAPPROBE2, the probe that also dumps raw events.
 
-The projects and the plugins are on the S-4 (copied 2026-12-05). To undo it, delete the `S4T_*.torsoplugin` folders in `/data/PLUGINS` and the `S4T PLUGIN`, `S4T HIDDEN`, `S4T PROBE`, `S4T FX`, `S4T LAB`, `S4T LAB2` and `S4T CLAP` projects.
+The projects and the plugins are on the S-4 (copied 2026-12-05). To undo it, delete the `S4T_*.torsoplugin` folders in `/data/PLUGINS` and the `S4T PLUGIN`, `S4T HIDDEN`, `S4T PROBE`, `S4T FX`, `S4T LAB`, `S4T LAB2`, `S4T CLAP` and `S4T CLAP2` projects.
 
 ```powershell
 scp -r device/user-plugins/S4T_TREMOLO.torsoplugin root@192.168.1.55:/data/PLUGINS/
@@ -184,4 +193,4 @@ ssh root@192.168.1.55 "grep -E 'Pd:|PureData|Plugin|parameter|Bound control' /tm
 - **Installing from s4tools, no SSH:** `js/s4drive.js` already writes projects to the S-4's drive in USB storage mode. The same can write `PLUGINS/<NAME>.torsoplugin/` and the empty `__torso_experimental_mode__` at the drive's root; the S-4 then needs a restart.
 - **Live:** plugin knobs are MIDI CCs (above), so Live's knob pages can name and drive them.
 - **More Pd plugins:** a gate sequencer or arpeggiator (with a BPM knob, as STEPS does, until a clock reaches a plugin), a granular delay, a vocoder; more of Pd's own documented examples (BSD).
-- **CLAP plugins** (above) open compiled DSP under permissive licences: Airwindows (MIT, hundreds of effects) and Mutable Instruments' Eurorack code (MIT: Plaits, Rings, Clouds). GPL projects (Surge, Vital, Dexed) don't suit a paid pack.
+- **CLAP plugins** (above), once the S-4 connects their knobs, open compiled DSP under permissive licences: Airwindows (MIT, hundreds of effects) and Mutable Instruments' Eurorack code (MIT: Plaits, Rings, Clouds). GPL projects (Surge, Vital, Dexed) don't suit a paid pack.

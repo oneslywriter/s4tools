@@ -66,6 +66,11 @@ typedef struct {
     clap_event_note_t last_note;
     clap_event_midi_t last_midi;
     int have_value, have_mod, have_note, have_midi;
+    uint32_t dumps, get_value_calls, to_text_calls;
+    double seen[NPARAMS];
+    int seen_set[NPARAMS];
+    double in_sum, out_sum;
+    uint64_t level_n;
 } probe_t;
 
 static void hlog(probe_t *s, const char *fmt, ...) {
@@ -101,6 +106,7 @@ static bool params_get_info(const clap_plugin_t *p, uint32_t i, clap_param_info_
 
 static bool params_get_value(const clap_plugin_t *p, clap_id id, double *v) {
     probe_t *s = p->plugin_data;
+    s->get_value_calls++;
     if (id >= NPARAMS)
         return false;
     *v = s->value[id];
@@ -108,7 +114,7 @@ static bool params_get_value(const clap_plugin_t *p, clap_id id, double *v) {
 }
 
 static bool params_value_to_text(const clap_plugin_t *p, clap_id id, double v, char *out, uint32_t size) {
-    (void)p;
+    ((probe_t *)p->plugin_data)->to_text_calls++;
     if (id >= NPARAMS)
         return false;
     if (id == 2)
@@ -126,6 +132,39 @@ static bool params_text_to_value(const clap_plugin_t *p, clap_id id, const char 
         return false;
     *v = atof(text);
     return true;
+}
+
+/* Log an event field by field and as bytes: the first blocks' events, then any parameter event whose value differs
+ * from the last one seen for that id, up to 150 lines per copy. */
+static void dump_event(probe_t *s, const clap_event_header_t *h, uint32_t i) {
+    int show = s->calls < 2;
+    if (h->space_id == CLAP_CORE_EVENT_SPACE_ID && h->type == CLAP_EVENT_PARAM_VALUE) {
+        const clap_event_param_value_t *e = (const void *)h;
+        if (e->param_id >= NPARAMS || !s->seen_set[e->param_id] || s->seen[e->param_id] != e->value)
+            show = 1;
+        if (e->param_id < NPARAMS) {
+            s->seen[e->param_id] = e->value;
+            s->seen_set[e->param_id] = 1;
+        }
+    }
+    if (!show || s->dumps >= 150)
+        return;
+    s->dumps++;
+    char hex[3 * 64 + 1] = "";
+    const unsigned char *b = (const void *)h;
+    for (uint32_t k = 0; k < h->size && k < 64; k++)
+        snprintf(hex + 3 * k, 4, "%02x ", b[k]);
+    if (h->space_id == CLAP_CORE_EVENT_SPACE_ID &&
+        (h->type == CLAP_EVENT_PARAM_VALUE || h->type == CLAP_EVENT_PARAM_MOD)) {
+        const clap_event_param_value_t *e = (const void *)h;
+        flog("#%d call %u ev %u: size %u time %u space %u type %u flags %#x | param %u cookie %p note %d port %d "
+             "ch %d key %d value %.6f | %s",
+             s->idx, s->calls, i, h->size, h->time, h->space_id, h->type, h->flags, e->param_id, e->cookie,
+             e->note_id, e->port_index, e->channel, e->key, e->value, hex);
+    } else {
+        flog("#%d call %u ev %u: size %u time %u space %u type %u flags %#x | %s", s->idx, s->calls, i, h->size,
+             h->time, h->space_id, h->type, h->flags, hex);
+    }
 }
 
 static void handle_event(probe_t *s, const clap_event_header_t *h) {
@@ -300,8 +339,13 @@ static void report(probe_t *s, const clap_process_t *pr) {
          s->events[CLAP_EVENT_PARAM_GESTURE_BEGIN], s->events[CLAP_EVENT_PARAM_GESTURE_END],
          s->events[CLAP_EVENT_TRANSPORT], s->events[CLAP_EVENT_MIDI], s->events[CLAP_EVENT_MIDI_SYSEX],
          s->events[CLAP_EVENT_MIDI2], s->other_space);
-    flog("   params: Rate %.3f%+.3f Depth %.3f%+.3f Sync %.0f Gain %.3f%+.3f", s->value[0], s->mod[0], s->value[1],
-         s->mod[1], s->value[2], s->value[3], s->mod[3]);
+    flog("   params: Rate %.3f%+.3f Depth %.3f%+.3f Sync %.0f Gain %.3f%+.3f | get_value %u value_to_text %u | "
+         "rms in %.4f out %.4f",
+         s->value[0], s->mod[0], s->value[1], s->mod[1], s->value[2], s->value[3], s->mod[3], s->get_value_calls,
+         s->to_text_calls, s->level_n ? sqrt(s->in_sum / s->level_n) : 0, s->level_n ? sqrt(s->out_sum / s->level_n) : 0);
+    s->get_value_calls = s->to_text_calls = 0;
+    s->in_sum = s->out_sum = 0;
+    s->level_n = 0;
     if (s->have_value)
         flog("   last value: id %u value %.4f note_id %d port %d ch %d key %d", s->last_value.param_id,
              s->last_value.value, s->last_value.note_id, s->last_value.port_index, s->last_value.channel,
@@ -324,8 +368,11 @@ static void report(probe_t *s, const clap_process_t *pr) {
 static clap_process_status plugin_process(const clap_plugin_t *p, const clap_process_t *pr) {
     probe_t *s = p->plugin_data;
     uint32_t nev = pr->in_events ? pr->in_events->size(pr->in_events) : 0;
-    for (uint32_t i = 0; i < nev; i++) /* applied at the block's start: fine for a tremolo */
-        handle_event(s, pr->in_events->get(pr->in_events, i));
+    for (uint32_t i = 0; i < nev; i++) { /* applied at the block's start: fine for a tremolo */
+        const clap_event_header_t *h = pr->in_events->get(pr->in_events, i);
+        dump_event(s, h, i);
+        handle_event(s, h);
+    }
     s->calls++;
 
     const uint32_t n = pr->frames_count;
@@ -365,7 +412,12 @@ static clap_process_status plugin_process(const clap_plugin_t *p, const clap_pro
             const float *src = in[c < ich && c < 2 ? c : 0];
             out[c][i] = src ? (float)(src[i] * g) : 0.0f;
         }
+        if (in[0])
+            s->in_sum += (double)in[0][i] * in[0][i];
+        if (och)
+            s->out_sum += (double)out[0][i] * out[0][i];
     }
+    s->level_n += n;
 
     s->frames += n;
     if (s->frames >= s->next_report && s->reports < 60) {
