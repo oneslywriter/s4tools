@@ -22,10 +22,10 @@
 #X obj 20 164 t a a a b;
 #X obj 190 164 s \$0-any;
 #X obj 360 164 unpack f f;
-#X obj 530 164 > 20.098;
+#X obj 530 164 expr \$f1 > 20.098 && abs(\$f1 - 250) > 0.098 && abs(\$f1) > 0.098;
 #X obj 700 164 sel 1;
 #X obj 20 200 s \$0-above;
-#X obj 190 200 > 20.098;
+#X obj 190 200 expr \$f1 > 20.098 && abs(\$f1 - 250) > 0.098 && abs(\$f1) > 0.098;
 #X obj 360 200 sel 1;
 #X obj 530 200 s \$0-above;
 #X obj 700 200 spigot 1;
@@ -43,10 +43,10 @@
 #X obj 190 308 t a a a b;
 #X obj 360 308 s \$0-any;
 #X obj 530 308 unpack f f;
-#X obj 700 308 > 0.50005;
+#X obj 700 308 expr \$f1 > 0.50005 && abs(\$f1 - 1) > 5e-05 && abs(\$f1) > 5e-05;
 #X obj 20 344 sel 1;
 #X obj 190 344 s \$0-above;
-#X obj 360 344 > 0.50005;
+#X obj 360 344 expr \$f1 > 0.50005 && abs(\$f1 - 1) > 5e-05 && abs(\$f1) > 5e-05;
 #X obj 530 344 sel 1;
 #X obj 700 344 s \$0-above;
 #X obj 20 380 spigot 1;
@@ -64,10 +64,10 @@
 #X obj 360 452 t a a a b;
 #X obj 530 452 s \$0-any;
 #X obj 700 452 unpack f f;
-#X obj 20 488 > 0.0001;
+#X obj 20 488 expr \$f1 > 0.0001 && abs(\$f1 - 1) > 0.0001 && abs(\$f1) > 0.0001;
 #X obj 190 488 sel 1;
 #X obj 360 488 s \$0-above;
-#X obj 530 488 > 0.0001;
+#X obj 530 488 expr \$f1 > 0.0001 && abs(\$f1 - 1) > 0.0001 && abs(\$f1) > 0.0001;
 #X obj 700 488 sel 1;
 #X obj 20 524 s \$0-above;
 #X obj 190 524 spigot 1;

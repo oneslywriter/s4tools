@@ -184,8 +184,8 @@ class FX:
 
     A plugin picked from the S-4's PATCH BROWSER gets every knob at its minimum (2026-12-06: FM came up with
     Level 0, silent), not the defaults it declares. So every knob passes through a gate: the values that arrive in
-    the first 50 ms after the first one are held, and if every one of them is at its knob's minimum (a fresh pick)
-    they are dropped and the plugin keeps its own starting values; otherwise (a project's stored values) they are
+    the first 50 ms after the first one are held, and if every one of them is at its knob's minimum, 0 or its
+    default (a fresh pick, or one restored after a restart) they are dropped and the plugin keeps its own starting values; otherwise (a project's stored values) they are
     applied. After that, values pass straight through. The S-4's screen still shows the minimum until a knob is
     turned. The patch reads a knob from $0-k-<receiver> (inner()), so its own sends (a MIDI note setting Note,
     say) skip the gate."""
@@ -232,9 +232,12 @@ class FX:
         p.connect(chainobj(p, flag, 0, 'sel 1'), 0, p.obj('s $0-release'), 0)
         p.connect(dec, 0, go, 0)
 
-    def _gated(self, receiver, init_text, minimum, maximum, stereo):
-        """The S-4's messages to `receiver` through the gate to inner(receiver); returns [r inner(receiver)]."""
+    def _gated(self, receiver, init, minimum, maximum, stereo):
+        """The S-4's messages to `receiver` through the gate to inner(receiver); returns [r inner(receiver)]. A
+        value counts as set only if it is above the minimum, not the default and not 0: after a restart the S-4
+        restored a fresh pick's knobs as 0, Octave (minimum -2) included (2026-12-06)."""
         p = self.p
+        init_text = f'{init} {init}' if stereo else str(init)
         self._gate()
         inner = self.inner(receiver)
         eps = (maximum - minimum) * 1e-4 if maximum > minimum else 1e-4
@@ -243,7 +246,8 @@ class FX:
         u = p.obj('unpack f f')
         p.connect(t, 2, u, 0)
         for side in (0, 1) if stereo else (0,):
-            p.connect(chainobj(p, u, side, f'> {minimum + eps:g}', 'sel 1'), 0, p.obj('s $0-above'), 0)
+            test = f'expr $f1 > {minimum + eps:g} && abs($f1 - {init}) > {eps:g} && abs($f1) > {eps:g}'
+            p.connect(chainobj(p, u, side, test, 'sel 1'), 0, p.obj('s $0-above'), 0)
         hold, held = p.obj('spigot 1'), p.msg(init_text)
         p.connect(p.obj('r $0-hold'), 0, hold, 1)
         p.connect(t, 1, hold, 0)
@@ -270,14 +274,14 @@ class FX:
 
     def param(self, label, init, **fields):
         self.params += self.p.control('param', label, **fields)
-        r, u = self._gated(f'{label}_values', f'{init} {init}', *self._range(fields), True), self.p.obj('unpack f f')
+        r, u = self._gated(f'{label}_values', init, *self._range(fields), True), self.p.obj('unpack f f')
         self.p.connect(r, 0, u, 0)
         return u
 
     def scalar(self, label, init, **fields):
         """A control used as one value for both channels (a stepped choice, a phase): its [r] (after the gate)."""
         self.params += self.p.control('param', label, **fields)
-        return self._gated(label, str(init), *self._range(fields), False)
+        return self._gated(label, init, *self._range(fields), False)
 
     def action(self, label, **fields):
         self.actions += self.p.control('action', label, **fields)
