@@ -1,0 +1,6 @@
+{
+  "name": "S4T DRUM",
+  "creator": "s4tools",
+  "description": "Drum synth for MATERIAL: C kick, D snare, F# and A# hats, other notes toms. 16 knobs.",
+  "main_plugin_file": "S4T_DRUM.pd"
+}

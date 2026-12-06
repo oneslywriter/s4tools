@@ -30,6 +30,9 @@ sample is copied to all four tracks, so each track can be heard on its own. Writ
                         /tmp/s4t_clapprobe.log), in COLOR on the chord: T1 free at 4 Hz, T2 synced to 1/8 notes, T3 at
                         no depth with S4T LFO (modulator 1) mapped to its Depth (do modulators reach a CLAP plugin?). T4 has
                         it as MATERIAL, to see whether a CLAP material gets notes.
+  S4T LAB3.s4project    T1 MATERIAL S4T DRUM (MIDI channel 1: C kick, D snare, F# and A# hats, others toms) into a
+                        small VERB. T2 MATERIAL S4T FM (MIDI channel 2) into a 3/16 ping-pong DELAY. T3 the chord
+                        into CLOUD, an octave up. T4 the chord into a driven DELAY, then a slow CLOUD an octave down.
 """
 import copy
 import json
@@ -39,7 +42,7 @@ import shutil
 import sys
 import wave
 
-from make_plugins import SYNTH_KNOBS, WAVE_KNOBS
+from make_plugins import DRUM_KNOBS, FM_KNOBS, SYNTH_KNOBS, WAVE_KNOBS
 
 PLUGIN = 'S4T_TREMOLO.torsoplugin'
 # The two forms the app finds (2026-12-05). A path to the .pd itself, or the bare folder name, is "not found".
@@ -65,6 +68,10 @@ FX_VALUES = {
     'S4T_WAVE': [v for _, v, _ in WAVE_KNOBS],
     'S4T_VERB': [0.6, 0.5, 1, 0.3, 10],     # Size, Damp, Width, Mix, Pre-delay ms
     'S4T_SHIFT': [12, 0, 60, 0, 0.5],       # Pitch st, Fine, Window ms, Feedback, Mix
+    'S4T_DELAY': [120, 3, 0.45, 1, 0.6, 0.2, 0.15, 0.35],  # BPM, Div 1/8, Feedback, Ping, Tone, Drive, Wobble, Mix
+    'S4T_CLOUD': [0.2, 120, 12, 0, 0.2, 0, 0.7, 0, 0.5],   # Position, Size ms, Density, Pitch, Spray, Wander, Width, Fb, Mix
+    'S4T_FM': [v for _, v, _ in FM_KNOBS],
+    'S4T_DRUM': [v for _, v, _ in DRUM_KNOBS],
     'S4T_STEPS': [120, 2, 8, 0, 0, 1, 1, 0],  # BPM, Div 1/16, Length, Change, Smooth, Seed, Amount, Offset
 }
 
@@ -218,6 +225,24 @@ def main(src, out):
     tracks[3]['material']['selected'] = MATERIAL_USER
     tracks[3]['material']['user'] = user('S4T_CLAPPROBE', [4, 1, 0, 1])
     print(write(out, 'S4T CLAP', p, src, pad=True))
+
+    p = base(src)
+    tracks = every_track_plays_t1(p)
+    tracks[0]['material']['selected'] = MATERIAL_USER
+    tracks[0]['material']['user'] = user('S4T_DRUM')
+    tracks[0]['space']['selected'] = SPACE_USER
+    tracks[0]['space']['user'] = user('S4T_VERB', [0.45, 0.5, 1, 0.12, 5])
+    tracks[1]['material']['selected'] = MATERIAL_USER
+    tracks[1]['material']['user'] = user('S4T_FM')
+    tracks[1]['color']['selected'] = COLOR_USER
+    tracks[1]['color']['user'] = user('S4T_DELAY', [120, 2, 0.5, 1, 0.55, 0.3, 0.2, 0.35])  # 3/16 ping-pong
+    tracks[2]['color']['selected'] = COLOR_USER
+    tracks[2]['color']['user'] = user('S4T_CLOUD', [0.3, 150, 18, 12, 0.3, 0.2, 0.8, 0.3, 0.7])
+    tracks[3]['color']['selected'] = COLOR_USER
+    tracks[3]['color']['user'] = user('S4T_DELAY', [120, 3, 0.6, 0.5, 0.45, 0.6, 0.5, 0.5])
+    tracks[3]['space']['selected'] = SPACE_USER
+    tracks[3]['space']['user'] = user('S4T_CLOUD', [0.6, 300, 6, -12, 0.5, 0, 1, 0, 0.4])
+    print(write(out, 'S4T LAB3', p, src, pad=True))
 
 
 if __name__ == '__main__':

@@ -1,0 +1,6 @@
+{
+  "name": "S4T CLOUD",
+  "creator": "s4tools",
+  "description": "Granular cloud. 1 Position, 2 Size, 3 Density, 4 Pitch, 5 Spray, 6 Wander, 7 Width, 8 Feedback, 9 Mix; triangle freezes.",
+  "main_plugin_file": "S4T_CLOUD.pd"
+}

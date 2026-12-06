@@ -862,10 +862,629 @@ def knobs(fx, spec):
     """Declare a synth's knobs from (label, starting value, extra fields) in knob order; 0-1 unless overridden."""
     k = {}
     for i, (label, init, extra) in enumerate(spec):
-        fields = dict(index=i, min=0, max=1, default=init)
+        # A stepped choice is declared by its states alone, as S4T STEPS' Div (shown to work in the app).
+        fields = dict(index=i, default=init) if 'states' in extra else dict(index=i, min=0, max=1, default=init)
         fields.update(extra)
         k[label] = fx.param(label, init, **fields)
     return k
+
+
+def expr(p, *exprs):
+    """An [expr] with one outlet per expression (they fire right to left). Commas and semicolons escaped for Pd."""
+    return p.obj('expr ' + ' \\; '.join(e.replace(',', ' \\,') for e in exprs))
+
+
+def calc(p, srcs, *exprs):
+    """expr over several control values that recomputes when any of them changes: srcs is [(object, outlet)] for
+    $f1, $f2, ...; a new value in any of them stores it and re-sends the whole list into the expr."""
+    pk = p.obj('pack' + ' f' * len(srcs))
+    for i, (o, outlet) in enumerate(srcs):
+        if i == 0:
+            p.connect(o, outlet, pk, 0)
+        else:
+            t = p.obj('t b f')
+            p.connect(o, outlet, t, 0)
+            p.connect(t, 1, pk, i)
+            p.connect(t, 0, pk, 0)
+    e = expr(p, *exprs)
+    p.connect(pk, 0, e, 0)
+    return e
+
+
+def softclip(p, sig, gain):
+    """x*g / (1 + |x*g|): a smooth saturation that never passes 1. gain is a signal."""
+    pre = p.obj('*~')
+    p.connect(sig, 0, pre, 0)
+    p.connect(gain, 0, pre, 1)
+    den, out = chainobj(p, pre, 0, 'abs~', '+~ 1'), p.obj('/~')
+    p.connect(pre, 0, out, 0)
+    p.connect(den, 0, out, 1)
+    return out
+
+
+# ---------- delay ----------
+DELAY_DIVS = [('1/2', 2), ('1/4', 1), ('3/16', 0.75), ('1/8', 0.5), ('1/8T', 1 / 3), ('1/16', 0.25)]
+
+
+def delay():
+    """A stereo tape-style delay with ping-pong. No clock reaches a plugin, so the time is BPM x a division: set
+    BPM to the project's tempo (s4tools can store it). In the loop: a low cut at 80 Hz, a Tone low-pass, Drive (a
+    soft saturation, crossfaded in) and Wobble, a slow wow on the time; a time change glides like tape. Ping
+    crossfeeds the repeats: at 1 the input enters left and bounces left, right, left. The triangle button holds
+    the loop: input off, feedback 1."""
+    fx = FX('S4T DELAY: ping-pong tape delay. 1 BPM, 2 Div, 3 Feedback, 4 Ping, 5 Tone, 6 Drive, 7 Wobble, 8 Mix; '
+            'triangle holds.')
+    p = fx.p
+    bpm = fx.scalar('BPM', 120, index=0, min=40, max=240, default=120, step=1)
+    div = fx.scalar('Div', 3, index=1, states=[d for d, _ in DELAY_DIVS], default=3)
+    fb = fx.param('Feedback', 0.45, index=2, min=0, max=0.95, default=0.45)
+    ping = fx.scalar('Ping', 1, index=3, min=0, max=1, default=1)
+    tone = fx.param('Tone', 0.6, index=4, min=0, max=1, default=0.6)
+    drive = fx.param('Drive', 0.2, index=5, min=0, max=1, default=0.2)
+    wob = fx.scalar('Wobble', 0.15, index=6, min=0, max=1, default=0.15)
+    mix = fx.param('Mix', 0.35, index=7, min=0, max=1, default=0.35)
+    hold = fx.action('Hold', index=0, states=['OFF', 'ON'], default=0)
+
+    sel = chainobj(p, div, 0, 'sel ' + ' '.join(str(i) for i in range(len(DELAY_DIVS))))
+    factor = p.obj('f 0.5')
+    for i, (_, f) in enumerate(DELAY_DIVS):
+        m = p.msg(f'{f:.6f}')
+        p.connect(sel, i, m, 0)
+        p.connect(m, 0, factor, 0)
+    ms = calc(p, [(bpm, 0), (factor, 0)], '60000 / max($f1, 1) * $f2')
+    time = chainobj(p, ms, 0, 'clip 10 3000')
+    tm, tl = p.msg('$1 250'), p.obj('line~')  # a new time glides over a quarter second, like tape
+    p.connect(time, 0, tm, 0)
+    p.connect(tm, 0, tl, 0)
+    h = fx.smooth(hold, 0, 30)
+    nh = fx.inverse(h)
+    pg = fx.smooth(ping, 0, 30)
+    npg = fx.inverse(pg)
+    wamt = chainobj(p, fx.smooth(wob, 0, 50), 0, '*~ 2.5')  # up to 2.5 ms of wow
+
+    reads, outs = [], []
+    for c, line, rate in ((0, '$0-dlL', 0.61), (1, '$0-dlR', 0.67)):
+        w = p.obj('*~')
+        p.connect(p.obj(f'osc~ {rate}'), 0, w, 0)
+        p.connect(wamt, 0, w, 1)
+        t = p.obj('+~')
+        p.connect(tl, 0, t, 0)
+        p.connect(w, 0, t, 1)
+        rd = chainobj(p, t, 0, f'delread4~ {line}')
+        hz = chainobj(p, fx.smooth(tone, c, 30), 0, '*~ 3.46574', 'exp~', '*~ 500')  # 500 Hz to 16 kHz
+        lp = p.obj('lop~')
+        p.connect(rd, 0, lp, 0)
+        p.connect(hz, 0, lp, 1)
+        hp = chainobj(p, lp, 0, 'hip~ 80')
+        d = fx.smooth(drive, c, 30)
+        g = chainobj(p, d, 0, '*~ 5', '+~ 1')
+        sat = p.obj('/~')  # softclip / g: the same level for quiet repeats, squashed loud ones, so no gain in the loop
+        p.connect(softclip(p, hp, g), 0, sat, 0)
+        p.connect(g, 0, sat, 1)
+        diff, dd, y = p.obj('-~'), p.obj('*~'), p.obj('+~')  # y = x + drive * (sat - x)
+        p.connect(sat, 0, diff, 0)
+        p.connect(hp, 0, diff, 1)
+        p.connect(diff, 0, dd, 0)
+        p.connect(d, 0, dd, 1)
+        p.connect(hp, 0, y, 0)
+        p.connect(dd, 0, y, 1)
+        # Hold bypasses the filters and drive (z = y + h * (read - y)), so the held loop neither fades nor grows
+        dz, hz_, z = p.obj('-~'), p.obj('*~'), p.obj('+~')
+        p.connect(rd, 0, dz, 0)
+        p.connect(y, 0, dz, 1)
+        p.connect(dz, 0, hz_, 0)
+        p.connect(h, 0, hz_, 1)
+        p.connect(y, 0, z, 0)
+        p.connect(hz_, 0, z, 1)
+        reads.append(z)
+    # feedback, held at 1 by Hold: fb * (1 - h) + h
+    for c, line in ((0, '$0-dlL'), (1, '$0-dlR')):
+        fbs, fbe = p.obj('*~'), p.obj('+~')
+        p.connect(fx.smooth(fb, c, 30), 0, fbs, 0)
+        p.connect(nh, 0, fbs, 1)
+        p.connect(fbs, 0, fbe, 0)
+        p.connect(h, 0, fbe, 1)
+        own, cross = p.obj('*~'), p.obj('*~')
+        p.connect(reads[c], 0, own, 0)
+        p.connect(npg, 0, own, 1)
+        p.connect(reads[1 - c], 0, cross, 0)
+        p.connect(pg, 0, cross, 1)
+        loop, back = p.obj('+~'), p.obj('*~')
+        p.connect(own, 0, loop, 0)
+        p.connect(cross, 0, loop, 1)
+        p.connect(loop, 0, back, 0)
+        p.connect(fbe, 0, back, 1)
+        # input: left becomes the mono mix as Ping rises, right fades out, so at 1 the repeats start left
+        ins = p.obj('*~')
+        if c == 0:
+            half = chainobj(p, pg, 0, '*~ 0.5')
+            l_in, r_in = p.obj('*~'), p.obj('*~')
+            p.connect(fx.adc, 0, l_in, 0)
+            p.connect(fx.inverse(half), 0, l_in, 1)
+            p.connect(fx.adc, 1, r_in, 0)
+            p.connect(half, 0, r_in, 1)
+            both = p.obj('+~')
+            p.connect(l_in, 0, both, 0)
+            p.connect(r_in, 0, both, 1)
+            p.connect(both, 0, ins, 0)
+        else:
+            r_in = p.obj('*~')
+            p.connect(fx.adc, 1, r_in, 0)
+            p.connect(npg, 0, r_in, 1)
+            p.connect(r_in, 0, ins, 0)
+        p.connect(nh, 0, ins, 1)
+        wr = p.obj('+~')
+        p.connect(ins, 0, wr, 0)
+        p.connect(back, 0, wr, 1)
+        p.connect(chainobj(p, wr, 0, 'clip~ -1.5 1.5'), 0, p.obj(f'delwrite~ {line} 3100'), 0)
+        fx.mix_out(c, fx.adc, c, reads[c], mix)
+    return fx.finish()
+
+
+DELAY_GLSL = GLSL_HEAD + """
+// Repeats as dots that bounce between the sides (Ping), fading by Feedback, darker with less Tone.
+void main() {
+  float c = 0.03;
+  float fb = param3 * 0.95;
+  for (int i = 0; i < 9; i++) {
+    float k = float(i);
+    float x = 0.08 + k * 0.105;
+    float side = mod(k, 2.0) < 0.5 ? 0.0 : 1.0;
+    float y = mix(0.5, mix(0.3, 0.7, side), param4);
+    float a = pow(max(fb, 0.001), k) * (0.35 + 0.65 * clamp(amplitude * 3.0, 0.0, 1.0));
+    float r = 0.012 + 0.03 * a;
+    float d = length((uv - vec2(x, y)) * vec2(1.0, resolution.y / resolution.x));
+    c = max(c, a * (1.0 - smoothstep(r * 0.6, r, d)) * (0.5 + 0.5 * param5));
+  }
+  color = vec4(vec3(c), 1.0);
+}
+"""
+
+
+# ---------- granular cloud ----------
+CLOUD_N = 192000  # the buffer: 4 s at 48 kHz
+CLOUD_VOICES = 8
+
+
+def cloud():
+    """A granular cloud: the input (summed to mono) is recorded round and round into a 4 s table; eight grain
+    voices replay pieces of it, each with a smooth (Hann) window, Size long, Density a second, from Position back
+    in time with some Spray, at Pitch (± Wander, random per grain), placed across the stereo field by Width.
+    Feedback sends the cloud back into the buffer. The triangle button freezes the buffer: recording stops and the
+    grains keep playing what's there."""
+    fx = FX('S4T CLOUD: granular cloud. 1 Position, 2 Size, 3 Density, 4 Pitch, 5 Spray, 6 Wander, 7 Width, '
+            '8 Feedback, 9 Mix; triangle freezes.')
+    p = fx.p
+    p.obj(f'table $0-cloud {CLOUD_N}')
+    pos = fx.scalar('Position', 0.2, index=0, min=0, max=1, default=0.2)
+    size = fx.scalar('Size', 120, index=1, min=20, max=500, default=120, unit='ms')
+    dens = fx.scalar('Density', 12, index=2, min=1, max=50, default=12, unit='/s')
+    pitch = fx.scalar('Pitch', 0, index=3, min=-24, max=24, default=0, step=1, unit='st')
+    spray = fx.scalar('Spray', 0.2, index=4, min=0, max=1, default=0.2)
+    wander = fx.scalar('Wander', 0, index=5, min=0, max=12, default=0, unit='st')
+    width = fx.scalar('Width', 0.7, index=6, min=0, max=1, default=0.7)
+    fb = fx.param('Feedback', 0, index=7, min=0, max=0.9, default=0)
+    mix = fx.param('Mix', 0.5, index=8, min=0, max=1, default=0.5)
+    frz = fx.action('Freeze', index=0, states=['OFF', 'ON'], default=0)
+
+    # Recording: tabwrite~ restarts every 4 s, so the table is a ring; [timer] knows where the write head is.
+    rec = p.obj(f'metro {CLOUD_N // 48}')
+    timer, head = p.obj('timer'), p.obj('f')
+    tw = p.obj('tabwrite~ $0-cloud')
+    rt = p.obj('t b b')
+    p.connect(rec, 0, rt, 0)
+    p.connect(rt, 1, timer, 0)
+    p.connect(rt, 0, tw, 0)
+    p.connect(timer, 0, head, 1)
+    p.connect(fx.lb, 0, rec, 0)
+    frozen = p.obj('f 0')
+    ft = p.obj('t f f f')
+    p.connect(frz, 0, ft, 0)
+    p.connect(chainobj(p, ft, 2, 'sel 1'), 0, timer, 1)  # freezing: note where the head stopped
+    p.connect(ft, 1, frozen, 1)
+    fs = chainobj(p, ft, 0, 'sel 0 1')
+    p.connect(fs, 0, rec, 0)  # thaw: start recording again (a bang starts the metro, which restarts tabwrite~)
+    stop = p.msg('stop')
+    p.connect(fs, 1, stop, 0)
+    p.connect(stop, 0, rec, 0)
+    p.connect(stop, 0, tw, 0)
+
+    # Scheduling: a grain every max(1000 / Density, Size / 8) ms, round robin over the voices.
+    interval = calc(p, [(dens, 0), (size, 0)], 'max(1000 / max($f1, 1), $f2 / 8)')
+    tick = p.obj('metro 80')
+    p.connect(interval, 0, tick, 1)
+    p.connect(fx.lb, 0, tick, 0)
+    tt = p.obj('t b b b b b')
+    p.connect(tick, 0, tt, 0)
+    vc, vinc = p.obj('f 0'), p.obj('+ 1')
+    p.connect(tt, 4, vc, 0)
+    p.connect(vc, 0, vinc, 0)
+    p.connect(chainobj(p, vinc, 0, f'mod {CLOUD_VOICES}'), 0, vc, 1)
+    # $f1 head ms, $f2 Position, $f3 Spray, $f4 Size, $f5 Pitch, $f6 Wander, $f7 Width, $f8-$f10 random 0-1
+    ratio = 'pow(2, ($f5 + $f6 * (2 * $f9 - 1)) / 12)'
+    dl = f'min(max(20 + $f2 * 3400 + $f3 * 500 * (2 * $f8 - 1), ({ratio} - 1) * $f4 + 10), 3900)'
+    e = expr(p, '$f4', f'fmod(($f1 - {dl}) * 48 + {2 * CLOUD_N}, {CLOUD_N})', ratio,
+             '1 - max($f7 * (2 * $f10 - 1), 0)', '1 + min($f7 * (2 * $f10 - 1), 0)')
+    for src, inlet in ((pos, 1), (spray, 2), (size, 3), (pitch, 4), (wander, 5), (width, 6)):
+        p.connect(src, 0, e, inlet)
+    for outlet, inlet in ((3, 7), (2, 8), (1, 9)):
+        p.connect(chainobj(p, tt, outlet, 'random 10001', '/ 10000'), 0, e, inlet)
+    hb = p.obj('t b b')
+    p.connect(tt, 0, hb, 0)
+    p.connect(chainobj(p, frozen, 0, 'sel 0'), 0, timer, 1)  # running: the head is where the timer says
+    p.connect(hb, 1, frozen, 0)
+    p.connect(hb, 0, head, 0)
+    p.connect(head, 0, e, 0)
+    pk = p.obj('pack f f f f f')
+    for i in range(5):
+        p.connect(e, i, pk, i)
+    lp = p.obj('list prepend 0')
+    p.connect(vc, 0, lp, 1)
+    p.connect(pk, 0, lp, 0)
+    route = chainobj(p, lp, 0, 'route ' + ' '.join(str(v) for v in range(CLOUD_VOICES)))
+
+    sum_l, sum_r = p.obj('*~'), p.obj('*~')
+    gain = calc(p, [(dens, 0), (size, 0)], '0.9 / sqrt(max(1, $f1 * $f2 / 1000))')
+    gm, gl = p.msg('$1 50'), p.obj('line~')
+    p.connect(gain, 0, gm, 0)
+    p.connect(gm, 0, gl, 0)
+    p.connect(gl, 0, sum_l, 1)
+    p.connect(gl, 0, sum_r, 1)
+    for v in range(CLOUD_VOICES):
+        u = chainobj(p, route, v, 'unpack f f f f f')  # size ms, start, ratio, left, right (right to left)
+        st = p.obj('t f f')
+        p.connect(u, 0, st, 0)
+        ramp = p.obj('vline~')
+        rm = p.msg('0, $1 $1')  # t: 0 to Size ms, over Size ms
+        p.connect(st, 0, rm, 0)
+        p.connect(rm, 0, ramp, 0)
+        ph = p.obj('/~ 1')
+        p.connect(ramp, 0, ph, 0)
+        p.connect(st, 1, ph, 1)
+        adv = p.obj('*~ 1')
+        p.connect(chainobj(p, ramp, 0, '*~ 48'), 0, adv, 0)
+        p.connect(u, 2, adv, 1)
+        idx = p.obj('+~ 0')
+        p.connect(adv, 0, idx, 0)
+        p.connect(u, 1, idx, 1)
+        rd = chainobj(p, idx, 0, f'/~ {CLOUD_N}', 'wrap~', f'*~ {CLOUD_N}', 'tabread4~ $0-cloud')
+        win = chainobj(p, ph, 0, 'clip~ 0 1', '-~ 0.5', 'cos~', '*~ 0.5', '+~ 0.5')
+        g = p.obj('*~')
+        p.connect(rd, 0, g, 0)
+        p.connect(win, 0, g, 1)
+        for side, outlet, dest in ((0, 3, sum_l), (1, 4, sum_r)):
+            pan = p.obj('*~ 0')
+            p.connect(g, 0, pan, 0)
+            p.connect(u, outlet, pan, 1)
+            p.connect(pan, 0, dest, 0)
+
+    # Into the buffer: the input, plus the cloud times Feedback.
+    mono = p.obj('*~ 0.5')
+    p.connect(fx.adc, 0, mono, 0)
+    p.connect(fx.adc, 1, mono, 0)
+    back = p.obj('*~')
+    wm = p.obj('*~ 0.5')
+    p.connect(sum_l, 0, wm, 0)
+    p.connect(sum_r, 0, wm, 0)
+    p.connect(wm, 0, back, 0)
+    p.connect(fx.smooth(fb, 0, 30), 0, back, 1)
+    inp = p.obj('+~')
+    p.connect(mono, 0, inp, 0)
+    p.connect(back, 0, inp, 1)
+    p.connect(chainobj(p, inp, 0, 'clip~ -1 1'), 0, tw, 0)
+    fx.mix_out(0, fx.adc, 0, sum_l, mix)
+    fx.mix_out(1, fx.adc, 1, sum_r, mix)
+    return fx.finish()
+
+
+CLOUD_GLSL = GLSL_HEAD + """
+// Grains as soft dots that swell and fade as they drift: more with Density, bigger with Size, wider with Width.
+float hash(float n) { return fract(sin(n) * 43758.5453); }
+void main() {
+  float c = 0.03;
+  float n = 6.0 + param3 * 18.0;
+  for (int i = 0; i < 24; i++) {
+    float k = float(i);
+    if (k >= n) break;
+    float life = fract(time * 0.25 + hash(k * 7.1));
+    float x = fract(hash(k * 3.3) + time * 0.03 * (hash(k) - 0.5));
+    float y = 0.5 + (hash(k * 5.7) - 0.5) * (0.2 + 0.6 * param7);
+    float r = 0.015 + 0.05 * param2 * sin(3.14159 * life);
+    float d = length((uv - vec2(x, y)) * vec2(1.0, resolution.y / resolution.x));
+    float a = sin(3.14159 * life) * (0.4 + 0.6 * clamp(amplitude * 3.0, 0.0, 1.0));
+    c = max(c, a * (1.0 - smoothstep(r * 0.3, r, d)));
+  }
+  color = vec4(vec3(c), 1.0);
+}
+"""
+
+
+# ---------- FM synth ----------
+FM_RATIOS = ['0.5', '1', '1.5', '2', '3', '4', '5', '7']
+FM_KNOBS = [('Ratio', 1, {'states': FM_RATIOS}), ('Index', 0.35, {}), ('IdxEnv', 0.4, {}), ('Fine', 0.0, {}),
+            ('Cutoff', 0.85, {}), ('Reso', 0.1, {}), ('Env', 0.1, {}), ('Attack', 0.02, {}), ('Decay', 0.45, {}),
+            ('Sustain', 0.35, {}), ('Release', 0.4, {}), ('Glide', 0.0, {}), ('Spread', 0.6, {}),
+            ('Level', 0.8, {}), ('Octave', 0, {'min': -2, 'max': 2, 'step': 1}), ('Velocity', 0.6, {})]
+
+
+def fm(voices=6):
+    """A two-operator FM (phase modulation) synth for MATERIAL: a sine modulator at Ratio (plus Fine, up to one
+    more, for bells) times the note bends the carrier's phase by Index, and each voice's envelope adds IdxEnv to
+    the index, so notes start bright and mellow. Then poly_synth's filter and envelope."""
+    fx = FX('S4T FM: FM synth for MATERIAL, played by MIDI notes on the track channel. 1 Ratio, 2 Index, 3 IdxEnv, '
+            '4 Fine, 5 Cutoff, 6 Reso, 7 Env, 8 Attack, 9 Decay, 10 Sustain, 11 Release, 12 Glide, 13 Spread, '
+            '14 Level, 15 Octave, 16 Velocity.')
+    p = fx.p
+    k = knobs(fx, FM_KNOBS)
+    sel = chainobj(p, k['Ratio'], 0, 'sel ' + ' '.join(str(i) for i in range(len(FM_RATIOS))))
+    rv = p.obj('f 1')
+    for i, r in enumerate(FM_RATIOS):
+        m = p.msg(r)
+        p.connect(sel, i, m, 0)
+        p.connect(m, 0, rv, 0)
+    ratio = calc(p, [(rv, 0), (k['Fine'], 0)], '$f1 + $f2')
+    rm, rl = p.msg('$1 20'), p.obj('line~')
+    p.connect(ratio, 0, rm, 0)
+    p.connect(rm, 0, rl, 0)
+    index, idxenv = fx.smooth(k['Index'], 0), fx.smooth(k['IdxEnv'], 0)
+
+    def source(freq, env, v):
+        mf = p.obj('*~')
+        p.connect(freq, 0, mf, 0)
+        p.connect(rl, 0, mf, 1)
+        mod = chainobj(p, mf, 0, 'osc~')
+        ie = p.obj('*~')
+        p.connect(env, 0, ie, 0)
+        p.connect(idxenv, 0, ie, 1)
+        idx = p.obj('+~')
+        p.connect(ie, 0, idx, 0)
+        p.connect(index, 0, idx, 1)
+        pm = p.obj('*~')
+        p.connect(mod, 0, pm, 0)
+        p.connect(chainobj(p, idx, 0, '*~ 1.2'), 0, pm, 1)  # up to 1.2 cycles: an index of about 7.5
+        ph = p.obj('+~')
+        p.connect(chainobj(p, freq, 0, 'phasor~'), 0, ph, 0)
+        p.connect(pm, 0, ph, 1)
+        return chainobj(p, ph, 0, 'cos~')
+
+    poly_synth(fx, k, voices, source)
+    return fx.finish()
+
+
+FM_GLSL = GLSL_HEAD + """
+// A carrier whose cycles are bent by a modulator: more Index, more bends; Ratio sets how many.
+void main() {
+  float ratios[8] = float[8](0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 7.0);
+  float r = ratios[int(clamp(param1 * 7.0 + 0.5, 0.0, 7.0))] + param4;
+  float idx = (param2 + param3 * clamp(amplitude * 4.0, 0.0, 1.0)) * 7.5;
+  float t = uv.x * 2.0 + time * 0.05;
+  float w = cos(6.2831853 * t + idx * sin(6.2831853 * t * r));
+  float y = 0.5 + 0.3 * w * (0.35 + 0.65 * clamp(amplitude * 3.0, 0.0, 1.0));
+  float d = abs(uv.y - y);
+  color = vec4(vec3((1.0 - smoothstep(0.0, 0.012, d)) * 0.95 + 0.25 * exp(-d * 30.0) * energy), 1.0);
+}
+"""
+
+
+# ---------- drum synth ----------
+# label, starting value, fields; the order is the knob order.
+DRUM_KNOBS = [('KickTune', 48, dict(min=30, max=90, unit='Hz')), ('KickDecay', 450, dict(min=50, max=1500, unit='ms')),
+              ('KickPunch', 0.5, dict(min=0, max=1)), ('KickDrive', 0.2, dict(min=0, max=1)),
+              ('SnareTune', 190, dict(min=120, max=400, unit='Hz')), ('SnareDecay', 180, dict(min=50, max=600, unit='ms')),
+              ('SnareSnap', 0.6, dict(min=0, max=1)), ('HatTone', 0.6, dict(min=0, max=1)),
+              ('HatDecay', 60, dict(min=10, max=300, unit='ms')), ('OpenDecay', 450, dict(min=100, max=1500, unit='ms')),
+              ('TomDecay', 400, dict(min=50, max=1500, unit='ms')), ('TomBend', 0.3, dict(min=0, max=1)),
+              ('Spread', 0.5, dict(min=0, max=1)), ('Level', 0.8, dict(min=0, max=1)),
+              ('Velocity', 0.6, dict(min=0, max=1)), ('Tune', 0, dict(min=-12, max=12, step=1, unit='st'))]
+HAT_FREQS = [205.3, 304.4, 369.6, 522.7, 540.0, 800.0]  # six square waves, after the classic analogue hi-hat
+
+
+def drum():
+    """A drum synth for MATERIAL, played by MIDI notes on the track's channel, by pitch class: C kick, D snare, F#
+    closed hat, A# open hat (a closed hat chokes it); every other note plays a tom at its own pitch, so toms are
+    melodic. Kick: a sine with a pitch drop (Punch) and saturation (Drive). Snare: two sines and filtered noise
+    (Snap). Hats: six square waves and noise through a high-pass (Tone). Tune transposes everything."""
+    fx = FX('S4T DRUM: drum synth for MATERIAL. C kick, D snare, F# closed hat, A# open hat, other notes toms. '
+            '16 knobs: kick 1-4, snare 5-7, hats 8-10, toms 11-12, 13 Spread, 14 Level, 15 Velocity, 16 Tune.')
+    p = fx.p
+    k = {}
+    for i, (label, init, fields) in enumerate(DRUM_KNOBS):
+        k[label] = fx.scalar(label, init, index=i, default=init, **fields)
+    tunef = chainobj(p, k['Tune'], 0, '/ 12', 't f')
+    tunef = calc(p, [(tunef, 0)], 'pow(2, $f1)')
+
+    def env(msg_text, *srcs):
+        """A vline~ fired by a list into msg_text; returns (pack, vline~), the pack's inlet 0 hot."""
+        pk = p.obj('pack' + ' f' * (1 + len(srcs)))
+        for i, (o, outlet) in enumerate(srcs):
+            p.connect(o, outlet, pk, i + 1)
+        m, vl = p.msg(msg_text), p.obj('vline~')
+        p.connect(pk, 0, m, 0)
+        p.connect(m, 0, vl, 0)
+        return pk, vl
+
+    def squared(sig):
+        sq = p.obj('*~')
+        p.connect(sig, 0, sq, 0)
+        p.connect(sig, 0, sq, 1)
+        return sq
+
+    def times(a, b):
+        o = p.obj('*~')
+        p.connect(a, 0, o, 0)
+        p.connect(b, 0, o, 1)
+        return o
+
+    def ctl_times(sig, ctl, outlet=0):
+        o = p.obj('*~ 0')
+        p.connect(sig, 0, o, 0)
+        p.connect(ctl, outlet, o, 1)
+        return o
+
+    # Notes: velocity to an amplitude first, then the note picks the voice.
+    n = fx.notein()
+    sn = p.obj('stripnote')
+    p.connect(n, 0, sn, 0)
+    p.connect(n, 1, sn, 1)
+    amp = calc(p, [(sn, 1), (k['Velocity'], 0)], '1 - $f2 + $f2 * $f1 / 127')
+    nt = p.obj('t f f')
+    p.connect(sn, 0, nt, 0)
+    note = p.obj('f')
+    p.connect(nt, 1, note, 1)
+    pick = chainobj(p, nt, 0, 'mod 12', 'sel 0 2 6 10')
+    bang_amp = []
+    for i in range(5):
+        ta = p.obj('t b')
+        p.connect(pick, i, ta, 0)
+        aa = p.obj('f')
+        p.connect(amp, 0, aa, 1)
+        p.connect(ta, 0, aa, 0)
+        bang_amp.append(aa)
+    out_l, out_r = p.obj('*~'), p.obj('*~')  # no argument: Level comes in as a signal
+    lvl = fx.smooth(k['Level'], 0)
+    p.connect(lvl, 0, out_l, 1)
+    p.connect(lvl, 0, out_r, 1)
+
+    def to_out(sig, gain, pan_ctl=None, side=0):
+        """sig x gain into both sides; pan_ctl (Spread) moves it toward side (-1 left, 1 right)."""
+        g = p.obj(f'*~ {gain}')
+        p.connect(sig, 0, g, 0)
+        if pan_ctl is None:
+            p.connect(g, 0, out_l, 0)
+            p.connect(g, 0, out_r, 0)
+            return
+        far = calc(p, [(pan_ctl, 0)], f'1 - $f1 * {abs(side) * 0.7:.3f}')
+        gl, gr = p.obj('*~ 1'), p.obj('*~ 1')
+        p.connect(g, 0, gl, 0)
+        p.connect(g, 0, gr, 0)
+        p.connect(far, 0, gl if side > 0 else gr, 1)
+        p.connect(gl, 0, out_l, 0)
+        p.connect(gr, 0, out_r, 0)
+
+    # Kick
+    kpk, kenv = env('$1 1, 0 $2 1', (k['KickDecay'], 0))
+    p.connect(bang_amp[0], 0, kpk, 0)
+    kp = p.obj('vline~')
+    kpm = p.msg('1, 0 45 1')
+    p.connect(bang_amp[0], 0, kpm, 0)
+    p.connect(kpm, 0, kp, 0)
+    kfreq = calc(p, [(k['KickTune'], 0), (tunef, 0)], '$f1 * $f2')
+    kpunch = chainobj(p, k['KickPunch'], 0, '* 8')
+    bend = chainobj(p, ctl_times(squared(kp), kpunch), 0, '+~ 1')
+    kf = ctl_times(bend, kfreq)
+    kosc = p.obj('osc~')
+    p.connect(kf, 0, kosc, 0)
+    reset = p.msg('0')
+    p.connect(chainobj(p, bang_amp[0], 0, 't b'), 0, reset, 0)
+    p.connect(reset, 0, kosc, 1)
+    kbody = times(kosc, squared(kenv))
+    kg = chainobj(p, k['KickDrive'], 0, '* 8', '+ 1')
+    ksig = p.obj('sig~ 1')
+    p.connect(kg, 0, ksig, 0)
+    to_out(chainobj(p, softclip(p, kbody, ksig), 0, '*~ 1.5'), 0.8)
+
+    # Snare
+    sb_dec = chainobj(p, k['SnareDecay'], 0, '* 0.6')
+    spk, senv = env('$1 1, 0 $2 1', (sb_dec, 0))
+    npk, nenv = env('$1 1, 0 $2 1', (k['SnareDecay'], 0))
+    p.connect(bang_amp[1], 0, spk, 0)
+    p.connect(bang_amp[1], 0, npk, 0)
+    sfreq = calc(p, [(k['SnareTune'], 0), (tunef, 0)], '$f1 * $f2', '$f1 * $f2 * 1.47')
+    s1, s2 = p.obj('osc~'), p.obj('osc~')
+    p.connect(sfreq, 1, s2, 0)
+    p.connect(sfreq, 0, s1, 0)
+    sbody = p.obj('*~ 0.6')
+    p.connect(s1, 0, sbody, 0)
+    s2g = p.obj('*~ 0.4')
+    p.connect(s2, 0, s2g, 0)
+    p.connect(s2g, 0, sbody, 0)
+    snap = k['SnareSnap']
+    bodyg = calc(p, [(snap, 0)], '1 - $f1 * 0.6')
+    sb = ctl_times(times(sbody, squared(senv)), bodyg)
+    noise = chainobj(p, p.obj('noise~'), 0, 'hip~ 1200', 'lop~ 9000')
+    sn_sig = ctl_times(times(noise, squared(nenv)), snap)
+    snare = p.obj('+~')
+    p.connect(sb, 0, snare, 0)
+    p.connect(sn_sig, 0, snare, 1)
+    to_out(snare, 0.7)
+
+    # Hats: one metallic source, two envelopes; a closed hat chokes the open one.
+    hfac = calc(p, [(k['HatTone'], 0), (tunef, 0)], '(0.8 + $f1 * 0.8) * $f2')
+    metal = p.obj('*~ 0.16')
+    for f in HAT_FREQS:
+        fr = calc(p, [(hfac, 0)], f'$f1 * {f}')
+        sq = chainobj(p, fr, 0, 'phasor~', 'cos~', '*~ 1000', 'clip~ -1 1')
+        p.connect(sq, 0, metal, 0)
+    hn = p.obj('*~ 0.5')
+    p.connect(p.obj('noise~'), 0, hn, 0)
+    p.connect(hn, 0, metal, 0)
+    hcut = calc(p, [(k['HatTone'], 0)], '4000 + $f1 * 8000')
+    h1, h2 = p.obj('hip~ 6000'), p.obj('hip~ 6000')
+    p.connect(metal, 0, h1, 0)
+    p.connect(h1, 0, h2, 0)
+    p.connect(hcut, 0, h1, 1)
+    p.connect(hcut, 0, h2, 1)
+    cpk, cenv = env('$1 1, 0 $2 1', (k['HatDecay'], 0))
+    opk, oenv = env('$1 1, 0 $2 1', (k['OpenDecay'], 0))
+    p.connect(bang_amp[2], 0, cpk, 0)
+    p.connect(bang_amp[3], 0, opk, 0)
+    choke = p.msg('0 5')
+    p.connect(chainobj(p, bang_amp[2], 0, 't b'), 0, choke, 0)
+    p.connect(choke, 0, oenv, 0)
+    henv = p.obj('+~')
+    p.connect(squared(cenv), 0, henv, 0)
+    p.connect(squared(oenv), 0, henv, 1)
+    to_out(times(h2, henv), 0.9, k['Spread'], 1)
+
+    # Toms: two voices in turn, each a sine at the note's pitch, dropping by Bend.
+    tc, tinc = p.obj('f 0'), p.obj('+ 1')
+    tfb = p.obj('t f b')  # the note goes in first (cold), then the amp makes the list: amp, note
+    p.connect(bang_amp[4], 0, tfb, 0)
+    tl = p.obj('list append')
+    p.connect(tfb, 1, note, 0)
+    p.connect(note, 0, tl, 1)
+    p.connect(tfb, 0, tl, 0)
+    tsel = p.obj('t l b')
+    p.connect(tl, 0, tsel, 0)
+    p.connect(tsel, 1, tc, 0)
+    p.connect(tc, 0, tinc, 0)
+    p.connect(chainobj(p, tinc, 0, 'mod 2'), 0, tc, 1)
+    tlp = p.obj('list prepend 0')
+    p.connect(tc, 0, tlp, 1)
+    p.connect(tsel, 0, tlp, 0)
+    troute = chainobj(p, tlp, 0, 'route 0 1')
+    tbend = chainobj(p, k['TomBend'], 0, '* 2')
+    for v, side in ((0, -1), (1, 1)):
+        tu = chainobj(p, troute, v, 'unpack f f')  # amp, note: the note (right) comes out first, setting the pitch
+        tf = calc(p, [(chainobj(p, tu, 1, 'mtof'), 0), (tunef, 0)], '$f1 * $f2')
+        tpk, tenv = env('$1 1, 0 $2 1', (k['TomDecay'], 0))
+        p.connect(tu, 0, tpk, 0)
+        pb = p.obj('vline~')
+        pbm = p.msg('1, 0 120 1')
+        p.connect(tu, 0, pbm, 0)
+        p.connect(pbm, 0, pb, 0)
+        fb_ = chainobj(p, ctl_times(squared(pb), tbend), 0, '+~ 1')
+        osc = p.obj('osc~')
+        p.connect(ctl_times(fb_, tf), 0, osc, 0)
+        to_out(times(osc, squared(tenv)), 0.6, k['Spread'], side)
+    p.connect(chainobj(p, out_l, 0, 'clip~ -1 1'), 0, fx.dac, 0)
+    p.connect(chainobj(p, out_r, 0, 'clip~ -1 1'), 0, fx.dac, 1)
+    return fx.finish()
+
+
+DRUM_GLSL = GLSL_HEAD + """
+// Four pads that flash with the sound: kick, snare, hats, toms; the whole grid pulses with amplitude.
+void main() {
+  vec2 cell = floor(uv * vec2(4.0, 1.0));
+  vec2 f = fract(uv * vec2(4.0, 1.0)) - 0.5;
+  float k = cell.x;
+  float tune = (k == 0.0 ? param1 : k == 1.0 ? param5 : k == 2.0 ? param8 : param12);
+  float pulse = clamp(amplitude * (3.0 + k), 0.0, 1.0);
+  float box = 1.0 - smoothstep(0.30, 0.34, max(abs(f.x), abs(f.y) * resolution.y / resolution.x * 0.25));
+  float ring = 1.0 - smoothstep(0.0, 0.02, abs(length(f * vec2(1.0, 0.3)) - 0.1 - 0.15 * tune));
+  color = vec4(vec3(0.04 + box * (0.12 + 0.5 * pulse) + ring * 0.6), 1.0);
+}
+"""
 
 
 def synth(voices=6, filt='vcf'):
@@ -1464,6 +2083,8 @@ EFFECTS = [
     ('S4T_CHORUS', chorus, CHORUS_GLSL, 'S4T CHORUS', 'Stereo chorus. 1 Rate, 2 Depth, 3 Width, 4 Mix.'),
     ('S4T_SHIFT', shift, SHIFT_GLSL, 'S4T SHIFT', 'Pitch shifter with feedback (shimmer). 1 Pitch, 2 Fine, 3 Window, 4 Feedback, 5 Mix.'),
     ('S4T_VERB', verb, VERB_GLSL, 'S4T VERB', 'Freeverb (public domain). 1 Size, 2 Damp, 3 Width, 4 Mix, 5 Pre-delay; triangle freezes.'),
+    ('S4T_DELAY', delay, DELAY_GLSL, 'S4T DELAY', 'Ping-pong tape delay. 1 BPM, 2 Div, 3 Feedback, 4 Ping, 5 Tone, 6 Drive, 7 Wobble, 8 Mix; triangle holds.'),
+    ('S4T_CLOUD', cloud, CLOUD_GLSL, 'S4T CLOUD', 'Granular cloud. 1 Position, 2 Size, 3 Density, 4 Pitch, 5 Spray, 6 Wander, 7 Width, 8 Feedback, 9 Mix; triangle freezes.'),
 ]
 
 
@@ -1492,6 +2113,14 @@ def main(out):
                        {'name': 'S4T WAVE', 'creator': 's4tools',
                         'description': 'Wavetable synth for MATERIAL, played from MIDI. 4 banks of 8 frames, 16 knobs.'},
                        {'S4T_WAVE.glsl': WAVE_GLSL}))
+    print(write_plugin(out, 'S4T_FM', fm(),
+                       {'name': 'S4T FM', 'creator': 's4tools',
+                        'description': 'FM synth for MATERIAL, played from MIDI. 16 knobs.'},
+                       {'S4T_FM.glsl': FM_GLSL}))
+    print(write_plugin(out, 'S4T_DRUM', drum(),
+                       {'name': 'S4T DRUM', 'creator': 's4tools',
+                        'description': 'Drum synth for MATERIAL: C kick, D snare, F# and A# hats, other notes toms. 16 knobs.'},
+                       {'S4T_DRUM.glsl': DRUM_GLSL}))
     print(write_plugin(out, 'S4T_STEPS', steps(),
                        {'name': 'S4T STEPS', 'creator': 's4tools',
                         'description': 'USER modulator: random steps, Turing-machine style. 1 BPM, 2 Div, 3 Length, 4 Change, 5 Smooth, 6 Seed, 7 Amount, 8 Offset.'}))
