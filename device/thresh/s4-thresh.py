@@ -3,7 +3,7 @@
 sound crosses the threshold. No compiler needed: JACK and ALSA through ctypes (Python 3.13 is on the S-4).
 
     python3 s4-thresh.py [--thresh -30] [--target t1|t2|t3|t4|main] [--hold 2] [--in PORT,PORT]
-                         [--dry-run] [--seconds N]
+                         [--dry-run] [--seconds N] [--once] [--keep WAV]
 
 s4tools does the same from the computer, and the S-4's take misses about the first 45 ms of the sound (the
 audio's way over USB, Chrome's blocks, the REC note's way back; VERIFY.md). Here the sound is seen within one
@@ -18,6 +18,7 @@ import ctypes as C
 import gc
 import os
 import select
+import struct
 import sys
 import time
 
@@ -91,6 +92,25 @@ def db(x):
     return 10 ** (x / 20)
 
 
+def write_keep(path, ring, post, kp, ring_n, sr):
+    """The ring from its oldest frame, then the take, as a 32-bit float WAV with one channel per port."""
+    import array
+    chans = []
+    for r, q in zip(ring, post):
+        a = array.array('f', r[kp['ring_at']:] + r[:kp['ring_at']])
+        a.extend(q[:kp['post']])
+        chans.append(a)
+    n, nch = len(chans[0]), len(chans)
+    frames = array.array('f', [0.0]) * (n * nch)
+    for c, a in enumerate(chans):
+        frames[c::nch] = a
+    data = frames.tobytes()
+    with open(path, 'wb') as f:
+        f.write(b'RIFF' + struct.pack('<I', 36 + len(data)) + b'WAVEfmt ')
+        f.write(struct.pack('<IHHIIHH', 16, 3, nch, sr, sr * 4 * nch, 4 * nch, 32))
+        f.write(b'data' + struct.pack('<I', len(data)) + data)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--thresh', type=float, default=-30, help='dBFS (default -30)')
@@ -99,6 +119,9 @@ def main():
     ap.add_argument('--in', dest='ports', default='system:capture_1,system:capture_2')
     ap.add_argument('--dry-run', action='store_true', help="listen and log, don't press REC")
     ap.add_argument('--seconds', type=float, default=0, help='stop after this long (0: run until killed)')
+    ap.add_argument('--once', action='store_true', help='one take, then stop listening')
+    ap.add_argument('--keep', metavar='WAV', help='also write the input from 1 s before the crossing to the end '
+                    'of the take (32-bit float), to line the S-4 take up against')
     o = ap.parse_args()
 
     seq = None if o.dry_run else SeqOut(APP_IN)
@@ -117,20 +140,41 @@ def main():
           'fired_at': 0}
     arrays = {}
     clock = time.perf_counter
+    # --keep: a ring of the last second (a whole number of periods, so a period never wraps), then the take.
+    ring_n, post_n = bs * -(-sr // bs), 20 * sr
+    ring = [(C.c_float * ring_n)() for _ in ports] if o.keep else []
+    post = [(C.c_float * post_n)() for _ in ports] if o.keep else []
+    kp = {'pos': 0, 'post': 0, 'on': False, 'ring_at': 0}
+
+    def keep(bufs, nframes):
+        if not kp['on']:
+            if nframes == bs:
+                for r, b in zip(ring, bufs):
+                    C.memmove(C.addressof(r) + kp['pos'] * 4, b, nframes * 4)
+                kp['pos'] = (kp['pos'] + nframes) % ring_n
+        elif kp['post'] + nframes <= post_n:
+            for q, b in zip(post, bufs):
+                C.memmove(C.addressof(q) + kp['post'] * 4, b, nframes * 4)
+            kp['post'] += nframes
 
     def process(nframes, _arg):
         t = clock()
         arr_t = arrays.get(nframes) or arrays.setdefault(nframes, C.c_float * nframes)
         pk = 0.0
-        for p in ports:
-            v = arr_t.from_address(jack.jack_port_get_buffer(p, nframes))[:]
+        bufs = [jack.jack_port_get_buffer(p, nframes) for p in ports]
+        for b in bufs:
+            v = arr_t.from_address(b)[:]
             pk = max(pk, max(v), -min(v))
         if pk > st['peak']:
             st['peak'] = pk
         if st['armed'] and pk >= thr:
             st['armed'], st['taking'], st['quiet'] = False, True, 0
             st['fired_at'] = jack.jack_last_frame_time(client)
+            if ring:
+                kp['on'], kp['ring_at'] = True, kp['pos']
             os.write(wfd, b'F')
+        if ring and (kp['on'] or st['armed']):
+            keep(bufs, nframes)
         elif st['taking'] and quiet_frames:
             st['quiet'] = 0 if pk >= thr else st['quiet'] + nframes
             if st['quiet'] >= quiet_frames:
@@ -172,11 +216,22 @@ def main():
                 print(f'{what}: REC {o.target}{" (not sent: dry run)" if not seq else ""}, '
                       f'{lag:.1f} ms after the period that crossed', flush=True)
                 if what == 'stop':
+                    if o.keep:
+                        write_keep(o.keep, ring, post, kp, ring_n, sr)
+                        print(f'kept the input in {o.keep}: the crossing period starts at {ring_n / sr:.4f} s',
+                              flush=True)
+                    kp.update(pos=0, post=0, on=False)
+                    if o.once:
+                        t_end = 0
+                        break
                     st['armed'] = True
     except KeyboardInterrupt:
         pass
     jack.jack_deactivate(client)
     jack.jack_client_close(client)
+    if o.keep and kp['on']:  # still taking when time ran out
+        write_keep(o.keep, ring, post, kp, ring_n, sr)
+        print(f'kept the input so far in {o.keep}: the crossing period starts at {ring_n / sr:.4f} s')
     n = st['n'] or 1
     print(f'callbacks {st["n"]}, mean {st["sum"] / n * 1e6:.0f} us, max {st["max"] * 1e6:.0f} us '
           f'(period {bs / sr * 1e6:.0f} us), xruns {st["xruns"]}, loudest {20 * __import__("math").log10(max(st["peak"], 1e-9)):.1f} dB')

@@ -16,9 +16,23 @@
 
 Python is fast enough for a test, but it runs inside the S-4's audio cycle: everything waits for it. A C version would take about 10 µs per callback; it needs an aarch64 toolchain (none on this computer yet).
 
+## Measuring a take
+
+`--keep WAV` also writes the input from 1 s before the period that crossed to the end of the take (a ring of the last second, kept inside the callback; about 0.07 ms more per period), and `--once` stops after one take. **`thresh_check.py`** then lines the S-4's take up against that input, sample by sample, and says how far into the sound the take starts (plain Python; checked on synthetic hits cut 23.4 ms and 3.1 ms late, both found exactly). The test project **S4T THRESH** (on the S-4, from S4T TIMING) has an empty TAPE on T1 and TRACK RECORD quantisation NONE.
+
+```powershell
+ssh root@192.168.1.55 "python3 /tmp/s4-thresh.py --target t1 --thresh -20 --once --keep /tmp/kept.wav --seconds 120"
+```
+
+Then save the project on the S-4, and:
+
+```powershell
+ssh root@192.168.1.55 "python3 /tmp/thresh_check.py /tmp/kept.wav '/data/PROJECTS/S4T THRESH.s4project/tapes/scene1_track1_tape.wav'"
+```
+
 ## Not tried yet
 
-- Sending the REC for real (`--dry-run` off), into a test project with a track armed. Then compare the take's start with a click, as VERIFY.md did for the 45 ms.
+- Sending the REC for real (`--dry-run` off), measured as above.
 - **Pre-roll with nothing cut:** the client could keep the last second of input and write its own WAV into `/data/SAMPLES/RECORDINGS`, starting before the sound. The S-4's own REC can't be given a pre-roll; this take would be a sample to load instead. Better done in C.
 - A control from s4tools: s4tools arms it and sets the threshold over MIDI, through the bridge.
 
