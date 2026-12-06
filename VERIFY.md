@@ -194,6 +194,12 @@ Imported, the S-4's own SAMPLE END / TRACK 2 save shows as such and exports unch
 
   So the tape starts 45 ms into the sound, already at -13 dB. About 11 ms of that is before the REC goes out (the rise to the threshold and the rest of Chrome's 10 ms block); the rest is the audio reaching the PC, the note reaching the S-4 and the S-4 starting to record, which the app can't shorten. One take, so expect a few ms either way. A PC take with pre-roll keeps the whole sound.
 
+## Threshold REC from inside the S-4 (2026-12-06)
+
+- **Takes start 10-26 ms into the sound, against about 45 ms from the PC.** `device/thresh/s4-thresh.py` ran on the S-4. A test hit was played into T1 inside JACK (`jackhit.py`, no cable), and the REC went to T1 through the MIDI bridge's virtual port. The project wasn't saved, so the two takes were read back from T1's output while the tape played them (`thresh_check.py --find`).
+- REC was sent 3.1 and 3.4 ms after the period that crossed the threshold began. The takes started 10.3 and 26.3 ms into the sound: 2 and 5 periods after that period, each about 20 frames before a period boundary, fading in over about 2 ms. The hit's peak, in its first ms, was lost both times.
+- The S-4 starts recording 1-4 periods after the note arrives. Two takes are too few to show how that spreads. s4-thresh has a pre-roll option for it (`--delay`), not tried yet. Details: [device/thresh](device/thresh/README.md).
+
 ## Calibration round 4: the CC curves Live lacked (2026-10-22)
 
 **S4T CAL4** (`tools/cal4_build.js`) has 32 scenes of a 4 s, 220 Hz sine (8 beats at 120 BPM), with the material in each tempo and speed mode. `tools/cal4_send.js` set one or two parameters per track over MIDI, scene by scene, at CC 0, 18, 36, 54, 73, 91, 109 and 127. It then set the mixer, COMPRESS, MAIN and macros 1–8, and the S-4 saved the project. `tools/cal4_fit.py` checks each curve against the saved project.json: every value matches to float precision. x = CC / 127.

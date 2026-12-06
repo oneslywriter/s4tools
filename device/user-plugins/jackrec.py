@@ -185,7 +185,8 @@ def main():
     for ch in chunks:
         a = array.array('f')
         a.frombytes(b''.join(ch))
-        chans.append(a.tolist())
+        chans.append(a)  # kept as 4-byte floats: a list of Python floats is 8x the size (a minute of 2 ports ~200 MB)
+    del chunks
     half = sr // 2
     rows = max(len(c) for c in chans) // half
     for r in range(rows):

@@ -6,3 +6,5 @@ tools/uploads/
 __pycache__/
 # built by device/user-plugins/clap/build_clap.py
 device/user-plugins/clap/clapcheck
+# built from device/thresh/s4thresh.c
+device/thresh/s4-thresh

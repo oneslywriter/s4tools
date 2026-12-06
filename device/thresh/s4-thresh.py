@@ -3,12 +3,17 @@
 sound crosses the threshold. No compiler needed: JACK and ALSA through ctypes (Python 3.13 is on the S-4).
 
     python3 s4-thresh.py [--thresh -30] [--target t1|t2|t3|t4|main] [--hold 2] [--in PORT,PORT]
-                         [--dry-run] [--seconds N] [--once] [--keep WAV]
+                         [--dry-run] [--seconds N] [--once] [--keep WAV] [--delay MS]
 
 s4tools does the same from the computer, and the S-4's take misses about the first 45 ms of the sound (the
 audio's way over USB, Chrome's blocks, the REC note's way back; VERIFY.md). Here the sound is seen within one
 JACK period (256 frames, 5.3 ms) and the REC note goes straight into the app's MIDI input: ALSA sequencer
 client 32:0, the virtual port the app reads as its USB MIDI while device/midi-bridge runs.
+
+--delay is a pre-roll for the S-4's own take: the target track gets this program's copy of the input, whole
+periods later, in place of the input itself (each --in port's connections to that track are swapped for the
+copy's, and put back at exit). REC then lands before the sound reaches the track. The track hears the input that
+much late while it runs, and the app's cycle waits for this callback.
 
 --dry-run listens and logs but sends nothing. At the end it prints how long the audio callback took (the whole
 S-4 waits for it every period, so it has to stay far below 5.3 ms) and how many xruns JACK reported.
@@ -18,6 +23,7 @@ import ctypes as C
 import gc
 import os
 import select
+import signal
 import struct
 import sys
 import time
@@ -44,10 +50,14 @@ for name, res, args in [
     ('jack_get_buffer_size', C.c_uint32, [C.c_void_p]),
     ('jack_last_frame_time', C.c_uint32, [C.c_void_p]),
     ('jack_frame_time', C.c_uint32, [C.c_void_p]),
+    ('jack_disconnect', C.c_int, [C.c_void_p, C.c_char_p, C.c_char_p]),
+    ('jack_port_by_name', C.c_void_p, [C.c_void_p, C.c_char_p]),
+    ('jack_port_get_all_connections', C.POINTER(C.c_char_p), [C.c_void_p, C.c_void_p]),
+    ('jack_free', None, [C.c_void_p]),
 ]:
     f = getattr(jack, name)
     f.restype, f.argtypes = res, args
-JackNoStartServer, JackPortIsInput = 0x01, 0x1
+JackNoStartServer, JackPortIsInput, JackPortIsOutput = 0x01, 0x1, 0x2
 AUDIO = b'32 bit float mono audio'
 
 
@@ -88,6 +98,18 @@ class SeqOut:
         self.note(self.NOTEOFF, ch, note, 0)
 
 
+def connections(client, name):
+    """The ports a port is connected to."""
+    port = jack.jack_port_by_name(client, name)
+    arr = jack.jack_port_get_all_connections(client, port) if port else None
+    out = []
+    if arr:
+        while arr[len(out)]:
+            out.append(arr[len(out)])
+        jack.jack_free(C.cast(arr, C.c_void_p))
+    return out
+
+
 def db(x):
     return 10 ** (x / 20)
 
@@ -120,9 +142,13 @@ def main():
     ap.add_argument('--dry-run', action='store_true', help="listen and log, don't press REC")
     ap.add_argument('--seconds', type=float, default=0, help='stop after this long (0: run until killed)')
     ap.add_argument('--once', action='store_true', help='one take, then stop listening')
+    ap.add_argument('--delay', type=float, default=0, metavar='MS',
+                    help='pre-roll: the target track hears the input this much later (rounded up to whole periods)')
     ap.add_argument('--keep', metavar='WAV', help='also write the input from 1 s before the crossing to the end '
-                    'of the take (32-bit float), to line the S-4 take up against')
+                    'of the take (32-bit float), to line the S-4 take up against; {n} in the name numbers the takes')
     o = ap.parse_args()
+    if o.delay and o.target == 'main':
+        sys.exit('--delay needs a track target (t1-t4)')
 
     seq = None if o.dry_run else SeqOut(APP_IN)
     status = C.c_int()
@@ -132,19 +158,26 @@ def main():
     sr, bs = jack.jack_get_sample_rate(client), jack.jack_get_buffer_size(client)
     srcs = [p.strip().encode() for p in o.ports.split(',') if p.strip()]
     ports = [jack.jack_port_register(client, f'in_{i + 1}'.encode(), AUDIO, JackPortIsInput, 0) for i in range(len(srcs))]
+    # --delay: one output per input, dp periods behind it, from a ring of dp periods.
+    dp = -(-round(o.delay * sr / 1000) // bs) if o.delay > 0 else 0
+    outs = [jack.jack_port_register(client, f'out_{i + 1}'.encode(), AUDIO, JackPortIsOutput, 0)
+            for i in range(len(srcs))] if dp else []
+    dring = [[(C.c_float * bs)() for _ in range(dp)] for _ in outs]
+    silence = (C.c_float * bs)()
 
     thr, quiet_frames = db(o.thresh), int(o.hold * sr)
     rfd, wfd = os.pipe()
     os.set_blocking(wfd, False)
     st = {'armed': True, 'taking': False, 'quiet': 0, 'peak': 0.0, 'n': 0, 'sum': 0.0, 'max': 0.0, 'xruns': 0,
-          'fired_at': 0}
+          'fired_at': 0, 'di': 0}
     arrays = {}
     clock = time.perf_counter
     # --keep: a ring of the last second (a whole number of periods, so a period never wraps), then the take.
     ring_n, post_n = bs * -(-sr // bs), 20 * sr
     ring = [(C.c_float * ring_n)() for _ in ports] if o.keep else []
     post = [(C.c_float * post_n)() for _ in ports] if o.keep else []
-    kp = {'pos': 0, 'post': 0, 'on': False, 'ring_at': 0}
+    kp = {'pos': 0, 'post': 0, 'on': False, 'ring_at': 0, 'n': 1}
+    kept = lambda: o.keep.replace('{n}', str(kp['n']))
 
     def keep(bufs, nframes):
         if not kp['on']:
@@ -162,6 +195,16 @@ def main():
         arr_t = arrays.get(nframes) or arrays.setdefault(nframes, C.c_float * nframes)
         pk = 0.0
         bufs = [jack.jack_port_get_buffer(p, nframes) for p in ports]
+        if outs:
+            i = st['di']
+            for k, b in enumerate(bufs):
+                ob = jack.jack_port_get_buffer(outs[k], nframes)
+                if nframes == bs:
+                    C.memmove(ob, dring[k][i], nframes * 4)   # what came in dp periods ago
+                    C.memmove(dring[k][i], b, nframes * 4)
+                else:
+                    C.memmove(ob, silence, min(nframes, bs) * 4)
+            st['di'] = (i + 1) % dp
         for b in bufs:
             v = arr_t.from_address(b)[:]
             pk = max(pk, max(v), -min(v))
@@ -175,7 +218,7 @@ def main():
             os.write(wfd, b'F')
         if ring and (kp['on'] or st['armed']):
             keep(bufs, nframes)
-        elif st['taking'] and quiet_frames:
+        if st['taking'] and quiet_frames:
             st['quiet'] = 0 if pk >= thr else st['quiet'] + nframes
             if st['quiet'] >= quiet_frames:
                 st['taking'] = False
@@ -200,6 +243,23 @@ def main():
     for i, s in enumerate(srcs):
         if jack.jack_connect(client, s, f's4-thresh:in_{i + 1}'.encode()):
             print(f'could not connect {s.decode()}', file=sys.stderr)
+
+    def stop(_sig, _frame):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGHUP, stop)
+    # --delay: swap each input's connections to the target track for the delayed copy's.
+    track = f'track{o.target[1:]}:'.encode()
+    swaps = [(f's4-thresh:out_{i + 1}'.encode(), s, d) for i, s in enumerate(srcs) if dp
+             for d in connections(client, s) if d.startswith(track)]
+    for out, s, d in swaps:
+        jack.jack_disconnect(client, s, d)
+        jack.jack_connect(client, out, d)
+        print(f'pre-roll: {d.decode()} now hears {s.decode()} {dp} periods ({dp * bs / sr * 1000:.1f} ms) late;'
+              f' if this is killed hard, reconnect them with jack_connect {s.decode()} {d.decode()}', flush=True)
+    if dp and not swaps:
+        print(f'pre-roll: none of {o.ports} feeds {track.decode()[:-1]}, so nothing is delayed', file=sys.stderr)
+
     print(f'listening to {o.ports} at {sr} Hz, {bs} frames; threshold {o.thresh} dB -> REC {o.target}'
           f'{" (dry run)" if o.dry_run else ""}', flush=True)
 
@@ -217,21 +277,28 @@ def main():
                       f'{lag:.1f} ms after the period that crossed', flush=True)
                 if what == 'stop':
                     if o.keep:
-                        write_keep(o.keep, ring, post, kp, ring_n, sr)
-                        print(f'kept the input in {o.keep}: the crossing period starts at {ring_n / sr:.4f} s',
+                        write_keep(kept(), ring, post, kp, ring_n, sr)
+                        print(f'kept the input in {kept()}: the crossing period starts at {ring_n / sr:.4f} s',
                               flush=True)
-                    kp.update(pos=0, post=0, on=False)
+                    kp.update(pos=0, post=0, on=False, n=kp['n'] + 1)
                     if o.once:
                         t_end = 0
                         break
                     st['armed'] = True
     except KeyboardInterrupt:
         pass
+    finally:
+        for out, s, d in swaps:       # put the track's own input back first
+            jack.jack_disconnect(client, out, d)
+            jack.jack_connect(client, s, d)
     jack.jack_deactivate(client)
     jack.jack_client_close(client)
+    if st['taking'] and seq:  # don't leave the S-4 recording
+        seq.tap(REC_CH, NOTE[o.target])
+        print(f'stop: REC {o.target}, at exit')
     if o.keep and kp['on']:  # still taking when time ran out
-        write_keep(o.keep, ring, post, kp, ring_n, sr)
-        print(f'kept the input so far in {o.keep}: the crossing period starts at {ring_n / sr:.4f} s')
+        write_keep(kept(), ring, post, kp, ring_n, sr)
+        print(f'kept the input so far in {kept()}: the crossing period starts at {ring_n / sr:.4f} s')
     n = st['n'] or 1
     print(f'callbacks {st["n"]}, mean {st["sum"] / n * 1e6:.0f} us, max {st["max"] * 1e6:.0f} us '
           f'(period {bs / sr * 1e6:.0f} us), xruns {st["xruns"]}, loudest {20 * __import__("math").log10(max(st["peak"], 1e-9)):.1f} dB')
