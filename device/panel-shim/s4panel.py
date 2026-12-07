@@ -9,8 +9,12 @@
     python3 s4panel.py shot                              screenshot to /tmp/s4shim/screen.ppm (screenshot.py fetches it)
     python3 s4panel.py view                              what the screen shows (from a screenshot, via the shim)
     python3 s4panel.py load NAME                         load /data/PROJECTS/NAME.s4project through the project browser
-    python3 s4panel.py plugin SLOT NAME                  load /data/PLUGINS/NAME.torsoplugin into the current track's
-                                                         SLOT (material, granular, filter, color or space)
+    python3 s4panel.py plugin SLOT NAME [--track N]      load /data/PLUGINS/NAME.torsoplugin into a track's SLOT
+                                                         (material, granular, filter, color or space) or
+                                                         modulator (mod1-mod4)
+    python3 s4panel.py track N                           select track N (1-4)
+    python3 s4panel.py leds                              each button's LED colour, as the app last set it
+    python3 s4panel.py read                              the names in a browser list on screen (glyphs.py)
 
 Buttons (the panel's six bytes, from the Launcher's s4::Panel kButtonBits; pressed reads 0): project config mod
 triangle square hexagon circle material granular filter color space play copy clear ctrl track scene mix perform
@@ -23,6 +27,7 @@ saves nothing: the project that was open is dropped, saved or not. For now it on
 ("S4T ..."), so that a slip can't open someone's own project.
 """
 import argparse
+import glyphs
 import os
 import re
 import sys
@@ -42,6 +47,12 @@ TYPES = {  # each slot's device-type menu, top to bottom, in experimental mode
     'color': ['DEFORM', 'USER', 'BYPASS'],
     'space': ['VAST', 'USER', 'BYPASS'],
 }
+# A track's four modulators: MOD held and a shape button (triangle, square, hexagon, circle) shows modulator 1-4's
+# page, whose header has a box in the modulator's colour. Its triangle (SELECT) opens the MODULATION SOURCE menu.
+MODS = ['mod1', 'mod2', 'mod3', 'mod4']
+MOD_TYPES = ['WAVE', 'RANDOM', 'FOLLOW', 'BLEND', 'ADSR', 'USER']
+MOD_COLOURS = [(42, 140, 210), (230, 150, 33), (34, 161, 92), (199, 59, 41)]   # blue, orange, green, red
+MOD_BOX = ((80, 72), (150, 72))   # two points in that box, either side of its text
 NB = 6
 
 BUTTONS = {  # name: (byte, bit)
@@ -50,6 +61,17 @@ BUTTONS = {  # name: (byte, bit)
     'play': (4, 1), 'copy': (4, 2), 'clear': (2, 3), 'ctrl': (2, 4), 'track': (4, 0), 'scene': (4, 3),
     'mix': (1, 4), 'perform': (1, 3), 'temp': (5, 3),
 }
+# Button LEDs: (I2C address, LED). The app drives them through two LED chips on /dev/i2c-6, 18 RGB LEDs each:
+# LED n is registers 1 + 6n to 6 + 6n, red, green and blue as 16-bit values, low byte first. The shape buttons'
+# LEDs follow their panel bits (triangle, hexagon, circle, square), not their places.
+LEDS = {
+    'space': (0x30, 3), 'color': (0x30, 4), 'filter': (0x30, 5), 'granular': (0x30, 6), 'material': (0x30, 7),
+    'temp': (0x30, 8), 'ctrl': (0x30, 9), 'project': (0x30, 10), 'config': (0x30, 11),
+    'perform': (0x33, 0), 'mix': (0x33, 1), 'scene': (0x33, 2), 'track': (0x33, 3), 'clear': (0x33, 4),
+    'copy': (0x33, 5), 'play': (0x33, 6), 'triangle': (0x33, 7), 'hexagon': (0x33, 8), 'circle': (0x33, 9),
+    'square': (0x33, 10), 'mod': (0x33, 11),
+}
+STATE = DIR + '/state'
 # Encoders: (A, B, press) as (byte, bit). A positive turn raises a value (P1-P8) or moves down a list (SELECT).
 # P1-P4 are the top row of a device page's parameters, P5-P8 the bottom row. Bytes 0 and 2 are wired alike, and
 # so are 1 and 5; the A/B order differs between the two knobs of a byte.
@@ -68,10 +90,16 @@ TITLES = {
     'project': [100, 117, 131, 85, 101, 144, 88, 96, 20] + [0] * 12,
     'browser': [100, 117, 131, 85, 101, 144, 88, 96, 20, 28, 146, 158, 92, 139, 131, 111, 116, 158, 0, 0, 0],
     'patch': [100, 105, 80, 108, 80, 136, 0, 98, 144, 124, 106, 167, 102, 134, 114, 90, 0, 0, 0, 0, 0],
+    'source': [110, 139, 134, 104, 102, 84, 108, 105, 40, 126, 106, 168, 0, 72, 117, 106, 102, 158, 88, 118, 46],
 }
+FOOT = (30, 270, 510, 750)   # a point in each footer box (the shape buttons' labels), left of its text
+SHAPES = ['triangle', 'square', 'hexagon', 'circle']
 LIST_TOP, ROW_H, ROWS = 99, 42.78, 10   # the project browser: first row's top, row pitch, rows shown
 THUMB_C, TRACK_TOP, TRACK_LEN = 946, 100, 422   # browsers' scroll bar: column, top, length. Scrolled k of the
 # n - ROWS items it can scroll, the thumb's top is k/(n - ROWS) of the way down the track's length less its own
+
+
+_reader = None
 
 
 class Screen:
@@ -99,6 +127,17 @@ class Screen:
     def lum(self, c, r):
         i = (c * self.w + self.w - 1 - r) * 3
         return (self.px[i] + self.px[i + 1] + self.px[i + 2]) // 3
+
+    def rgb(self, c, r):
+        i = (c * self.w + self.w - 1 - r) * 3
+        return tuple(self.px[i:i + 3])
+
+    def modulator(self):
+        """The modulator (1-4) whose page is on screen, from its header box's colour, or None."""
+        for n, want in enumerate(MOD_COLOURS, 1):
+            if all(all(abs(a - b) <= 30 for a, b in zip(self.rgb(c, r), want)) for c, r in MOD_BOX):
+                return n
+        return None
 
     def view(self):
         bins = [sum(self.lum(c, r) > 128 for c in range(80 + 20 * b, 100 + 20 * b) for r in range(56, 96))
@@ -134,11 +173,50 @@ class Screen:
         b = self.bar()
         return None if b is None or not 50 <= b[1] <= 62 else round((b[0] - 99) / 60)
 
+    def lit(self):
+        """The footer boxes that are lit (0-3, left to right): while TRACK is held, the current track."""
+        return [i for i, c in enumerate(FOOT) if self.lum(c, 581) > 150 and self.lum(c, 614) > 150]
+
+    def text(self, k):
+        """Row k of a browser list as text, or None without glyphs.json."""
+        global _reader
+        if _reader is None:
+            try:
+                _reader = glyphs.Reader()
+            except OSError:
+                return None
+        return _reader.row(self.lum, k, highlighted=(k == self.row()))[0]
+
     def path_end(self):
         """Where the text in a browser's path bar ends (pixels from the left): 140 for PROJECTS/, 200 for
         PLUGINS/USER/; 0 without a path bar."""
         xs = [c for c in range(0, 940, 2) if any(self.lum(c, r) > 150 for r in range(536, 562, 2))]
         return xs[-1] if xs else 0
+
+
+def leds():
+    """Each button's LED as (r, g, b), from the shim's copy of the LED chips' registers. The app shows a dim white
+    (about 0x42f) for off and a bright one (about 0x5fa) for on."""
+    regs = state()[1]
+    out = {}
+    for name, (addr, n) in LEDS.items():
+        r = regs.get(addr)
+        if r:
+            out[name] = tuple(r[1 + 6 * n + 2 * k] | r[2 + 6 * n + 2 * k] << 8 for k in range(3))
+    return out
+
+
+def lit():
+    return [n for n, rgb in leds().items() if max(rgb) >= 0x500]
+
+
+def playing():
+    """While the S-4 plays, the PLAY LED pulses with the beat; stopped, it stays dim."""
+    seen = set()
+    for _ in range(8):
+        seen.add(leds()['play'][1])
+        time.sleep(0.08)
+    return max(seen) - min(seen) > 0x40
 
 
 def hold(names, ms):
@@ -176,17 +254,35 @@ def frame(ms, changes):
     return f'f {ms} {a} {o}'
 
 
+def state():
+    """The shim's dump: the panel's last bytes as read (no frame or hold over them), and {I2C address: its 256
+    registers as last written}."""
+    try:
+        os.unlink(STATE)
+    except FileNotFoundError:
+        pass
+    send(['d'])
+    for _ in range(30):
+        if os.path.exists(STATE):
+            break
+        time.sleep(0.1)
+    else:
+        sys.exit('no state from the shim (is it new enough?)')
+    panel, regs = None, {}
+    for line in open(STATE):
+        f = line.split()
+        if f and f[0] == 'panel':
+            panel = bytes(int(x, 16) for x in f[1:])
+        elif f and f[0] == 'i2c':
+            regs[int(f[1], 16)] = bytes(int(x, 16) for x in f[2:])
+    if not panel:
+        sys.exit('no panel reads yet')
+    return panel, regs
+
+
 def idle():
-    """The last panel bytes the shim logged that it didn't lay anything over."""
-    last = None
-    with open(SHIMLOG, errors='replace') as f:
-        for line in f:
-            m = re.search(r' m fd \d+ len \d+: ((?:[0-9a-f]{2} )+)', line)
-            if m and '(shim)' not in line:
-                last = bytes.fromhex(m.group(1))
-    if last is None:
-        sys.exit('no panel reads in the shim log yet')
-    return last
+    """The panel's bytes as the panel itself last sent them."""
+    return state()[0]
 
 
 class AppLog:
@@ -263,16 +359,17 @@ def load(name):
     if v != 'browser':
         sys.exit(f"the project browser didn't open (the screen shows: {v}); stopped")
 
-    goto('browser', n, idx, want)
+    goto('browser', n, idx, want, name)
     log = AppLog(every=True)
     press(['triangle'], 120)
     wait_log(log, re.compile(re.escape(f'Loading project from {PROJECTS}/{want}')), 'loaded ' + name)
     press(['material'], 120)   # back to the track's pages
 
 
-def goto(view, n, idx, label):
+def goto(view, n, idx, label, text):
     """In a browser list (view 'browser' or 'patch'), put the cursor on item idx of n and check that it's there:
-    SELECT all the way up, row 0; then down, and the row and the scroll bar must agree with idx."""
+    SELECT all the way up, row 0; then down, and the row and the scroll bar must agree with idx, and the
+    highlighted row must read as text (glyphs.py; a character without a template reads '?' and passes)."""
     turn('select', -(n + 2))
     s = Screen()
     if s.view() != view or s.row() != 0:
@@ -286,6 +383,14 @@ def goto(view, n, idx, label):
     print(f'{label}: item {idx} of {n}; row {row} (want {want_row}), scroll bar at {top} (want {want_top:.0f})')
     if s.view() != view or row != want_row or (n > ROWS and (top is None or abs(top - want_top) > per / 2)):
         sys.exit(f"the cursor isn't on {label}; stopped without picking it")
+    got = s.text(row)
+    if got is None:
+        print('(no glyphs.json: the name on screen not checked)')
+    else:
+        want = text.upper()[:glyphs.MAXCH]
+        print(f'the highlighted row reads {got!r}')
+        if len(got) != len(want) or any(a != b and a != '?' for a, b in zip(got, want)):
+            sys.exit(f"the highlighted row isn't {text}; stopped without picking it")
 
 
 def wait_log(log, pat, done, secs=5):
@@ -326,14 +431,29 @@ def set_type(slot, want):
         let_go()
 
 
-def plugin(slot, name):
-    if slot not in TYPES:
-        sys.exit(f'slot: one of {" ".join(TYPES)}')
-    plugins = sorted(e[:-len('.torsoplugin')] for e in os.listdir(PLUGINS) if e.endswith('.torsoplugin'))
-    if name not in plugins:
-        sys.exit(f'no {PLUGINS}/{name}.torsoplugin')
-    if not name.startswith('S4T_'):
-        sys.exit('only test plugins (S4T_...) for now')
+def track(n):
+    """Select track n (1-4): TRACK held shows TRACK 1-4 on the shape buttons, the current one lit."""
+    if n not in (1, 2, 3, 4):
+        sys.exit('track: 1-4')
+    hold(['track'], 8000)
+    try:
+        time.sleep(0.6)
+        cur = Screen().lit()
+        if len(cur) != 1:
+            sys.exit(f"holding TRACK didn't show the tracks (lit: {cur}); stopped")
+        if cur[0] != n - 1:
+            press([SHAPES[n - 1]], 120, quiet=True)
+            got = Screen().lit()
+            if got != [n - 1]:
+                sys.exit(f'track {n} not selected (lit: {got})')
+        print(f'track {n}' + (' (already)' if cur[0] == n - 1 else ''))
+    finally:
+        let_go()
+        time.sleep(0.3)
+
+
+def user_slot(slot):
+    """Make a slot's device USER and open the patch browser. Returns the screen."""
     was = set_type(slot, TYPES[slot].index('USER'))
     time.sleep(0.5)
     s = Screen()
@@ -344,6 +464,56 @@ def plugin(slot, name):
         s = Screen()
         if s.view() != 'patch':
             sys.exit(f"CLEAR + triangle didn't open the patch browser (the screen shows: {s.view()}); stopped")
+    return s
+
+
+def user_mod(n):
+    """Make the current track's modulator n (1-4) USER and open the patch browser. Returns the screen.
+
+    MOD held and the nth shape button show the modulator's page (or close it, if it's showing). Its triangle
+    (SELECT) opens the MODULATION SOURCE menu (MOD_TYPES), where the square moves down, the hexagon up, the
+    triangle picks and the circle (BACK) closes it with nothing changed. The menu opens where its cursor was last
+    left for that modulator (at first WAVE), not at the modulator's source. Picking USER opens the patch browser,
+    unless the modulator has a plugin already: then the page comes back with the plugin kept, and CLEAR + triangle
+    there opens the browser for another."""
+    if Screen().modulator() != n:   # MOD and the shape of the modulator on screen close its page
+        press(['mod', SHAPES[n - 1]], 200, quiet=True)
+    if Screen().modulator() != n:
+        sys.exit(f"modulator {n}'s page didn't open; stopped")
+    press(['triangle'], 120, quiet=True)   # SELECT
+    s = Screen()
+    r, user = s.menu_row(), MOD_TYPES.index('USER')
+    if s.view() != 'source' or r is None:
+        sys.exit("the modulation source menu didn't open; stopped")
+    while r != user:   # USER is the last row
+        press(['square'], 120, quiet=True)
+        got = Screen().menu_row()
+        if got != r + 1:
+            press(['circle'], 120, quiet=True)   # BACK
+            sys.exit(f'the source menu went from {MOD_TYPES[r]} to row {got}; closed it with BACK and stopped')
+        r = got
+    press(['triangle'], 120, quiet=True)
+    time.sleep(0.5)
+    s = Screen()
+    if s.view() != 'patch':
+        if s.modulator() != n:
+            sys.exit(f"the patch browser didn't open (the screen shows: {s.view()}); stopped")
+        press(['clear', 'triangle'], 120)   # it has a plugin: CLEAR + triangle opens the browser for another
+        s = Screen()
+        if s.view() != 'patch':
+            sys.exit(f"CLEAR + triangle didn't open the patch browser (the screen shows: {s.view()}); stopped")
+    return s
+
+
+def plugin(slot, name):
+    if slot not in TYPES and slot not in MODS:
+        sys.exit(f'slot: one of {" ".join(TYPES)} {" ".join(MODS)}')
+    plugins = sorted(e[:-len('.torsoplugin')] for e in os.listdir(PLUGINS) if e.endswith('.torsoplugin'))
+    if name not in plugins:
+        sys.exit(f'no {PLUGINS}/{name}.torsoplugin')
+    if not name.startswith('S4T_'):
+        sys.exit('only test plugins (S4T_...) for now')
+    s = user_mod(MODS.index(slot) + 1) if slot in MODS else user_slot(slot)
     if s.path_end() < 170:   # at PLUGINS/, whose only entry is the USER folder
         if s.row() != 0:
             sys.exit('the patch browser is at PLUGINS/ without USER highlighted; stopped')
@@ -351,7 +521,7 @@ def plugin(slot, name):
         s = Screen()
         if s.view() != 'patch' or s.path_end() < 170:
             sys.exit("the USER folder didn't open; stopped")
-    goto('patch', len(plugins), plugins.index(name), name)
+    goto('patch', len(plugins), plugins.index(name), name, name)
     log = AppLog(every=True)
     press(['triangle'], 120)
     wait_log(log, re.compile(r'Loading (PureData|CLAP) plugin .*/' + re.escape(name) + r'\.torsoplugin/'),
@@ -369,9 +539,10 @@ def flip(byte, bit, ms):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('what', choices=['press', 'turn', 'bit', 'pair', 'probe', 'idle', 'shot', 'view', 'load', 'plugin'])
+    ap.add_argument('what', choices=['press', 'turn', 'bit', 'pair', 'probe', 'idle', 'shot', 'view', 'load', 'plugin', 'track', 'leds', 'read'])
     ap.add_argument('args', nargs='*')
     ap.add_argument('--ms', type=int, default=120)
+    ap.add_argument('--track', type=int, help='plugin: select this track first')
     o = ap.parse_args()
     if o.what == 'idle':
         print(idle().hex(' '))
@@ -381,13 +552,33 @@ def main():
     elif o.what == 'view':
         s = Screen()
         v = s.view()
-        print(v + (f': row {s.row()}, scroll bar at {s.thumb()}' if v in ('browser', 'patch') else ''))
+        if v == 'other' and s.modulator():
+            v = f'modulator {s.modulator()}'
+        print(v + (f': row {s.row()}, scroll bar at {s.thumb()}' if v in ('browser', 'patch') else '')
+              + (f': row {s.menu_row()}' if v == 'source' else ''))
     elif o.what == 'load':
         load(' '.join(o.args))
     elif o.what == 'plugin':
         if len(o.args) != 2:
             sys.exit('plugin SLOT NAME')
+        if o.track:
+            track(o.track)
         plugin(o.args[0], o.args[1])
+    elif o.what == 'track':
+        track(int(o.args[0]))
+    elif o.what == 'read':
+        s = Screen()
+        hl = s.row()
+        for k in range(ROWS):
+            t = s.text(k)
+            if t is None:
+                sys.exit('no glyphs.json')
+            if t:
+                print(('> ' if k == hl else '  ') + t)
+    elif o.what == 'leds':
+        for n, (r, g, b) in leds().items():
+            print(f'{n:9s} {r:03x} {g:03x} {b:03x}' + ('  lit' if max(r, g, b) >= 0x500 else ''))
+        print('playing' if playing() else 'stopped')
     elif o.what == 'press':
         bad = [n for n in o.args if n not in BUTTONS and n not in KNOBS]
         if not o.args or bad:

@@ -4,7 +4,8 @@
  * registers (/dev/spidev3.0). This library sits under the app's ioctl() and read() calls on that device: it
  * logs what the app reads when it changes, and can lay timed patterns over those bytes, so the app sees presses
  * and turns that no one made. It also hooks SDL_GL_SwapWindow, to read a frame back when a screenshot is asked
- * for. Nothing else is touched: every other call goes straight through.
+ * for, and watches what the app writes over I2C (the LEDs, on /dev/i2c-6), keeping a copy of every register
+ * written. Nothing else is touched: every other call goes straight through.
  *
  * Commands, one per line, to the FIFO /tmp/s4shim/cmd (s4panel.py writes them):
  *   f MS AND OR   add a frame: for at least MS ms (and at least one read), each panel byte i is shown as
@@ -14,6 +15,11 @@
  *   h             let go of the hold
  *   x             drop the frames not yet shown, and let go of the hold
  *   s             screenshot: the next frame the app draws is written to /tmp/s4shim/screen.ppm
+ *   d             dump to /tmp/s4shim/state: "panel B0 ... B5", the last bytes read from the panel itself (no
+ *                 frame or hold laid over them), then a line per I2C address, "i2c AA R0 ... R255", the registers
+ *                 as last written (never written: 00). All in hex.
+ *   i 1 / i 0     log the I2C bytes that change ("i2c 0xAA @RR: reg=value ..."), or stop (the default: an LED
+ *                 that pulses with the beat would fill the log in minutes)
  * Frames are shown in order; when none are left the real panel shows again. The log is /tmp/s4shim/shim.log
  * (times as in the app's torso.log), up to 2 MB.
  *
@@ -23,6 +29,8 @@
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <fcntl.h>
+#include <linux/i2c-dev.h>
+#include <linux/i2c.h>
 #include <linux/spi/spidev.h>
 #include <stdarg.h>
 #include <stdbool.h>
@@ -44,6 +52,14 @@
 static int (*real_ioctl)(int, unsigned long, ...);
 static ssize_t (*real_read)(int, void *, size_t);
 static int (*real_close)(int);
+static ssize_t (*real_write)(int, const void *, size_t);
+static unsigned char i2cfd[MAXFD];
+static unsigned char i2caddr[MAXFD];
+static unsigned char shadow[128][256], known[128][32];
+static long i2cwrites;
+static int i2clog;
+static unsigned char lastreal[32];
+static size_t lastreallen;
 static bool (*real_swap)(void *);
 static int shot_req;   /* set by the panel thread, taken by the app's render thread */
 
@@ -85,6 +101,7 @@ static void resolve(void)
     if (!real_ioctl) real_ioctl = (int (*)(int, unsigned long, ...))dlsym(RTLD_NEXT, "ioctl");
     if (!real_read) real_read = (ssize_t (*)(int, void *, size_t))dlsym(RTLD_NEXT, "read");
     if (!real_close) real_close = (int (*)(int))dlsym(RTLD_NEXT, "close");
+    if (!real_write) real_write = (ssize_t (*)(int, const void *, size_t))dlsym(RTLD_NEXT, "write");
 }
 
 __attribute__((constructor)) static void init(void)
@@ -115,12 +132,38 @@ static int hexbytes(const char *s, unsigned char *out, unsigned char fill)
     return 0;
 }
 
+static void dump_state(void)
+{
+    int fd = open(DIR "/state.tmp", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0) return;
+    char b[8 + 3 * 256 + 2];
+    int n = snprintf(b, sizeof b, "panel"), ok = 1;
+    for (size_t i = 0; i < lastreallen; i++) n += snprintf(b + n, sizeof b - n, " %02x", lastreal[i]);
+    b[n++] = '\n';
+    ok &= real_write(fd, b, n) == n;
+    for (int a = 0; a < 128; a++) {
+        int any = 0;
+        for (int k = 0; k < 32; k++) any |= known[a][k];
+        if (!any) continue;
+        n = snprintf(b, sizeof b, "i2c %02x", a);
+        for (int r = 0; r < 256; r++) n += snprintf(b + n, sizeof b - n, " %02x", shadow[a][r]);
+        b[n++] = '\n';
+        ok &= real_write(fd, b, n) == n;
+    }
+    real_close(fd);
+    if (ok) rename(DIR "/state.tmp", DIR "/state");
+}
+
 static void command(char *line)
 {
     char a[64], o[64];
     long ms;
     if (line[0] == 's') {
         __atomic_store_n(&shot_req, 1, __ATOMIC_RELEASE);
+    } else if (line[0] == 'd') {
+        dump_state();
+    } else if (line[0] == 'i') {
+        i2clog = line[1] == ' ' && line[2] == '1';
     } else if (line[0] == 'h') {
         if (sscanf(line, "h %ld %63s %63s", &ms, a, o) == 3) {
             if (hexbytes(a, hand, 0xff) || hexbytes(o, hor, 0x00)) { holding = 0; say("bad hold: %s\n", line); return; }
@@ -207,6 +250,9 @@ static int overlay(unsigned char *rx, size_t len)
 static void panel(unsigned char *rx, size_t len, int fd, char how)
 {
     nreads++;
+    size_t keep = len < sizeof lastreal ? len : sizeof lastreal;
+    memcpy(lastreal, rx, keep);   /* as the panel sent it, before any frame or hold */
+    lastreallen = keep;
     poll_commands();
     int forced = overlay(rx, len);
     size_t m = len < sizeof lastrx ? len : sizeof lastrx;
@@ -221,6 +267,58 @@ static void panel(unsigned char *rx, size_t len, int fd, char how)
     if (nreads % 20000 == 0) say("%ld panel reads\n", nreads);
 }
 
+/* A write of n bytes to I2C address addr: b[0] is the register, the rest its data (register address counting
+ * up). Logs the registers whose value changes (or is written for the first time). */
+static void i2c_bytes(unsigned addr, const unsigned char *b, size_t n)
+{
+    if (!active || addr > 127 || n < 2) return;
+    i2cwrites++;
+    char line[400];
+    int len = snprintf(line, sizeof line, "i2c 0x%02x @%02x:", addr, b[0]), changed = 0;
+    for (size_t i = 1; i < n; i++) {
+        unsigned r = (b[0] + i - 1) & 0xff;
+        int was = known[addr][r >> 3] >> (r & 7) & 1;
+        if (was && shadow[addr][r] == b[i]) continue;
+        if (len < (int)sizeof line - 16) len += snprintf(line + len, sizeof line - len, " %02x=%02x", r, b[i]);
+        shadow[addr][r] = b[i];
+        known[addr][r >> 3] |= 1 << (r & 7);
+        changed++;
+    }
+    if (changed && i2clog) say("%s\n", line);
+    if (i2cwrites % 20000 == 0) say("%ld i2c writes\n", i2cwrites);
+}
+
+static void i2c_ioctl(int fd, unsigned long req, void *arg)
+{
+    if (req == I2C_SLAVE || req == I2C_SLAVE_FORCE) {
+        if (!i2cfd[fd]) { i2cfd[fd] = 1; say("i2c on fd %d\n", fd); }
+        i2caddr[fd] = (unsigned long)arg & 0x7f;
+    } else if (req == I2C_RDWR) {
+        struct i2c_rdwr_ioctl_data *d = arg;
+        if (!i2cfd[fd]) { i2cfd[fd] = 1; say("i2c on fd %d\n", fd); }
+        for (unsigned i = 0; d && i < d->nmsgs; i++)
+            if (!(d->msgs[i].flags & I2C_M_RD)) i2c_bytes(d->msgs[i].addr, d->msgs[i].buf, d->msgs[i].len);
+    } else if (req == I2C_SMBUS) {
+        struct i2c_smbus_ioctl_data *d = arg;
+        if (!d || d->read_write != I2C_SMBUS_WRITE || !d->data) return;
+        unsigned char b[2 + I2C_SMBUS_BLOCK_MAX] = {d->command};
+        size_t n = 1;
+        if (d->size == I2C_SMBUS_BYTE_DATA) b[n++] = d->data->byte;
+        else if (d->size == I2C_SMBUS_WORD_DATA) { b[n++] = d->data->word & 0xff; b[n++] = d->data->word >> 8; }
+        else if (d->size == I2C_SMBUS_I2C_BLOCK_DATA || d->size == I2C_SMBUS_BLOCK_DATA)
+            for (unsigned k = 1; k <= d->data->block[0] && k <= I2C_SMBUS_BLOCK_MAX; k++) b[n++] = d->data->block[k];
+        i2c_bytes(i2caddr[fd], b, n);
+    }
+}
+
+ssize_t write(int fd, const void *buf, size_t n)
+{
+    resolve();
+    ssize_t r = real_write(fd, buf, n);
+    if (active && r > 0 && fd >= 0 && fd < MAXFD && i2cfd[fd]) i2c_bytes(i2caddr[fd], buf, (size_t)r);
+    return r;
+}
+
 int ioctl(int fd, unsigned long req, ...)
 {
     va_list ap;
@@ -229,6 +327,8 @@ int ioctl(int fd, unsigned long req, ...)
     va_end(ap);
     resolve();
     int r = real_ioctl(fd, req, arg);
+    if (active && r >= 0 && fd >= 0 && fd < MAXFD && (req == I2C_SLAVE || req == I2C_SLAVE_FORCE || req == I2C_RDWR || req == I2C_SMBUS))
+        i2c_ioctl(fd, req, arg);
     if (active && r >= 0 && _IOC_TYPE(req) == SPI_IOC_MAGIC && fd >= 0 && fd < MAXFD) {
         if (!spifd[fd]) { spifd[fd] = 1; say("spidev on fd %d\n", fd); }
         if (_IOC_NR(req) == 0 && _IOC_DIR(req) == _IOC_WRITE) {   /* SPI_IOC_MESSAGE(n) */
@@ -300,6 +400,6 @@ bool SDL_GL_SwapWindow(void *win)
 int close(int fd)
 {
     resolve();
-    if (fd >= 0 && fd < MAXFD) spifd[fd] = 0;
+    if (fd >= 0 && fd < MAXFD) spifd[fd] = i2cfd[fd] = 0;
     return real_close(fd);
 }
