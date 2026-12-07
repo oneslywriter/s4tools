@@ -1,0 +1,6 @@
+{
+  "name": "S4T DELAY",
+  "creator": "s4tools",
+  "description": "Ping-pong tape delay. 1 BPM, 2 Div, 3 Feedback, 4 Ping, 5 Tone, 6 Drive, 7 Wobble, 8 Mix; triangle holds.",
+  "main_plugin_file": "S4T_DELAY.pd"
+}

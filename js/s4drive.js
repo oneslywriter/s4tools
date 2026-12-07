@@ -51,6 +51,7 @@
     }
     await S4.idb.handle.put('projects', projects);
     if (samples) await S4.idb.handle.put('samples', samples);
+    if (projects !== dir && samples) await S4.idb.handle.put('root', dir); // the drive itself, for PLUGINS
     D.label = projects.name;
     return { projects, samples };
   };
@@ -69,6 +70,34 @@
       h = r && r.projects;
     }
     return h;
+  };
+
+  // The S-4 drive's top folder (it holds PROJECTS, SAMPLES and PLUGINS), for installing plugins: the remembered one
+  // (asking for permission if needed) or a new pick, which must look like the drive. Null if cancelled.
+  D.root = async function () {
+    let h = await stored('root');
+    if (h && !(await allowed(h, 'readwrite'))) h = null;
+    if (h && !(await reachable(h))) h = null;
+    if (h) return h;
+    S4.toast('Choose the S-4 drive itself (the one with PROJECTS and SAMPLES), then let Chrome edit files there');
+    const dir = await window.showDirectoryPicker({ id: 's4-drive', mode: 'readwrite' });
+    const looks = await exists(dir, 'PROJECTS') || await exists(dir, 'SAMPLES') || await exists(dir, 'PLUGINS');
+    if (!looks && !confirm(`"${dir.name}" does not look like the S-4's drive (no PROJECTS, SAMPLES or PLUGINS folder). Use it anyway?`)) return null;
+    await S4.idb.handle.put('root', dir);
+    if (looks) {
+      try { const pr = await dir.getDirectoryHandle('PROJECTS'); await S4.idb.handle.put('projects', pr); D.label = pr.name; } catch (e) { /* none */ }
+      try { await S4.idb.handle.put('samples', await dir.getDirectoryHandle('SAMPLES')); } catch (e) { /* none */ }
+    }
+    return dir;
+  };
+
+  // The remembered drive top folder, only when this page may already edit it and it's there: no prompt, no picker,
+  // so it needs no click (Plugins checks the drive with it when the view opens). Null otherwise.
+  D.known = async function () {
+    if (!D.supported) return null;
+    const h = await stored('root');
+    try { if (!h || (await h.queryPermission({ mode: 'readwrite' })) !== 'granted') return null; } catch (e) { return null; }
+    return (await reachable(h)) ? h : null;
   };
 
   // Write a built project (S4.s4p.build result) as <NAME>.s4project. Never overwrites: on a name

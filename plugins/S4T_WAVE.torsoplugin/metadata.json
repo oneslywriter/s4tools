@@ -1,0 +1,6 @@
+{
+  "name": "S4T WAVE",
+  "creator": "s4tools",
+  "description": "Wavetable synth for MATERIAL, played from MIDI. 4 banks of 8 frames, 16 knobs.",
+  "main_plugin_file": "S4T_WAVE.pd"
+}

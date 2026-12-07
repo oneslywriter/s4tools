@@ -1,0 +1,155 @@
+# The s4tools plugin pack
+
+Sixteen plugins for the Torso S-4: three synths and a drum synth for MATERIAL, eleven effects, and a modulator. They are Pure Data patches, which the S-4 runs as **USER** devices once its experimental mode is on. Each has up to 16 knobs, named on the S-4's screen, and all but STEPS draw their own picture there. The S-4's modulators move their knobs as they move any other device's, and the synths play from MIDI.
+
+They are free, under the MIT licence, like s4tools. Experimental mode is not documented or supported by Torso. Everything here was found and tested on S-4 OS 2.2.0, and a later OS may change it.
+
+1. [Installing](#installing)
+2. [On the S-4](#on-the-s-4)
+3. [The plugins](#the-plugins)
+4. [CPU and clicks](#cpu-and-clicks)
+5. [Known issues and limits](#known-issues-and-limits)
+6. [Turning it off and removing them](#turning-it-off-and-removing-them)
+7. [Making your own](#making-your-own)
+8. [Licence](#licence)
+
+## Installing
+
+### With s4tools
+
+1. Open [s4tools](https://slywriter.net/s4tools/) in Chrome or Edge and go to **Plugins**. It shows the pack, each plugin with its picture as the S-4 draws it and a demo to listen to.
+2. Put the S-4 in **USB storage mode**.
+3. Press **Install**. The first time, choose the S-4's drive itself (the one with PROJECTS and SAMPLES) and let the browser edit it. s4tools writes each plugin into the drive's `PLUGINS` folder and switches on experimental mode: an empty file, `__torso_experimental_mode__`, at the top of the drive. Each plugin then shows as installed, update (the drive has another version) or not installed.
+4. Eject the drive, leave storage mode, and **switch the S-4 off and on**. It reads the plugins and the mode only when it starts.
+
+The same view also downloads the pack as a zip, for a browser without folder access. Its contents are laid out as on the drive: unzip it into the drive's top folder. Build installs plugins too: a project written to the S-4 brings the plugins it uses.
+
+### By hand
+
+1. Get the `S4T_*.torsoplugin` folders: from the zip, or from [this folder](https://github.com/oneslywriter/s4tools/tree/main/plugins) of the repository.
+2. Put the S-4 in USB storage mode.
+3. Copy the folders into `PLUGINS` at the top of the drive (make the folder if it isn't there). Keep their names: the S-4 wants `PLUGINS/S4T_VERB.torsoplugin/S4T_VERB.pd`, and so on.
+4. At the top of the drive, make an empty file named exactly `__torso_experimental_mode__`: two underscores at each end and no extension. On Windows, check that it didn't become a `.txt`.
+5. Eject the drive, leave storage mode, and switch the S-4 off and on.
+
+**Updating:** copy the new folders over the old ones the same way, then restart the S-4. A plugin that is already loaded keeps its old copy until the S-4 restarts or the project is loaded again.
+
+## On the S-4
+
+### Picking a plugin
+
+The synths go in **MATERIAL**. The effects go in **GRANULAR, FILTER, COLOR or SPACE** (COLOR and SPACE are the ones tested most). Several copies can run at once, each with its own settings.
+
+1. Hold **CTRL** and press the slot's button. The device-type menu opens with the slot's current type highlighted.
+2. Still holding CTRL, press the slot's button again until **USER** is highlighted, then let go of CTRL. Letting go picks; BACK doesn't cancel. From the S-4's own device, USER is one more press in GRANULAR, COLOR and SPACE:
+
+   | Slot | Its menu |
+   |---|---|
+   | MATERIAL | DISC, TAPE, POLY, USER, BYPASS |
+   | GRANULAR | MOSAIC, USER, BYPASS |
+   | FILTER | RING, MODES, USER, BYPASS |
+   | COLOR | DEFORM, USER, BYPASS |
+   | SPACE | VAST, USER, BYPASS |
+
+3. In a slot with no plugin, USER opens the **PATCH BROWSER**. Press **triangle** (OPEN) on the USER folder, turn the **SELECT** knob to the plugin, and press **triangle** (SELECT). The browser lists the plugins by folder name, S4T_CHORUS to S4T_WAVE.
+
+**STEPS goes in a modulator.** Hold **MOD** and press a shape button: triangle, square, hexagon or circle for modulator 1-4. On its page, **triangle** opens the MODULATION SOURCE menu, where **square** moves down, **hexagon** up and **circle** closes it with nothing changed. Pick **USER** with triangle, and the PATCH BROWSER opens as above.
+
+### Swapping and resetting
+
+- **CLEAR + triangle** on a plugin's page unloads it and opens the PATCH BROWSER for another. The slot keeps its knob values across the swap.
+- Switching a slot's type away from USER and back brings the same plugin back.
+- **CLEAR + turning a knob** sets it to the plugin's own default.
+
+### Knobs when you pick a plugin by hand
+
+The S-4 starts every knob of a plugin picked from the browser at its minimum, whatever the plugin asks for. So the plugins (all but STEPS) keep their own starting values until a knob is turned: they sound right straight away. The screen shows each knob at its minimum until you turn it, and the first turn jumps the value to where the knob is, near the bottom of its range. Turn it on up from there.
+
+A project keeps the values you set. Projects from s4tools store every knob's value, so they open as set.
+
+### Playing them from MIDI
+
+- **The synths** (SYNTH, WAVE, FM, DRUM) play from MIDI notes on the track's MIDI channel: 1-4 for tracks 1-4, unless the project sets others. They are silent until notes arrive.
+- **Some effects take notes too:** COMB and RING tune to the note, SHIFT takes its pitch from it (counted from C4), FREEZE freezes while a note is held, and TREMOLO restarts its cycle on each note.
+- **MIDI CCs** on the track's channel turn a plugin's knobs, with the slot's own CC numbers: knob n is the slot's first CC + n - 1. The first CCs are MATERIAL 46, GRANULAR 62, FILTER 78, COLOR 94 and SPACE 110. Knob k of a USER modulator in modulator slot n is CC 14 + (n - 1) × 8 + k - 1.
+- **In s4tools,** Live shows a plugin's knobs by name and sends those CCs for you. With a MIDI controller, keys you haven't learned play the track picked in Live (**Play notes on the S-4**, in the control map).
+
+### The triangle button
+
+On a plugin's page, the triangle button belongs to the plugin. It freezes VERB's tail, CLOUD's buffer and FREEZE's loop, and holds DELAY's loop. Press it again to let go.
+
+### Also in experimental mode
+
+Experimental mode also turns on two of the S-4's hidden devices: **MODES** in FILTER, a modal resonator (it works, and is still rough in places), and **BLEND** among the modulators. The RANDOM modulator gains a MIDI button, which probably restarts it on a MIDI note (not measured). The S-4's **debug mode**, in its settings, shows its CPU and memory use, which helps with plugins.
+
+## The plugins
+
+Knobs run 0-1 unless a range is shown. Every knob follows the S-4's stereo modulation on each side.
+
+### Synths (MATERIAL)
+
+Six voices each, played by MIDI notes on the track's channel. Their knobs are 0-1, mapped inside to musical ranges.
+
+| Plugin | Knobs |
+|---|---|
+| **S4T SYNTH** | An analogue-style synth. 1 Wave (saw to square), 2 Detune, 3 Cutoff, 4 Reso, 5 Env (the filter envelope), 6 Attack, 7 Decay, 8 Sustain, 9 Release, 10 Glide, 11 Sub, 12 Noise, 13 Spread, 14 Level, 15 Octave -2 to +2, 16 Velocity. |
+| **S4T WAVE** | A wavetable synth: four banks of eight single-cycle frames. BASIC is sine, triangle, saw, then narrowing pulses; VOCAL the vowels a-e-i-o-u; ORGAN drawbar mixes; SYNC a hard-sync sweep. 1 Table, 2 Position (through the bank, crossfaded), 3 Sweep -1 to 1 (the envelope moves the position), 4 Detune (a second oscillator), 5 Cutoff, 6 Reso, 7 Env, 8 Attack, 9 Decay, 10 Sustain, 11 Release, 12 Glide, 13 Spread, 14 Level, 15 Octave -2 to +2, 16 Velocity. |
+| **S4T FM** | Two sines: a modulator bends the carrier's phase. 1 Ratio x0.5 to x7 (x0.5 adds a tone an octave down, x1.5 a fifth), 2 Index, 3 IdxEnv (each note's envelope adds to the index, so notes start bright and mellow), 4 Fine (up to one more on the ratio, for bells), 5 Cutoff, 6 Reso, 7 Env, 8 Attack, 9 Decay, 10 Sustain, 11 Release, 12 Glide, 13 Spread, 14 Level, 15 Octave -2 to +2, 16 Velocity. |
+| **S4T DRUM** | A drum synth, by note name: **C kick, D snare, F# closed hat, A# open hat** (a closed hat chokes the open one), and every other note a tom at its own pitch, so toms play tunes. Kick: 1 KickTune 30-90 Hz, 2 KickDecay 50-1500 ms, 3 KickPunch, 4 KickDrive. Snare: 5 SnareTune 120-400 Hz, 6 SnareDecay 50-600 ms, 7 SnareSnap. Hats: 8 HatTone, 9 HatDecay 10-300 ms (closed), 10 OpenDecay 100-1500 ms. Toms: 11 TomDecay 50-1500 ms, 12 TomBend. 13 Spread (hats right, toms either side), 14 Level, 15 Velocity, 16 Tune ±12 semitones (everything). |
+
+### Effects (GRANULAR, FILTER, COLOR, SPACE)
+
+| Plugin | Knobs |
+|---|---|
+| **S4T VERB** | Freeverb, a stereo reverb. 1 Size, 2 Damp, 3 Width, 4 Mix, 5 Pre (pre-delay) 0-100 ms. Triangle freezes the tail. |
+| **S4T DELAY** | A ping-pong tape delay. 1 BPM 40-240, 2 Div (1/2, 1/4, 3/16, 1/8, 1/8T, 1/16), 3 Feedback 0-0.95, 4 Ping (0: two separate delays; 1: the input starts left and bounces), 5 Tone (a low-pass in the loop, 500 Hz to 16 kHz), 6 Drive (squashes loud repeats), 7 Wobble (tape wow on the time), 8 Mix. A new time glides like tape. Triangle holds the loop: it neither fades nor grows. |
+| **S4T CLOUD** | A granular cloud from the last four seconds of input. 1 Position (how far back, up to 3.4 s), 2 Size 20-500 ms, 3 Density 1-50 grains a second, 4 Pitch ±24 semitones, 5 Spray (random position), 6 Wander 0-12 semitones (random pitch per grain), 7 Width (random stereo placement), 8 Feedback 0-0.9 (the cloud back into the buffer), 9 Mix. Triangle freezes the buffer, and the grains keep playing what's in it. |
+| **S4T SHIFT** | A pitch shifter. 1 Pitch ±24 semitones, 2 Fine ±1 semitone, 3 Window 20-150 ms, 4 Feedback 0-0.9 (at +12, a shimmer that climbs in octaves), 5 Mix. MIDI notes set Pitch, counted from C4. |
+| **S4T CHORUS** | Two swept delay voices per side. 1 Rate 0.05-5 Hz, 2 Depth, 3 Width 0-0.5 (the right side's sweep offset), 4 Mix. |
+| **S4T TAPE** | A worn tape machine. 1 Wow, 2 Flutter, 3 Drive (soft saturation), 4 Tone (700 Hz to 18 kHz), 5 Mix. |
+| **S4T CRUSH** | A bitcrusher. 1 Bits 1-16, 2 Down 1-32 (a sample-rate divider), 3 Drive 0-24 dB (the level is compensated), 4 Mix. |
+| **S4T COMB** | A tuned comb resonator. 1 Note 24-84 (a MIDI note number), 2 Feedback 0-0.98, 3 Damp, 4 Mix. MIDI notes set the note. |
+| **S4T RING** | A ring modulator. 1 Note 24-96, 2 Fine ±1 semitone, 3 Shape SINE / SQUARE, 4 Mix. MIDI notes set the note. |
+| **S4T FREEZE** | Repeats the last moment. 1 Length 20-1000 ms, 2 Decay 0.5-1, 3 Mix. Triangle freezes; so does a held MIDI note. |
+| **S4T TREMOLO** | A stereo tremolo. 1 Rate 1-20 Hz, 2 Depth, 3 Shape SINE / TRI / SQUARE, 4 Phase (the right side's offset). A MIDI note restarts the cycle. |
+
+### Modulator
+
+| Plugin | Knobs |
+|---|---|
+| **S4T STEPS** | A random step sequence, Turing-machine style. 1 BPM 40-240, 2 Div 1/4 to 1/32, 3 Length 2-16 steps, 4 Change (the chance a step is replaced each time round), 5 Smooth (slew), 6 Seed 0-127 (picks the pattern, so a project brings it back), 7 Amount, 8 Offset -1 to 1. It runs at its BPM knob and restarts from step 1 when the S-4 starts playing. |
+
+## CPU and clicks
+
+The S-4 computes its audio in cycles of 5.33 ms. A cycle that runs late drops out for a moment: a click, which the S-4 counts as an xrun. Its debug mode shows the load as RT%.
+
+- Every plugin costs about 1.5-2% of one of the S-4's four cores just to run. Playing: SYNTH about 4% and WAVE 4.5% with four notes held, FM 3.5%, VERB 3.5%, SHIFT and DELAY 3%, CLOUD 2.5-3%, DRUM 2.3% on a busy pattern. Idle, the synths and DRUM drop to 1.5%: voices, drum parts and grains compute only while they sound.
+- Most of the load is the S-4's own engine: each track takes about half a core whatever its plugins do.
+- A test project with DRUM into VERB on one track, FM into DELAY on the next, a sample into CLOUD on the third and a sample into DELAY then CLOUD on the fourth played 90 s without a click, at 68% load on average with peaks of 83-84%. A heavier project can still click: keep the busiest track's plugins light.
+- For about 20 s after the S-4 starts, it clicks anyway; then it stops.
+- Loading WAVE costs about 20 xruns while it fills its wavetable.
+
+## Known issues and limits
+
+- **No clock reaches a plugin.** The S-4 doesn't pass its tempo to plugins, so DELAY and STEPS have a BPM knob: set it to your tempo.
+- **Knobs picked by hand show their minimum** until turned, and STEPS really starts there: every knob at its minimum, Amount 0 included, so it moves nothing until you turn Amount up and set its BPM, Div and Length. The other plugins keep their own starting values ([above](#knobs-when-you-pick-a-plugin-by-hand)).
+- **Stored values that look like a fresh pick are ignored:** the plugins tell a fresh pick from a project by its values. If every stored knob is at its minimum, 0 or its default, they keep their own starting values, so Mix stored at 0 with every other knob at its default still plays at the default Mix. Move any other knob off its default, or set Mix just above 0.
+- **A swap keeps the old knob values:** a plugin swapped in with CLEAR + triangle gets the previous one's. CLEAR + turn sets a knob to the plugin's default.
+- **A changed plugin needs a restart.** The S-4 keeps a loaded plugin until it restarts or the project is loaded again.
+- **Without experimental mode,** a project that uses plugins still loads, but those slots pass the sound through dry and their page stays blank.
+- **STEPS's pattern isn't stored in the project;** its Seed knob brings it back. STEPS seems to get its knob values only once the S-4 starts playing.
+- **STEPS has no picture of its own:** the S-4 shows its default one.
+- **S-4 OS 2.2.0.** An update may change experimental mode or the plugin format.
+
+## Turning it off and removing them
+
+- **Experimental mode off:** in USB storage mode, delete `__torso_experimental_mode__` from the top of the drive, then restart the S-4. Projects that use plugins then play those slots dry until it's back on.
+- **Removing the plugins:** delete the `S4T_*.torsoplugin` folders from `PLUGINS`. Installing changes nothing else on the S-4.
+
+## Making your own
+
+[device/user-plugins](../device/user-plugins/README.md) is the write-up of the format as the S-4 reads it, with the kit that built this pack (`make_plugins.py`, `pdpatch.py`) and tests plugins on the S-4 (`pdtest.py`, `jackrec.py`, `jackload.py`).
+
+## Licence
+
+MIT, like s4tools ([LICENSE](../LICENSE)). S4T VERB uses Freeverb's tuning (by Jezar, public domain), and S4T SHIFT is built after Pure Data's example G09 (BSD). The pack is independent and not affiliated with Torso Electronics.

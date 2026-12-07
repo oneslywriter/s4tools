@@ -14,8 +14,8 @@ What could break, what is backed up, and how to get back to a working S-4. Detai
 | What | Files | Off switch (then reboot) | Remove |
 |---|---|---|---|
 | SSH key | `/root/.ssh/authorized_keys`, `/persistent/authorized_keys` | delete the key line | â€“ |
-| MIDI bridge (`device/midi-bridge`), Launcher package `s4-midi-bridge` | `/opt/launcher/apps/s4-midi-bridge/`, `/bin/amidi`, `/etc/init.d/S29midi-bridge` | `/persistent/s4-midi-bridge.off` | Launcher › Options › Installed libraries, or `/opt/launcher/bin/launcher-pkg remove s4-midi-bridge` |
-| USB-stick auto-backup (`device/autobackup`), Launcher package `s4-autobackup` | `/opt/launcher/apps/s4-autobackup/`, `/etc/init.d/S35s4-autobackup` | `/persistent/s4-autobackup.off` | Launcher › Options › Installed libraries, or `/opt/launcher/bin/launcher-pkg remove s4-autobackup` |
+| MIDI bridge (`device/midi-bridge`), Launcher package `s4-midi-bridge` | `/opt/launcher/apps/s4-midi-bridge/`, `/bin/amidi`, `/etc/init.d/S29midi-bridge` | `/persistent/s4-midi-bridge.off` | Launcher â€º Options â€º Installed libraries, or `/opt/launcher/bin/launcher-pkg remove s4-midi-bridge` |
+| USB-stick auto-backup (`device/autobackup`), Launcher package `s4-autobackup` | `/opt/launcher/apps/s4-autobackup/`, `/etc/init.d/S35s4-autobackup` | `/persistent/s4-autobackup.off` | Launcher â€º Options â€º Installed libraries, or `/opt/launcher/bin/launcher-pkg remove s4-autobackup` |
 | The Launcher (third-party, installed from its USB stick) | `/opt/launcher/`, its own `S30s4`, `S29zaudio-routing` | â€“ | `/opt/launcher/uninstall.sh` (Launcher > Options > Restore factory boot) |
 
 All of these live on the root filesystem. **An S-4 OS update removes them all**, apart from the SSH key in `/persistent` and the off-switch files.
@@ -30,6 +30,7 @@ How each one avoids trouble:
 
 From the gentlest to the most drastic:
 
+0. **SSH times out but ping answers:** the S-4 is out of memory (907 MB, no swap; the app uses about half). On 2026-12-06 a test tool holding about 200 MB did this: SSH stopped answering for almost 2 hours, and the kernel killed the app three times (S4-service restarts it). Once the tool was killed it recovered by itself, except `alsa_out` (USB audio to a computer), which had quit. Switching the S-4 off and on fixes all of it. Only `/tmp` and unsaved work are lost.
 1. **A service misbehaves:** create its off file in `/persistent` over SSH or with the Launcher's Terminal app (USB storage mode shows only `/data`), then reboot. Or run its `uninstall.sh`.
 2. **The app won't start, SSH still works:** `ls /etc/init.d`, check `/var/log/messages`, and remove what was added. The stock `S30s4` is saved as `/opt/launcher/S30s4.factory`.
 3. **The S-4 boots to a broken state and SSH doesn't work: CTRL recovery.**
@@ -86,6 +87,7 @@ Day to day, projects are covered by:
 - Add files; don't edit stock files. Where a stock file must change, save the original next to it (as the Launcher does with `msd.factory`).
 - Every service gets an off file in `/persistent`, an `uninstall.sh`, and a number after `S25`. It must skip itself when `S4-recovery` runs or `ctrl-button-check` succeeds.
 - Don't touch `autoboot.txt`, `config.txt`, the boot partitions or the partition table.
+- Keep memory small: write recordings to files and analyse them on the PC, and never hold audio as per-sample Python lists (32 bytes a sample).
 - Never write `/data` while it is in USB storage mode.
 - `sync` after writing to `/` or `/persistent`, since the S-4 is often switched off at the power switch.
 - Test in `/tmp` (RAM) first, with small files. A mistake there disappears at the next reboot.

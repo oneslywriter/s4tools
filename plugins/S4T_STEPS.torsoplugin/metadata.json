@@ -1,0 +1,6 @@
+{
+  "name": "S4T STEPS",
+  "creator": "s4tools",
+  "description": "USER modulator: random steps, Turing-machine style. 1 BPM, 2 Div, 3 Length, 4 Change, 5 Smooth, 6 Seed, 7 Amount, 8 Offset.",
+  "main_plugin_file": "S4T_STEPS.pd"
+}

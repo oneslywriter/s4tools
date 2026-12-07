@@ -1,6 +1,6 @@
 # Using s4tools
 
-s4tools runs in your browser and works with a Torso S-4 connected over USB. **Live** plays the S-4 from your computer and records it. **Build** makes S-4 projects out of your own samples and puts them on the S-4.
+s4tools runs in your browser and works with a Torso S-4 connected over USB. **Live** plays the S-4 from your computer and records it. **Build** makes S-4 projects out of your own samples and puts them on the S-4. **Plugins** puts a pack of synths and effects onto the S-4, where they run inside it.
 
 It is a free, independent project. Torso Electronics didn't make it and doesn't support it.
 
@@ -14,9 +14,10 @@ It is a free, independent project. Torso Electronics didn't make it and doesn't 
 6. [The Library](#6-the-library)
 7. [Hearing it on the S-4](#7-hearing-it-on-the-s-4)
 8. [Moving projects](#8-moving-projects)
-9. [Settings](#9-settings)
-10. [When things go wrong](#10-when-things-go-wrong)
-11. [What it can't do](#11-what-it-cant-do)
+9. [Plugins](#9-plugins)
+10. [Settings](#10-settings)
+11. [When things go wrong](#11-when-things-go-wrong)
+12. [What it can't do](#12-what-it-cant-do)
 
 ---
 
@@ -39,13 +40,13 @@ The browser asks before s4tools may use:
 
 - **MIDI**: needed for everything in Live;
 - **the microphone**: the S-4's USB audio counts as one. Only the recorder and the lists of audio outputs need it;
-- **a folder's files**: only when you export to the S-4's drive or open a project from it.
+- **a folder's files**: only when you export to the S-4's drive, open a project from it, or install plugins on it.
 
-Open s4tools and allow MIDI. At the top right, a green dot on the Settings button (the sliders) means it found the S-4. A yellow dot means something in Settings needs a look; hover over the button to see what.
+Open s4tools and allow MIDI. At the top right, a blue dot on the Settings button (the sliders) means it found the S-4. An empty ring means something in Settings needs a look; hover over the button to see what.
 
 **Your work stays in this browser.** Build projects, samples and control maps are kept for this web address in this browser. Clearing the site's data removes them, and they don't follow you to another computer. **Project › Back up for s4tools…** saves a copy you can keep.
 
-**New versions.** When s4tools is updated while the page is open, a green bar under the header says so. Reload with **Ctrl+Shift+R** (**Cmd+Shift+R** on a Mac) when it suits you: your work in Build is kept. **Later** hides the bar for half an hour.
+**New versions.** When s4tools is updated while the page is open, a bar under the header says so. Reload with **Ctrl+Shift+R** (**Cmd+Shift+R** on a Mac) when it suits you: your work in Build is kept. **Later** hides the bar for half an hour.
 
 ---
 
@@ -68,7 +69,7 @@ Live shows the S-4 in three panes side by side: the tracks, the device you picke
 
 **The device pane** holds the knobs of the tile you clicked (keys **1–4** jump between tracks), and a click on a tile opens it if it was folded.
 
-- Its name is a menu. Set it to the device your S-4 really has in that slot, since MIDI can't tell s4tools, or change it on the S-4. For MODS, the menu sets each modulator's type (WAVE, RANDOM, FOLLOW, ADSR).
+- Its name is a menu. Set it to the device your S-4 really has in that slot, since MIDI can't tell s4tools, or change it on the S-4. For MODS, the menu sets each modulator's type (WAVE, RANDOM, FOLLOW, ADSR). For a [plugin](#9-plugins), choose it there and its knobs show by name.
 - The three buttons switch the device off, put its knobs back to their defaults, and roll random values. Switching off turns its WET (or LEVEL) down to zero and remembers where it was, because MIDI has no bypass.
 
 **The macros pane** shows M1–M8 as knobs and M9–M12 as buttons, held while you press them.
@@ -180,7 +181,7 @@ The pads show the 128 scenes; marks show which tracks have something in them.
 
 Each lane is one track of the selected scene.
 
-- The **material** under the track number: DISC, TAPE, POLY, or BYPASS for live input.
+- The **material** under the track number: DISC, TAPE, POLY, BYPASS for live input, or one of the [plugin](#9-plugins) synths (USER), which plays the track from MIDI notes on its channel.
 - **Drop** audio on the lane, drag it from the [Library](#6-the-library), or click the empty lane to pick a file. Drop several files or a folder and the first one loads; the rest go to the Library.
 - Under the waveform, the **tempo** tag: ● from the file name or set by you, ≈ detected from the audio, ~ guessed from its length. Click it to double, halve, detect again or type a tempo.
 - The **key** tag: the sample's key (≈ when detected), or **No key** for drums and other unpitched sounds, which are never shifted. Click it to detect a key, set one, or tune the sample to A440.
@@ -198,15 +199,15 @@ Click a lane, then use the tabs on the right.
 - The material's knobs and switches (REVERSE, FREEZE, LOOP, MONITOR), with **Reset** and **Randomize**.
 - **Trim and fades:** drag **IN** and **OUT** on the waveform, set the fades, and **Audition** the track by itself. The expand button opens the editor in place of the lanes.
 
-**Effects:** MOSAIC, RING, DEFORM and VAST, each **On** or **Bypass**. The values are in the S-4's own units; where a name has a dotted line, click it to change the S-4's mode for that knob. Moving a knob switches the effect on.
+**Effects:** MOSAIC, RING, DEFORM and VAST, each **On** or **Bypass**. The values are in the S-4's own units; where a name has a dotted line, click it to change the S-4's mode for that knob. Moving a knob switches the effect on. The device's name in the heading is a menu: choose a plugin effect there to use it in that slot instead, with its own knobs and buttons.
 
 **Sends:** how much of this track feeds tracks 1–4, per scene.
 
-**Mods:** the track's four modulators in this scene: type, values, and where each one goes (**Add a target**).
+**Mods:** the track's four modulators in this scene: type (or USER, for STEPS), values, and where each one goes (**Add a target**). A plugin's knobs can be targets too.
 
 ### Previewing
 
-**Space** plays the selected scene here. With **Loop** on it repeats; off, the next scene follows. The preview plays samples, tempo, key, trims, fades and the mixer. It doesn't imitate the S-4's effects, sends or modulators; for those, [play it on the S-4](#7-hearing-it-on-the-s-4).
+**Space** plays the selected scene here. With **Loop** on it repeats; off, the next scene follows. The preview plays samples, tempo, key, trims, fades and the mixer. It doesn't imitate the S-4's effects, sends, modulators or plugins (a plugin synth is silent here, and a plugin effect passes the sound through); for those, [play it on the S-4](#7-hearing-it-on-the-s-4).
 
 ### The Project menu
 
@@ -262,7 +263,7 @@ Keep your speakers, not the S-4, as the computer's default output: system sounds
 4. The project is written as `NAME.s4project`. Names are up to 12 capitals, digits, spaces, `_` or `-`. An existing project is never overwritten; you are asked for another name.
 5. Eject the drive, leave USB storage mode, and open the project on the S-4.
 
-Samples are written as 48 kHz, 24-bit WAV. TAPE and POLY tracks share the S-4's 36 sample buffers per project, and the export warns you if the project needs more.
+Samples are written as 48 kHz, 24-bit WAV. TAPE and POLY tracks share the S-4's 36 sample buffers per project, and the export warns you if the project needs more. A project that uses [plugins](#9-plugins) puts them on the drive too.
 
 ### Off the S-4
 
@@ -275,7 +276,53 @@ Samples are written as 48 kHz, 24-bit WAV. TAPE and POLY tracks share the S-4's 
 
 ---
 
-## 9. Settings
+## 9. Plugins
+
+The **Plugins** view puts the s4tools plugin pack onto the S-4: three synths and a drum synth, eleven effects, and a modulator. They are Pure Data patches that the S-4 runs as **USER** devices once its experimental mode is on. Torso hasn't documented that mode and doesn't support it. It is one empty file on the S-4's drive, and deleting it turns it off. The [plugin guide](https://github.com/oneslywriter/s4tools/blob/main/plugins/README.md) lists every plugin's knobs.
+
+### Installing
+
+1. Put the S-4 in **USB storage mode**.
+2. In **Plugins**, press **Install**. The first time, choose the S-4's drive itself (the one with PROJECTS and SAMPLES) and let the browser edit it.
+3. s4tools writes each plugin into the drive's `PLUGINS` folder and adds the experimental-mode file at its top. Each plugin then shows **installed**, **update** (the drive has another version) or **not installed**.
+4. Eject the drive, leave USB storage mode, and switch the S-4 off and on. It looks for plugins only when it starts.
+
+The view shows each plugin's picture as the S-4 draws it, and **Listen** on the picture plays a few seconds of it, rendered on the S-4 by the plugin itself (an effect's demo plays its loop dry for 4 seconds, then through the effect). In a browser without folder access, download the pack as a zip instead and unzip it into the drive's top folder.
+
+### On the S-4
+
+- **Pick one:** hold **CTRL** and press a slot's button (MATERIAL, GRANULAR, FILTER, COLOR or SPACE). Still holding CTRL, press it again until **USER** is highlighted (once more in GRANULAR, COLOR and SPACE), then let go. The PATCH BROWSER opens: **triangle** opens the USER folder, the **SELECT** knob moves to a plugin, and **triangle** loads it.
+- **Swap it:** **CLEAR + triangle** on the plugin's page opens the browser again.
+- **A knob's default:** hold **CLEAR** and turn the knob.
+- The synths go in MATERIAL and play from **MIDI notes on the track's channel**. The effects go in the other four slots. STEPS is a modulator: **MOD** + a shape button, then **triangle** and USER.
+- The **triangle** button on a plugin's page freezes VERB, CLOUD and FREEZE, and holds DELAY's loop.
+
+Picked by hand, a plugin's knobs show their minimum on the S-4's screen, since the S-4 starts every knob there. The plugins keep their own starting values anyway until you turn a knob; the first turn jumps the value to where the knob is.
+
+### In Build and Live
+
+- **Build** offers the plugins as **USER** devices in each slot, with every knob set to a sensible value. Writing the project to the S-4 installs the plugins it uses, so it opens with the knobs as you set them.
+- **Live** shows a plugin's knobs by name and turns them over MIDI. With a controller, keys you haven't learned play the picked track (**Play notes on the S-4**), so you can play the synths from s4tools.
+
+### When a plugin doesn't work
+
+**No USER in the menu, or the plugin isn't in the browser.** The experimental-mode file is missing, or the S-4 wasn't restarted after installing. Put the S-4 in storage mode and check **Plugins**, then switch the S-4 off and on.
+
+**A synth stays silent.** It plays only from MIDI notes on its track's channel (1–4 for tracks 1–4, unless the project sets others). If you've turned its Level, it jumped near 0 on the first turn: turn it up.
+
+**A project's plugins pass the sound through dry** and their page is blank. Experimental mode is off. Install the pack again, or put the file back, and restart.
+
+**STEPS doesn't move anything.** Picked by hand, its knobs start at their minimum, Amount included. Turn Amount up and set its BPM, or add it in Build, which sets every knob.
+
+**DELAY or STEPS is out of time.** No clock reaches a plugin on the S-4. Set its BPM knob to the project's tempo.
+
+**A plugin still sounds like the old version.** The S-4 keeps a loaded plugin until it restarts or the project is loaded again.
+
+**The S-4 clicks.** For about 20 seconds after it starts it does anyway. If it keeps clicking, take a plugin off the busiest track. The S-4's debug mode shows its load.
+
+---
+
+## 10. Settings
 
 The sliders button at the top right. The categories down the left side each open their own page; Settings opens on the one you used last.
 
@@ -290,13 +337,13 @@ The sliders button at the top right. The categories down the left side each open
 
 ---
 
-## 10. When things go wrong
+## 11. When things go wrong
 
-**No S-4 found** (yellow dot). The S-4 isn't plugged in, or another program holds its MIDI port. Close your DAW and other MIDI software, check the cable, and if needed choose the port under **Settings › MIDI ports › S-4 output**.
+**No S-4 found** (an empty ring on Settings). The S-4 isn't plugged in, or another program holds its MIDI port. Close your DAW and other MIDI software, check the cable, and if needed choose the port under **Settings › MIDI ports › S-4 output**.
 
-**MIDI blocked or missing** (yellow dot). The browser blocked MIDI. Allow it in the site settings (the icon left of the address), then press **Try again** in Settings. Firefox and Safari have no Web MIDI.
+**MIDI blocked or missing** (an empty ring on Settings). The browser blocked MIDI. Allow it in the site settings (the icon left of the address), then press **Try again** in Settings. Firefox and Safari have no Web MIDI.
 
-**The S-4 didn't reply** (yellow dot). The S-4 didn't answer a start or stop. This happens after it has dropped off USB: the browser can hold on to a dead connection that still looks alive. s4tools reopens MIDI by itself, so try once more; if it still fails, reload the page. Otherwise make sure the S-4 isn't in USB storage mode, plug it in again, or restart the browser.
+**The S-4 didn't reply** (an empty ring on Settings). The S-4 didn't answer a start or stop. This happens after it has dropped off USB: the browser can hold on to a dead connection that still looks alive. s4tools reopens MIDI by itself, so try once more; if it still fails, reload the page. Otherwise make sure the S-4 isn't in USB storage mode, plug it in again, or restart the browser.
 
 **Knobs do nothing.** Switch on CC CONTROL on the S-4, and check that the device pane names the device the S-4 really has.
 
@@ -314,11 +361,13 @@ The sliders button at the top right. The categories down the left side each open
 
 **Export can't find the S-4.** Put it in USB storage mode, then use **Project › Choose the S-4 folder…** and pick PROJECTS again.
 
+**A plugin is missing, silent or out of time.** See [When a plugin doesn't work](#when-a-plugin-doesnt-work).
+
 **A clip you deleted on the S-4 keeps coming back.** The S-4 can leave a deleted clip's file in the project and load it again. When you open such a project, the report says so and Build leaves the file out, so exporting the project under a new name fixes it. [More ways to fix it](ghost-clips.html).
 
 ---
 
-## 11. What it can't do
+## 12. What it can't do
 
 - **Read the S-4's knobs.** MIDI only goes one way for knobs, so Live shows what was sent, or the Build project's values with Follow the project on.
 - **Follow MAIN.** An S-4 project doesn't store it, so it stays where Live last set it.

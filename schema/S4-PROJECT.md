@@ -48,20 +48,20 @@ The project.json inside a <NAME>.s4project folder, as saved by the Torso S-4 (OS
 | `data.global_slots.mixer.modulator_mappings` | | object | Mix modulator routings: mix -> mix -> mixer parameter -> {modulator slot: route}. |
 | `data.global_slots.mixer.modulator_mappings.mix` | | object | Mixer targets. |
 | `data.global_slots.mixer.modulator_mappings.mix.mix` | | object | Mixer targets: level1, level2, level3, level4, pan1, pan2, pan3, pan4, cutoff1, cutoff2, cutoff3, cutoff4, compress_amount, main_level. |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.level1` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.level2` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.level3` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.level4` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.pan1` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.pan2` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.pan3` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.pan4` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.cutoff1` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.cutoff2` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.cutoff3` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.cutoff4` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.compress_amount` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.main_level` | | see [routes_mod](#routes-mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.level1` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.level2` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.level3` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.level4` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.pan1` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.pan2` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.pan3` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.pan4` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.cutoff1` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.cutoff2` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.cutoff3` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.cutoff4` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.compress_amount` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.main_level` | | see [routes_mod](#routes_mod) |  |
 | `data.global_slots.perform` | | object | PERFORM macro values. Empty: all at 0. |
 | `data.global_slots.perform.perform` | | object | Macros 1-8 and the action macros. |
 | `data.global_slots.perform.perform.macro1` | **MACRO 1** | number -1 to 1 <br>default `0` | Macro 1's value, -1 to +1, linear on its CC (45 + 1, channel 15), with UNIPOLAR, BIPOLAR or no routings (CAL4, CAL5). Its polarity on the screen follows its routings' modes; this field's mode is a leftover ("" or "unipolar") that does not decide it. |
@@ -103,35 +103,35 @@ The project.json inside a <NAME>.s4project folder, as saved by the Torso S-4 (OS
 | `data.global_slots.modulator2` | | see [modulator](#modulator) | Perform modulator 2 (routed onto the macros; default types RANDOM, RANDOM, WAVE, WAVE). |
 | `data.global_slots.modulator3` | | see [modulator](#modulator) | Perform modulator 3 (routed onto the macros; default types RANDOM, RANDOM, WAVE, WAVE). |
 | `data.global_slots.modulator4` | | see [modulator](#modulator) | Perform modulator 4 (routed onto the macros; default types RANDOM, RANDOM, WAVE, WAVE). |
-| `data.global_slots.track_mappings` |  | array[4] of see [macro_targets](#macro-targets) | Macro routings onto each track's parameters (T1-T4), the same in every scene. |
+| `data.global_slots.track_mappings` |  | array[4] of see [macro_targets](#routing-targets) | Macro routings onto each track's parameters (T1-T4), the same in every scene. |
 | `data.global_slots.mix_mappings` | | object | Macro routings onto the mixer: mix -> mix -> parameter -> {macro: route}. |
 | `data.global_slots.mix_mappings.mix` | | object | Mixer targets. |
 | `data.global_slots.mix_mappings.mix.mix` | | object | Mixer targets: level1, level2, level3, level4, pan1, pan2, pan3, pan4, cutoff1, cutoff2, cutoff3, cutoff4, compress_amount, main_level. |
-| `data.global_slots.mix_mappings.mix.mix.level1` | | see [routes_macro](#routes-macro) |  |
-| `data.global_slots.mix_mappings.mix.mix.level2` | | see [routes_macro](#routes-macro) |  |
-| `data.global_slots.mix_mappings.mix.mix.level3` | | see [routes_macro](#routes-macro) |  |
-| `data.global_slots.mix_mappings.mix.mix.level4` | | see [routes_macro](#routes-macro) |  |
-| `data.global_slots.mix_mappings.mix.mix.pan1` | | see [routes_macro](#routes-macro) |  |
-| `data.global_slots.mix_mappings.mix.mix.pan2` | | see [routes_macro](#routes-macro) |  |
-| `data.global_slots.mix_mappings.mix.mix.pan3` | | see [routes_macro](#routes-macro) |  |
-| `data.global_slots.mix_mappings.mix.mix.pan4` | | see [routes_macro](#routes-macro) |  |
-| `data.global_slots.mix_mappings.mix.mix.cutoff1` | | see [routes_macro](#routes-macro) |  |
-| `data.global_slots.mix_mappings.mix.mix.cutoff2` | | see [routes_macro](#routes-macro) |  |
-| `data.global_slots.mix_mappings.mix.mix.cutoff3` | | see [routes_macro](#routes-macro) |  |
-| `data.global_slots.mix_mappings.mix.mix.cutoff4` | | see [routes_macro](#routes-macro) |  |
-| `data.global_slots.mix_mappings.mix.mix.compress_amount` | | see [routes_macro](#routes-macro) |  |
-| `data.global_slots.mix_mappings.mix.mix.main_level` | | see [routes_macro](#routes-macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.level1` | | see [routes_macro](#routes_macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.level2` | | see [routes_macro](#routes_macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.level3` | | see [routes_macro](#routes_macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.level4` | | see [routes_macro](#routes_macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.pan1` | | see [routes_macro](#routes_macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.pan2` | | see [routes_macro](#routes_macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.pan3` | | see [routes_macro](#routes_macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.pan4` | | see [routes_macro](#routes_macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.cutoff1` | | see [routes_macro](#routes_macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.cutoff2` | | see [routes_macro](#routes_macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.cutoff3` | | see [routes_macro](#routes_macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.cutoff4` | | see [routes_macro](#routes_macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.compress_amount` | | see [routes_macro](#routes_macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.main_level` | | see [routes_macro](#routes_macro) |  |
 | `data.global_slots.modulator_mappings` | | object | Perform modulator routings onto the macros: perform -> perform -> macroN -> {modulator slot: route}. |
 | `data.global_slots.modulator_mappings.perform` | | object | Macro targets. |
 | `data.global_slots.modulator_mappings.perform.perform` | | object | MACRO 1-8. |
-| `data.global_slots.modulator_mappings.perform.perform.macro1` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.modulator_mappings.perform.perform.macro2` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.modulator_mappings.perform.perform.macro3` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.modulator_mappings.perform.perform.macro4` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.modulator_mappings.perform.perform.macro5` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.modulator_mappings.perform.perform.macro6` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.modulator_mappings.perform.perform.macro7` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.modulator_mappings.perform.perform.macro8` | | see [routes_mod](#routes-mod) |  |
+| `data.global_slots.modulator_mappings.perform.perform.macro1` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.modulator_mappings.perform.perform.macro2` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.modulator_mappings.perform.perform.macro3` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.modulator_mappings.perform.perform.macro4` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.modulator_mappings.perform.perform.macro5` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.modulator_mappings.perform.perform.macro6` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.modulator_mappings.perform.perform.macro7` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.modulator_mappings.perform.perform.macro8` | | see [routes_mod](#routes_mod) |  |
 | `data.global_slots.scene_list_state` | | object | CHAIN and LOCK per scene, keyed by the scene index as a string ("0"-"127"); scenes not listed are neither. |
 | `data.global_slots.scene_list_state.<key>` | | object | One scene. Keys match `^(\d|[1-9]\d|1[01]\d|12[0-7])$`. |
 | `data.global_slots.scene_list_state.<key>.is_chained` |  | boolean | CHAIN: the scene plays on into the next by RULE and CHANCE. |
@@ -184,21 +184,21 @@ One track of a scene (four per scene, T1-T4).
 | Field | On the S-4 | Values | Description |
 |---|---|---|---|
 | `track.material` | | object | MATERIAL slot: the sound source. The S-4 keeps the blocks of devices used before next to the active one. Samples are not inherited from the scene before: an empty track is silent (VERIFY2). |
-| `track.material.selected` |  | `0`, `1`, `2`, `4` | Active material: 0 = DISC, 1 = TAPE, 2 = POLY, 4 = BYPASS (live input through the track's effects). |
+| `track.material.selected` |  | `0`, `1`, `2`, `4` | Active material: 0 = DISC, 1 = TAPE, 2 = POLY, 4 = BYPASS (live input through the track's effects). Experimental mode only (device/user-plugins/README.md): 3 = USER (a plugin). Outside it the S-4 loads the device but the track passes the sound dry (2026-12-05). |
 | `track.material.disc` | | see [disc](#disc) |  |
 | `track.material.tape` | | see [tape](#tape) |  |
 | `track.material.poly` | | see [poly](#poly) |  |
 | `track.granular` | | object | GRANULAR slot (MOSAIC). Empty ({}): the S-4 keeps the previous scene's on / bypass state for this slot and resets the values to its defaults (VERIFY2); the app writes every slot out in full for that reason. A bypassed device keeps its settings. |
-| `track.granular.selected` |  | `0`, `2` | 0 = MOSAIC on, 2 = BYPASS (measured on the S-4). |
+| `track.granular.selected` |  | `0`, `2` | 0 = MOSAIC on, 2 = BYPASS (measured on the S-4). Experimental mode only (device/user-plugins/README.md): 1 = USER. Outside it the S-4 loads the device but the track passes the sound dry (2026-12-05). |
 | `track.granular.mosaic` | | see [mosaic](#mosaic) |  |
 | `track.filter` | | object | FILTER slot (RING). Empty ({}): the S-4 keeps the previous scene's on / bypass state for this slot and resets the values to its defaults (VERIFY2); the app writes every slot out in full for that reason. A bypassed device keeps its settings. |
-| `track.filter.selected` |  | `0`, `3` | 0 = RING on, 3 = BYPASS (measured on the S-4). |
+| `track.filter.selected` |  | `0`, `3` | 0 = RING on, 3 = BYPASS (measured on the S-4). Experimental mode only (device/user-plugins/README.md): 1 = MODES (key `modes`, a modal resonator), 2 = USER. Outside it the S-4 loads the device but the track passes the sound dry (2026-12-05). |
 | `track.filter.ring` | | see [ring](#ring) |  |
 | `track.color` | | object | COLOR slot (DEFORM). Empty ({}): the S-4 keeps the previous scene's on / bypass state for this slot and resets the values to its defaults (VERIFY2); the app writes every slot out in full for that reason. A bypassed device keeps its settings. |
-| `track.color.selected` |  | `0`, `2` | 0 = DEFORM on, 2 = BYPASS (measured on the S-4). |
+| `track.color.selected` |  | `0`, `2` | 0 = DEFORM on, 2 = BYPASS (measured on the S-4). Experimental mode only (device/user-plugins/README.md): 1 = USER. Outside it the S-4 loads the device but the track passes the sound dry (2026-12-05). |
 | `track.color.deform` | | see [deform](#deform) |  |
 | `track.space` | | object | SPACE slot (VAST). Empty ({}): the S-4 keeps the previous scene's on / bypass state for this slot and resets the values to its defaults (VERIFY2); the app writes every slot out in full for that reason. A bypassed device keeps its settings. |
-| `track.space.selected` |  | `0`, `2` | 0 = VAST on, 2 = BYPASS (measured on the S-4). |
+| `track.space.selected` |  | `0`, `2` | 0 = VAST on, 2 = BYPASS (measured on the S-4). Experimental mode only (device/user-plugins/README.md): 1 = USER. Outside it the S-4 loads the device but the track passes the sound dry (2026-12-05). |
 | `track.space.vast` | | see [vast](#vast) |  |
 | `track.modulator1` | | see [modulator](#modulator) | MOD 1. Empty ({}): the previous scene's modulator is carried over (and saved into this scene; VERIFY2). Default types per slot: RANDOM, RANDOM, WAVE, WAVE. |
 | `track.modulator2` | | see [modulator](#modulator) | MOD 2. Empty ({}): the previous scene's modulator is carried over (and saved into this scene; VERIFY2). Default types per slot: RANDOM, RANDOM, WAVE, WAVE. |
@@ -210,7 +210,7 @@ One track of a scene (four per scene, T1-T4).
 | `track.track_output.track_output.send2` | **SEND 2** | number -100 to 0 dB<br>default `-100` | Send into track 2's input in dB, -100 (off) to 0 (the highest value the S-4 allows). Verified: -6 dB into a track with input SENDS ONLY measures -6.00 dB (VERIFY). No MIDI CC reaches it. |
 | `track.track_output.track_output.send3` | **SEND 3** | number -100 to 0 dB<br>default `-100` | Send into track 3's input in dB, -100 (off) to 0 (the highest value the S-4 allows). Verified: -6 dB into a track with input SENDS ONLY measures -6.00 dB (VERIFY). No MIDI CC reaches it. |
 | `track.track_output.track_output.send4` | **SEND 4** | number -100 to 0 dB<br>default `-100` | Send into track 4's input in dB, -100 (off) to 0 (the highest value the S-4 allows). Verified: -6 dB into a track with input SENDS ONLY measures -6.00 dB (VERIFY). No MIDI CC reaches it. |
-| `track.modulator_mappings` | | see [mod_targets](#mod-targets) | This track's modulator routings (per scene). Verified: a WAVE routed to DISC SPEED moves the pitch by the amount x the target's full range (VERIFY5). |
+| `track.modulator_mappings` | | see [mod_targets](#routing-targets) | This track's modulator routings (per scene). Verified: a WAVE routed to DISC SPEED moves the pitch by the amount x the target's full range (VERIFY5). |
 
 ## disc
 
@@ -490,7 +490,7 @@ A modulator slot (track MOD 1-4, a mix modulator or a perform modulator).
 
 | Field | On the S-4 | Values | Description |
 |---|---|---|---|
-| `modulator.selected` |  | `0`, `1`, `2`, `4` | The type in this slot: 0 = WAVE, 1 = RANDOM, 2 = FOLLOW, 4 = ADSR (3 is not a type: the S-4 makes nothing of it). Missing: the slot's default type. The S-4 may keep an earlier type's block next to the active one. |
+| `modulator.selected` |  | `0`, `1`, `2`, `4` | The type in this slot: 0 = WAVE, 1 = RANDOM, 2 = FOLLOW, 4 = ADSR. Missing: the slot's default type. The S-4 may keep an earlier type's block next to the active one. Experimental mode only (device/user-plugins/README.md): 3 = BLEND (key `blend`), 5 = USER. Outside it the S-4 makes nothing of a 3 (measured). |
 | `modulator.wave` | | see [wave](#wave) |  |
 | `modulator.random` | | see [random](#random) |  |
 | `modulator.follow` | | see [follow](#follow) |  |
@@ -515,7 +515,7 @@ WAVE modulator values (the S-4's defaults where missing). x-cc is n in cc = 14 +
 | `wave.curve` | **CURVE**<br>CC 6 | number -1 to 1 ±<br>default `0` | Curve, -1 to +1. |
 | `wave.spread` | **SPREAD**<br>CC 7 | number -1 to 1 ±<br>default `0` | Stereo spread, -1 to +1. |
 | `wave.shape` | **SHAPE** | `0`, `1`, `2` <br>default `0` | SHAPE: 0 = SINE, 1 = TRIANGLE, 2 = SQUARE (measured on the pitch trace, read on the screen; VERIFY5). |
-| `wave.midi_trig` | **MIDI TRIG** | `0`, `1` <br>default `0` | Stored with every WAVE modulator, but the S-4 has no setting for it (checked on the screen, 2026-10-22). 0 in every save; kept as stored. |
+| `wave.midi_trig` | **MIDI TRIG** | `0`, `1` <br>default `0` | Stored with every WAVE modulator. The S-4 shows it (as MIDI on the modulator page) only in experimental mode (seen on RANDOM, 2026-12-05; device/user-plugins); probably restarts the modulator on a MIDI note, not measured. 0 in every save; kept as stored. |
 
 ## random
 
@@ -536,7 +536,7 @@ RANDOM modulator values (the S-4's defaults where missing). x-cc is n in cc = 14
 | `random.smoothing` | **SMOOTH**<br>CC 6 | number 0 to 1 %<br>default `0.001` | Smoothing, 0 to 1. A fresh RANDOM is at 0.001. |
 | `random.spread` | **SPREAD**<br>CC 7 | number -1 to 1 ±<br>default `0` | Stereo spread, -1 to +1. |
 | `random.buffer` |  | array[32] of number -1 to 1 | The random sequence: 32 numbers from -1 to 1. Written by the S-4 and kept as stored (float32); a new modulator gets random values. |
-| `random.midi_trig` | **MIDI TRIG** | `0`, `1` <br>default `0` | Stored with every RANDOM modulator, but the S-4 has no setting for it (checked on the screen, 2026-10-22). 0 in every save; kept as stored. |
+| `random.midi_trig` | **MIDI TRIG** | `0`, `1` <br>default `0` | Stored with every RANDOM modulator. The S-4 shows it (as MIDI on the modulator page) only in experimental mode (seen on RANDOM, 2026-12-05; device/user-plugins); probably restarts the modulator on a MIDI note, not measured. 0 in every save; kept as stored. |
 
 ## follow
 

@@ -28,7 +28,7 @@ If the bridge isn't running, `/bin/amidi` passes straight through, so the app op
 
 ## Install
 
-The folder is a Launcher package (`app.sh`, see the Launcher's `docs/app-format.md`): id `s4-midi-bridge`, type `library`, because it is a background service with no screen. The Launcher lists it under **Options › Installed libraries** and **Options › Boot services**, and it can be removed there.
+The folder is a Launcher package (`app.sh`, see the Launcher's `docs/app-format.md`): id `s4-midi-bridge`, type `library`, because it is a background service with no screen. The Launcher lists it under **Options â€º Installed libraries** and **Options â€º Boot services**, and it can be removed there.
 
 Copy the folder to the S-4 and run `install.sh` on it. With the Launcher installed, that runs `launcher-pkg install`; without it, the bridge goes into `/opt/s4tools/midi-bridge`. Either way the S-4 app restarts onto the bridge's ports, since it only picks its MIDI ports when it starts. It also replaces an older `/opt/s4tools` copy.
 
@@ -52,7 +52,7 @@ An OS update removes all of it, because it lives on the root filesystem.
 
 - **Off without removing:** create `/persistent/s4-midi-bridge.off`, then reboot.
 - **Off for one boot:** hold CTRL at power-on (Torso's recovery mode). The bridge doesn't start, and the app uses the real ports.
-- **Remove:** Launcher › Options › Installed libraries, or `/opt/launcher/bin/launcher-pkg remove s4-midi-bridge` (`sh /opt/s4tools/midi-bridge/uninstall.sh` without the Launcher). It also restarts the S-4 app on the real ports.
+- **Remove:** Launcher â€º Options â€º Installed libraries, or `/opt/launcher/bin/launcher-pkg remove s4-midi-bridge` (`sh /opt/s4tools/midi-bridge/uninstall.sh` without the Launcher). It also restarts the S-4 app on the real ports.
 - **Without feedback** (pass-through only): set `S4MB_ECHO=0` for the service.
 
 ## Test

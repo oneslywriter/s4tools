@@ -13,7 +13,9 @@
   const r6 = x => Math.round(x * 1e6) / 1e6;
   M.TYPES = Object.keys(P.MOD); // WAVE RANDOM FOLLOW ADSR
   M.DEFAULT_SLOTS = ['RANDOM', 'RANDOM', 'WAVE', 'WAVE']; // the S-4's modulator per slot (manual)
+  // USER: a plugin (user.js), its values in the block's `user`
   M.typeOf = (blk, slot) => {
+    if (blk && blk.selected === S4.user.SEL.mod) return 'USER';
     const t = blk && blk.selected != null ? M.TYPES.find(k => P.MOD[k].selected === blk.selected) : null;
     return t || M.DEFAULT_SLOTS[slot];
   };
@@ -28,7 +30,9 @@
   }
   // the values block of a live modulator block (made with the slot's type and defaults when needed)
   M.ensure = (blk, slot) => {
-    const type = M.typeOf(blk, slot), key = P.MOD[type].key;
+    const type = M.typeOf(blk, slot);
+    if (type === 'USER') return blk.user || (blk.user = {});
+    const key = P.MOD[type].key;
     if (blk.selected == null) blk.selected = P.MOD[type].selected;
     return blk[key] || (blk[key] = fresh(type));
   };
@@ -66,14 +70,24 @@
       ['decay', 'DECAY'], ['sustain', 'SUSTAIN'], ['curve', 'CURVE'], ['velocity', 'VELOCITY'], ['filter_amount', 'FLTR AMOUNT'], ['filter_shape', 'FLTR SHAPE']],
   };
   // a track's targets: its material's parameters, the effects, the sends and its modulators' values.
-  // modType(n): the type in modulator slot n (1-4).
-  M.trackTargets = (device, modType) => {
-    const out = [];
+  // modType(n): the type in modulator slot n (1-4). user: the track's USER devices, { slot: its `user` block }: a
+  // plugin's knobs in place of the slot's own device (mapped as slot.user.paramN, seen working on the S-4).
+  M.trackTargets = (device, modType, user) => {
+    const out = [], U = S4.user;
+    const plugin = slot => {
+      const id = U.idOf(user[slot]), name = U.name(id);
+      for (const c of U.knobs(id, slot)) out.push({ group: `${S4.SLOT_LABEL[slot]} · ${name}`, path: [slot, 'user', 'param' + c.n], label: `${name} ${c.label}` });
+    };
+    if (device === 'USER' && user && user.material) plugin('material');
     for (const [k, l] of MAT[device] || []) out.push({ group: device, path: ['material', device.toLowerCase(), k], label: `${device} ${l}` });
-    for (const [dev, d] of Object.entries(P.DEV)) for (const sp of d.params) out.push({ group: dev, path: [d.slot, d.key, sp.key], label: `${dev} ${sp.label}` });
+    for (const [dev, d] of Object.entries(P.DEV)) {
+      if (user && user[d.slot]) plugin(d.slot);
+      else for (const sp of d.params) out.push({ group: dev, path: [d.slot, d.key, sp.key], label: `${dev} ${sp.label}` });
+    }
     for (let n = 1; n <= 4; n++) out.push({ group: 'SENDS', path: ['track_output', 'track_output', 'send' + n], label: `SEND TO T${n}` });
     for (let n = 1; n <= 4; n++) {
       const t = modType(n);
+      if (!P.MOD[t]) continue; // a USER modulator's knobs: not known to work as targets
       for (const sp of P.MOD[t].params) out.push({ group: `MOD ${n}`, path: ['modulator' + n, P.MOD[t].key, sp.key], label: `MOD ${n} ${t} ${sp.label}` });
     }
     return out;
@@ -108,7 +122,7 @@
       e.stopPropagation();
       S4.menu(b, sp.modes.map(x => ({ label: x.label, value: x.id, checked: x.id === mode, hint: x.curve || x.unit ? 'other units' : null })), onPick);
     });
-    return h('span', null, b, ' ' + sp.label);
+    return h('span', null, sp.label + ' ', b);
   };
   const routeMode = [{ label: 'UNI', value: 1 }, { label: 'BI', value: 0 }];
   // One routing per row: target, amount, unipolar / bipolar, remove.
@@ -148,12 +162,13 @@
 
   /**
    * Editor for 4 modulator slots.
-   * o: { sel: { n }, peek(n) -> block | null, edit(n) -> live block, routes, changed(), rerender(), note? }
+   * o: { sel: { n }, peek(n) -> block | null, edit(n) -> live block, routes, changed(), rerender(), note?,
+   *      user: offer USER (a plugin) }
    */
   M.editor = function (o) {
     const n = o.sel.n || 1;
     const blk = o.peek(n) || {}, type = M.typeOf(blk, n - 1), def = P.MOD[type];
-    const vals = blk[def.key] || null;
+    const vals = def ? blk[def.key] || null : null;
     const modeOf = sp => (vals && vals[sp.key] && vals[sp.key].mode) || '';
     const valOf = sp => (vals && vals[sp.key] && typeof vals[sp.key].value === 'number' ? vals[sp.key].value : P.inMode(sp, modeOf(sp)).def);
     const live = () => M.ensure(o.edit(n), n - 1);
@@ -168,7 +183,19 @@
         v => { live().shape = { value: v }; o.changed(); }, 'mini'));
     }
     if (type === 'FOLLOW') extras.push(toggle('stereo_input', 'STEREO', 'Follows left and right on their own'));
-    const knobs = def.params.map(sp => {
+    const U = S4.user, uid = type === 'USER' ? U.idOf(blk.user) : '';
+    if (type === 'USER') {
+      const pick = h('button', { class: 'btn sm', title: 'The plugin in this modulator slot' }, uid ? U.name(uid) : 'No plugin', S4.icon('chev'));
+      pick.onclick = () => S4.menu(pick, U.items('mod', uid), v => {
+        const b = o.edit(n), id = v.slice(5);
+        b.selected = U.SEL.mod;
+        if (U.idOf(b.user) !== id) b.user = U.block(id);
+        o.changed();
+        o.rerender();
+      });
+      extras.push(pick);
+    }
+    const knobs = type === 'USER' ? U.editor({ slot: 'mod', peek: () => (o.peek(n) || {}).user, edit: () => M.ensure(o.edit(n), n - 1), changed: o.changed }) : def.params.map(sp => {
       const mode = modeOf(sp), ms = P.inMode(sp, mode);
       return S4.knob(Object.assign(P.fader(ms, () => valOf(sp), v => {
         live()[sp.key] = V(ms.int ? Math.round(v) : r6(v), mode);
@@ -185,16 +212,23 @@
     return h('div', { class: 'mod-ed' },
       S4.seg([1, 2, 3, 4].map(k => ({ label: `MOD ${k}`, value: k })), n, v => { o.sel.n = v; o.rerender(); }, 'mini wide mod-slots'),
       h('div', { class: 'mod-top' },
-        S4.seg(M.TYPES.map(t => ({ label: t, value: t })), type, v => {
+        S4.seg(M.TYPES.concat(o.user || type === 'USER' ? ['USER'] : []).map(t => ({ label: t, value: t })), type, v => {
           const b = o.edit(n);
-          b.selected = P.MOD[v].selected;
-          if (!b[P.MOD[v].key]) b[P.MOD[v].key] = fresh(v);
+          if (v === 'USER') {
+            // the pack's modulator (S4T STEPS) at its defaults, unless the slot keeps a plugin already
+            b.selected = U.SEL.mod;
+            const p = S4.pack.forSlot('mod')[0];
+            if (!U.idOf(b.user)) b.user = p ? U.block(p.id) : {};
+          } else {
+            b.selected = P.MOD[v].selected;
+            if (!b[P.MOD[v].key]) b[P.MOD[v].key] = fresh(v);
+          }
           o.changed();
           o.rerender();
         }, 'mini'),
         ...extras,
         o.note ? h('span', { class: 'lbl dimmer', title: o.note }, o.note) : null),
-      h('div', { class: 'kgrid' }, knobs),
+      type === 'USER' ? knobs : h('div', { class: 'kgrid' }, knobs),
       routeList(o.routes, String(n - 1), o.changed, o.rerender));
   };
 })(window.S4);

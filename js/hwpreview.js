@@ -185,13 +185,16 @@
   //   Each effect: its values when on; the S-4's defaults when not set (as the export leaves it); its wet(s) at
   //   0 when bypassed (MIDI can't bypass a device; the export does).
   //   A device set in a project imported before exact values, and not touched here, is left alone.
+  //   A plugin (USER, user.js): its knobs, on the slot's CCs, for the S-4 to have that plugin there.
   // Only values that differ from what the app last sent (Live's copy of the S-4) go out, unless
   // forced; that copy is updated too, so the Live view follows.
-  const DEV = S4.params.DEV;
+  const DEV = S4.params.DEV, U = S4.user;
+  const userOf = (tr, slot) => (tr.user && tr.user[slot]) || null;
   function wanted(tr) {
     const out = [];
     for (const [dev, d] of Object.entries(DEV)) {
-      const e = tr.fx && tr.fx[dev], slot = d.slot;
+      const e = tr.fx && tr.fx[dev], slot = d.slot, ub = userOf(tr, slot);
+      if (ub) { U.knobs(U.idOf(ub), slot).forEach(c => out.push([slot, U.CC0[slot] + c.n - 1, U.toCC(c, U.value(ub, c))])); continue; }
       if (!e && tr.s4raw && tr.s4raw[slot] && Object.keys(tr.s4raw[slot]).length) continue;
       // a value in a mode goes out on that mode's curve (the S-4 reads it in whatever mode it has itself)
       if (e && e.on) d.params.forEach(sp => {
@@ -209,11 +212,17 @@
   HW.pushTrack = function (t, tr, force) {
     if (!tr) return 0;
     const st = S4.state.tracks[t], bytes = [], fresh = new Set();
-    for (const [dev, d] of Object.entries(DEV)) if (tr.fx && tr.fx[dev] && tr.fx[dev].on && !full.has(t + '.' + d.slot)) fresh.add(d.slot);
+    // Live addresses a slot by its current device; Build only uses the S-4's defaults, or a plugin. A slot that
+    // changes device here starts afresh too.
+    const want = slot => { const ub = userOf(tr, slot); return ub ? 'USER:' + U.idOf(ub) : { space: 'VAST', granular: 'MOSAIC', filter: 'RING', color: 'DEFORM' }[slot]; };
+    const has = slot => (st.devices[slot] === 'USER' ? 'USER:' + S4.ctl.plugin(t, slot) : st.devices[slot]);
+    for (const [dev, d] of Object.entries(DEV)) {
+      if (want(d.slot) !== has(d.slot)) full.delete(t + '.' + d.slot);
+      if ((userOf(tr, d.slot) || (tr.fx && tr.fx[dev] && tr.fx[dev].on)) && !full.has(t + '.' + d.slot)) fresh.add(d.slot);
+    }
     for (const [slot, cc, v] of wanted(tr)) {
-      // Live addresses a slot by its current device; Build only uses the S-4's defaults
-      const dev = { space: 'VAST', granular: 'MOSAIC', filter: 'RING', color: 'DEFORM' }[slot];
-      if (st.devices[slot] !== dev) S4.ctl.setDevice(t, slot, dev);
+      const w = want(slot);
+      if (w !== has(slot)) { if (w.startsWith('USER:')) S4.ctl.setUser(t, slot, w.slice(5)); else S4.ctl.setDevice(t, slot, w); }
       const id = `p.${t}.${slot}.${cc}`;
       if (!force && !fresh.has(slot) && S4.ctl.get(id) === v) continue;
       S4.ctl.set(id, v, { send: false, force: true, src: 'build' });

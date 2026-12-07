@@ -194,6 +194,12 @@ Imported, the S-4's own SAMPLE END / TRACK 2 save shows as such and exports unch
 
   So the tape starts 45 ms into the sound, already at -13 dB. About 11 ms of that is before the REC goes out (the rise to the threshold and the rest of Chrome's 10 ms block); the rest is the audio reaching the PC, the note reaching the S-4 and the S-4 starting to record, which the app can't shorten. One take, so expect a few ms either way. A PC take with pre-roll keeps the whole sound.
 
+## Threshold REC from inside the S-4 (2026-12-06)
+
+- **Without pre-roll, takes start 3-26 ms into the sound, against about 45 ms from the PC. With an 8-period pre-roll (`--delay 42`), all 14 takes had the whole sound, starting 11-39 ms before it.** `device/thresh/s4-thresh` ran on the S-4. Test hits were played into a track inside JACK (`jackhit.py`, no cable), and the REC went to that track through the MIDI bridge's virtual port. The projects weren't saved, so the takes were read back from the track's output while the tape played them (`thresh_check.py --find`). 24 takes on S4T THRESH and S4T THRESH4 (a TAPE on every track), both builds.
+- The S-4 starts recording 1-6 periods after the period in which the sound crossed the threshold, always about 20 frames before a period boundary, fading in over 1-2 ms. That delay is the app's: timed from its log (`reclat.py`), it acts on a REC note 1.2-24.6 ms after it's sent (40 taps, median 12.4 ms). The C build sends REC about 2 ms sooner, which doesn't change that, but its callback costs about 20 µs against Python's 0.5 ms; Python caused 26-98 xruns per run. Details: [device/thresh](device/thresh/README.md).
+- A take plays back as its input through a fixed linear filter: about -1 dB below 1 kHz, 5-7 dB down from 1.5 to 15 kHz, and a steep low-pass above 16 kHz (-20 dB at 19 kHz).
+
 ## Calibration round 4: the CC curves Live lacked (2026-10-22)
 
 **S4T CAL4** (`tools/cal4_build.js`) has 32 scenes of a 4 s, 220 Hz sine (8 beats at 120 BPM), with the material in each tempo and speed mode. `tools/cal4_send.js` set one or two parameters per track over MIDI, scene by scene, at CC 0, 18, 36, 54, 73, 91, 109 and 127. It then set the mixer, COMPRESS, MAIN and macros 1–8, and the S-4 saved the project. `tools/cal4_fit.py` checks each curve against the saved project.json: every value matches to float precision. x = CC / 127.
@@ -225,6 +231,14 @@ Fed back into Live (`S4.follow.apply` on the imported save), every followed CC g
 
 - **TAPE LENGTH follows the tempo.** At 90 BPM it goes from 1 to 11 bars (4–44 beats), not 15. The knob runs from 1 bar to the 30 s a TAPE holds, here 11.25 bars, and rounds to whole bars: round(1 + x · (B − 1)) bars, B = 30 s in bars at the project tempo. That fits all 36 points at 90 BPM and the 8 of round 4 at 120 BPM (B = 15). A range of whole bars only (1 + round(10x)) misses 4 of the step edges.
 - **Macros map the same with routings.** UNIPOLAR, BIPOLAR or none, CC 0–127 sets −1 to +1 (CC 0, 32, 64, 96 gave −1, −0.496, 0.008, 0.512 on the UNIPOLAR ones). The routings were still there in the saved file.
+
+## A CC on a plugin's knob (2026-12-07)
+
+S4T PROBE on T2's COLOR slot (channel 2, knobs on CC 94-96), sent CCs from inside the S-4 through the MIDI bridge's virtual port as if over USB; the patch printed each value it got to the app's log.
+
+- **Linear over the range:** Rate (1-20 Hz) read 5.787 at CC 32, 10.575 at CC 64 and 20 at CC 127, min + (max - min) · CC / 127.
+- **Not rounded to a stepped choice:** Shape (three states) read 0.3307, 0.6614, 1.00787 and 2 at CC 21, 42, 64 and 127, (CC / 127) · 2. No CC lands exactly on the middle state, so a plugin must round; the pack's plugins do ([device/user-plugins](device/user-plugins/README.md#midi-ccs)).
+- **`curve` k is exponential, `step` is ignored:** Level (0-1, step 0.1, curve 2) read 0.2723 at CC 64 and 0.5533 at CC 96, (e^(2x) - 1) / (e^2 - 1) with x = CC / 127.
 
 ## Not verified on the S-4
 

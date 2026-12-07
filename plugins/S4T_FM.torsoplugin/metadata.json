@@ -1,0 +1,6 @@
+{
+  "name": "S4T FM",
+  "creator": "s4tools",
+  "description": "FM synth for MATERIAL, played from MIDI. 16 knobs.",
+  "main_plugin_file": "S4T_FM.pd"
+}

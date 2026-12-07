@@ -1,0 +1,6 @@
+{
+  "name": "S4T CLAPPROBE",
+  "creator": "s4tools",
+  "description": "Synced tremolo (1 Rate, 2 Depth, 3 Sync, 4 Gain) and a probe of the S-4 CLAP host: logs to /tmp/s4t_clapprobe.log.",
+  "main_plugin_file": "S4T_CLAPPROBE.clap"
+}

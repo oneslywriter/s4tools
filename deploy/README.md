@@ -2,6 +2,7 @@
 
 Every push to `main` uploads the site to a web host over FTPS: [.github/workflows/deploy.yml](../.github/workflows/deploy.yml). It sends only what the site needs:
 - `index.html`, `css/` and `js/`;
+- `plugins/`, the plugin pack the Plugins view installs (its `pack.json` and each plugin's folder);
 - `docs/guide.html`, `docs/GUIDE.md` and `docs/ghost-clips.html`;
 - `LICENSE`;
 - [htaccess](htaccess), uploaded as `.htaccess` (for Apache-style hosts);

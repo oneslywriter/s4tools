@@ -1,0 +1,6 @@
+{
+  "name": "S4T SHIFT",
+  "creator": "s4tools",
+  "description": "Pitch shifter with feedback (shimmer). 1 Pitch, 2 Fine, 3 Window, 4 Feedback, 5 Mix.",
+  "main_plugin_file": "S4T_SHIFT.pd"
+}

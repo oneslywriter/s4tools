@@ -8,17 +8,46 @@ What's still open, then what's done. The S-4 project format is documented in [sc
 
 1. **Play on, by ear:** the S-4's main out, and its tracks with all four in BYPASS. Both only tested silently so far.
 2. **Why ghost clips happen:** load a clip, save, delete it, save, then look in the project folder (storage mode). If the file stays and the clip comes back on reload, both halves of the explanation hold (the save leaves the file, the load goes by file name), and it makes a bug report for Torso.
+3. **Projects on a stick, threshold REC on the S-4:** test kits are on the S-4 (2026-12-05); the steps are in [docs/S4-IDEAS.md](docs/S4-IDEAS.md#tests-that-need-hands-on-the-s-4). User plugins and the hidden devices are answered: they work in experimental mode ([device/user-plugins](device/user-plugins/README.md)).
+
+### Release: what is left
+
+The release items of 2026-12-06 are done (see Done, 2026-12-07). Before it goes out:
+
+1. **Install on the real drive:** Install and Check in the Plugins view, in Chrome, with the S-4 in USB storage mode, then a restart and a pick on the S-4. The selftest covers both against a folder in memory; the built-in test browser has no folder access.
+2. **The demo video:** made by tools/demo_video.html (tools/uploads/s4tools-demo.webm, 2:35). Upload it, then link it from the README and the Plugins view.
+3. **main and the site:** merge `s4-experiments` (or the stages below) and let the deploy run; add the Ko-fi link to every page with the SITE_SNIPPET secret.
 
 ### To do
 
-1. **Calibration round 6**, to finish the CC reference: the mixer's and Perform's own modulators, TAPE LENGTH on grids other than 1/1 and in FREE, and MAIN (not stored in a project: measure it from the audio with the recorder).
-2. **A summary of the site's access logs** (visitors, session lengths from the version.json checks, guide reads, Build's stretch use), once archived logs exist. Kept out of the repo.
+1. **Release, free and in stages** (decided 2026-12-06: selling plugins now would earn next to nothing; getting them out matters more). The `s4-experiments` branch is too much for one release, so each stage stands alone, newest risk last:
+   1. **The plugin pack:** the S4T effects and synths as a zip (no test plugins: PROBE, LAB, LFO, MODPROBE, CLAPPROBE), installed by hand in USB storage mode with no SSH: the experimental-mode file and the folders in `PLUGINS`. A short user guide: picking (CTRL + double press, select knob), swapping (CLEAR + triangle), defaults (CLEAR + knob), MIDI channels, CPU and clicks, known issues. MIT, like the repo; Freeverb is public domain and Pd's examples BSD. A page on the site.
+   2. **The format notes and the kit** for people making their own: device/user-plugins/README.md as a stand-alone write-up, `pdpatch.py`, `make_plugins.py`, `pdtest.py`, `jackload.py`. The two Torso bug reports (CLAP knobs get 0; a pick ignores the declared defaults) go to Torso first or alongside.
+   3. **s4tools features** that build on them, merged to main one at a time: the Plugins view, then USER devices in Build and Live (done on `s4-experiments`, 2026-12-07).
+   4. **The tools that need SSH** (MIDI bridge, threshold REC on the S-4, autobackup, stick projects), last: they change the S-4's root filesystem, so each needs its safety notes and an uninstall.
+2. **Calibration round 6**, to finish the CC reference: the mixer's and Perform's own modulators, TAPE LENGTH on grids other than 1/1 and in FREE, and MAIN (not stored in a project: measure it from the audio with the recorder).
+3. **A summary of the site's access logs** (visitors, session lengths from the version.json checks, guide reads, Build's stretch use), once archived logs exist. Kept out of the repo.
 
 ### Keep in mind
 
 - **Dead MIDI port:** whether the app's fresh MIDI access (after an unanswered START / STOP) revives a dead port. Reloading the page fixed it both times it was seen (2026-10-16). On 2026-10-21 a USB storage mode round trip and a cable replug both left the port working, so it couldn't be tried. On 2026-10-22, after two storage-mode round trips, the S-4 came back without its audio and then dropped off USB altogether; a power cycle fixed it. A controlled run afterwards (idle, MIDI, its audio input, its 10-channel output, 10 output reopenings, 14 count-ins) never dropped it, so storage mode is the likely trigger.
 
+### Ideas
+
+1. **More from the S-4, and more s4tools on it** ([docs/S4-IDEAS.md](docs/S4-IDEAS.md)): USER plugins and the hidden devices from Build, threshold REC from the S-4 itself (2-8 ms instead of ~45 ms), projects on a USB stick, s4tools over Wi-Fi, control maps without a computer, network MIDI, stems recorded on the S-4, projects as sound packs.
+
 ## Done
+
+- **2026-12-07, the design pass** ([docs/DESIGN.md](docs/DESIGN.md)): the app takes the S-4 screen's measured colours (Black is its exact palette), one accent per theme plus a red for errors, lighter type, filled for on and a ring for off, and a new mark (the four track keys); the Plugins view draws its steps as a chain; the guide follows Torso's pages. The README picture and the demo video were made again from the new look. The video's stills are now 1920 x 1080 (they were 1254 x 620, stretched to fit), and the S-4's debug line no longer shows through while its screens fade in. tools/selftest.js: 1435 checks pass; the same 2 fail.
+- **2026-12-07, drum machine mode** tried on the S-4 and put back: one empty file turns it on, nothing on the system partition changes, and on OS 2.2.0 it changes nothing you can see ([docs/S4-DEVICE-MAP.md](docs/S4-DEVICE-MAP.md), §7).
+- **2026-12-07, the plugin release:**
+  - **The Plugins view** (js/plugins.js, js/pack.js, plugins/pack.json): the pack onto the S-4's drive in USB storage mode with the experimental-mode file, or as a zip; each plugin installed, with an update or missing; a card per plugin with its knobs, its own picture drawn live from its .glsl, and **Listen**, a demo rendered on the S-4 by the plugin itself (device/user-plugins/make_demos.sh, plugins/demos/).
+  - **USER devices in Build and Live:** any plugin in any slot, STEPS in the modulators, every knob stored at its default, export writes the plugins with the project; Live follows them, names their knobs and sends their CCs. The MIDI channel footers are gone from Live.
+  - **Pictures** in one style, raw knob units normalised from each plugin's declared range, checked on the S-4 (screenshots of all 15 pages). SHIFT's feedback no longer runs away (a Hann window), WAVE is 3 dB quieter.
+  - **README** with Ko-fi at the top, two pictures and credits (s4launcher, Freeverb, Pd); docs/FEATURES.md lists everything the project adds; the guide covers plugins in each view.
+  - **A CC on a plugin's knob,** measured with S4T PROBE: linear over the knob's range and not rounded to its steps (CC 64 on a choice of three gives 1.008), a `curve` knob exponential. The pack's plugins now round their stepped knobs themselves, so a CC or a modulator can no longer leave DELAY's Div, FM's Ratio, WAVE's Table or STEPS' Div between two choices; Live's numbers match.
+  - **A demo video,** 2:35: each plugin with its own sound and picture, the S-4's screens, the app; tools/demo_video.html makes it in the browser.
+  - tools/selftest.js: 1426 checks pass at 1440 x 900; the 2 that fail need the /ext/ sample folders and the real S4T_VERIFY5.zip.
 
 - **2026-12-04, Live in three panes:** the tracks, the picked device's knobs and the macros side by side. Each pane folds to a strip and opens again from it (a tile click opens the device pane), one always stays open, and the grips between open panes share the width (drag, arrow keys, double-click to even out); the layout is remembered. The macros pane replaces the MACROS button, the scene moved into the page header and the master into the tracks' head. The macros start folded under 1600 px wide.
 - **2026-10-12 to 10-14:** first hardware tests (S4T TEST to TEST4: DISC sync and free tempo, TAPE, POLY, level, pan, mixer, key shifting). The TST re-saves showed sends, device bypass, ADSR, scenes, mixer, Perform, config fields and the modes TST used. Bugs found with them, all fixed: bypassed effects showing as on, TAPE FREE length in seconds, the empty-TAPE warning, tape / POLY file names from `scene_index` / `track_index`, scenes without a sample being dropped.

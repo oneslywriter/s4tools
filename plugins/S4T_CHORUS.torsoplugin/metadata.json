@@ -1,0 +1,6 @@
+{
+  "name": "S4T CHORUS",
+  "creator": "s4tools",
+  "description": "Stereo chorus. 1 Rate, 2 Depth, 3 Width, 4 Mix.",
+  "main_plugin_file": "S4T_CHORUS.pd"
+}

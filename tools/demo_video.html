@@ -1,0 +1,550 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>demo_video: the s4tools demo video</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&display=swap">
+<!--
+  Makes the s4tools demo video: 1920 x 1080, 30 fps, WebM (VP9 and Opus), frame by frame in the browser with WebCodecs
+  (Chrome or Edge), so nothing plays aloud and nothing needs installing. Serve the repo with tools/devserver.py. Inputs,
+  in tools/uploads/ (not in the repo):
+    demos/<name>.wav       the plugins' demos, from device/user-plugins/make_demos.sh
+    video/s4/<NAME>.png    each plugin's page on the S-4 (device/panel-shim/screenshot.py OUT.png - -full), e.g. CHORUS.png
+    video/app_*.png        stills of s4tools at 1920 x 1080 (plugins_top, plugins_fx, build, live, learn)
+  The pictures are the plugins' own .glsl from plugins/, moved by their demo sound as the S-4 moves them.
+  /tools/demo_video.html PUTs the video to tools/uploads/s4tools-demo.webm; ?preview=12,40.5 saves those frames as PNGs.
+-->
+<style>
+  body { margin: 0; background: #111; color: #bbb; font: 13px monospace; }
+  canvas { display: block; width: 960px; height: 540px; }
+  pre { margin: 0; padding: 8px; }
+</style>
+<canvas id="cv" width="1920" height="1080"></canvas>
+<pre id="log"></pre>
+<script>
+'use strict';
+const W = 1920, H = 1080, FPS = 30, SR = 48000;
+const MONO = '"IBM Plex Mono"', SANS = '"IBM Plex Sans"';
+const INK = '#e8e8e8', MUTE = '#8c8c8c', FAINT = '#5c5c5c';
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const log = s => { document.getElementById('log').textContent += s + '\n'; };
+window.progress = 'loading';
+
+// ---------- the plugins' demos, as make_demos.sh plays them: the sound, the part shown, the knobs it sets ----------
+// set: "Label=value@seconds ..."; an effect plays dry until 4 s (Mix 0, or TREMOLO's Depth 0), then its wet settings.
+const ORDER = ['S4T_SYNTH', 'S4T_WAVE', 'S4T_FM', 'S4T_DRUM', 'S4T_VERB', 'S4T_DELAY', 'S4T_CLOUD', 'S4T_SHIFT', 'S4T_CHORUS',
+  'S4T_TAPE', 'S4T_CRUSH', 'S4T_COMB', 'S4T_RING', 'S4T_FREEZE', 'S4T_TREMOLO'];
+const DEMOS = {
+  S4T_SYNTH: { wav: 'synth', note: 'Am, F, C, G from MIDI notes' },
+  S4T_WAVE: { wav: 'wave', set: 'Position=0@0.1 Position=0.15@1 Position=0.3@2 Position=0.45@3 Position=0.6@4 Position=0.75@5', note: 'Position sweeps the bank' },
+  S4T_FM: { wav: 'fm', set: 'Ratio=4@0 Index=0.5@0' },
+  S4T_DRUM: { wav: 'drums', note: 'Kick on C, snare on D, hats on F# and A#' },
+  S4T_VERB: { wav: 'verb', wet: 'Mix=0.45 Size=0.85 Damp=0.4' },
+  S4T_DELAY: { wav: 'delay', wet: 'Mix=0.45 Div=3 Feedback=0.6 Ping=1' },
+  S4T_CLOUD: { wav: 'cloud', wet: 'Mix=0.8 Density=25 Size=180 Spray=0.5 Pitch=12 Width=1' },
+  S4T_SHIFT: { wav: 'shift', wet: 'Mix=0.6 Pitch=12 Feedback=0.6 Window=80' },
+  S4T_CHORUS: { wav: 'chorus', wet: 'Mix=0.6 Rate=0.8 Depth=0.8' },
+  S4T_TAPE: { wav: 'tape', wet: 'Mix=1 Wow=0.7 Flutter=0.5 Drive=0.6 Tone=0.4' },
+  S4T_CRUSH: { wav: 'crush', wet: 'Mix=1 Bits=5 Down=6 Drive=6' },
+  S4T_COMB: { wav: 'comb', wet: 'Mix=0.8 Feedback=0.95 Damp=0.15', note: 'its note played from MIDI' },
+  S4T_RING: { wav: 'ring', wet: 'Mix=0.8 Note=50' },
+  S4T_FREEZE: { wav: 'freeze', wet: 'Mix=1 Length=125', act: [5, 7, 'FREEZE'] },
+  S4T_TREMOLO: { wav: 'tremolo', wet: 'Depth=1 Rate=6', dry: 'Depth=0' },
+};
+const INST = { from: 0, len: 5.5 }, FX = { from: 2.5, len: 6, wetAt: 4 };
+const parseSet = s => (s || '').split(/\s+/).filter(Boolean).map(x => { const [lv, at] = x.split('@'); const [label, v] = lv.split('='); return { label, v: +v, at: at == null ? 0 : +at }; });
+
+// ---------- loading ----------
+const P = {}, BUF = {}, IMG = {};
+async function load() {
+  await Promise.all([`400 40px ${MONO}`, `500 40px ${MONO}`, `400 40px ${SANS}`, `500 40px ${SANS}`].map(f => document.fonts.load(f)));
+  const pack = await (await fetch('/plugins/pack.json', { cache: 'no-cache' })).json();
+  pack.plugins.forEach(p => { P[p.id] = p; });
+  const dec = new OfflineAudioContext(2, 1, SR);
+  for (const n of ['drums', 'synth', 'wave', 'fm', ...ORDER.slice(4).map(id => DEMOS[id].wav)]) {
+    if (BUF[n]) continue;
+    BUF[n] = await dec.decodeAudioData(await (await fetch(`/tools/uploads/demos/${n}.wav`, { cache: 'no-cache' })).arrayBuffer());
+  }
+  const img = async (key, url) => { const i = new Image(); i.src = url; await i.decode(); IMG[key] = i; };
+  await Promise.all([
+    ...ORDER.map(id => img('s4/' + id, `/tools/uploads/video/s4/${id.slice(4)}.png`)),
+    ...['plugins_top', 'plugins_fx', 'build', 'live', 'learn'].map(n => img(n, `/tools/uploads/video/app_${n}.png`)),
+  ]);
+  for (const id of ORDER) await shaderFor(id);
+}
+
+// ---------- the pictures: each plugin's .glsl, as the S-4 runs it ----------
+const PW = 1536, PH = 504; // 960 x 315, the S-4's picture, at 1.6x
+const glc = document.createElement('canvas');
+glc.width = PW; glc.height = PH;
+const gl = glc.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false });
+const PROG = {};
+function compile(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+async function shaderFor(id) {
+  const src = await (await fetch(`/plugins/${id}.torsoplugin/${id}.glsl`, { cache: 'no-cache' })).text();
+  const vs = compile(gl.VERTEX_SHADER, '#version 300 es\nout vec2 uv;\nvoid main() {\n  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n  uv = p;\n  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n}\n');
+  const fs = compile(gl.FRAGMENT_SHADER, '#version 300 es\nprecision highp float;\n' + src.replace(/^\s*#version[^\n]*\n/, ''));
+  const pr = gl.createProgram();
+  gl.attachShader(pr, vs);
+  gl.attachShader(pr, fs);
+  gl.linkProgram(pr);
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+  const u = n => gl.getUniformLocation(pr, n);
+  PROG[id] = { pr, res: u('resolution'), amp: u('amplitude'), en: u('energy'), time: u('time'), p: Array.from({ length: 16 }, (_, i) => u('param' + (i + 1))) };
+}
+function picture(id, t, amp, en, params) {
+  const g = PROG[id];
+  gl.viewport(0, 0, PW, PH);
+  gl.useProgram(g.pr);
+  gl.uniform2f(g.res, PW, PH);
+  gl.uniform1f(g.amp, amp);
+  gl.uniform1f(g.en, en);
+  gl.uniform1f(g.time, t);
+  for (let i = 0; i < 16; i++) if (g.p[i]) gl.uniform1f(g.p[i], params[i] || 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  return glc;
+}
+// the level the S-4 would give the picture: the sound's RMS over about 20 ms
+function rms(buf, at) {
+  const c0 = buf.getChannelData(0), c1 = buf.getChannelData(buf.numberOfChannels > 1 ? 1 : 0);
+  const i0 = Math.max(0, Math.round(at * SR) - 512), i1 = Math.min(c0.length, i0 + 1024);
+  let s = 0;
+  for (let i = i0; i < i1; i++) s += (c0[i] * c0[i] + c1[i] * c1[i]) / 2;
+  return i1 > i0 ? Math.sqrt(s / (i1 - i0)) : 0;
+}
+
+// ---------- drawing helpers ----------
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const ease = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+const fade = (t, dur, fi = 0.45, fo = 0.45) => ease(Math.min(t / fi, (dur - t) / fo));
+function text(s, x, y, o = {}) {
+  ctx.save();
+  ctx.globalAlpha = o.alpha == null ? 1 : o.alpha;
+  ctx.font = o.font || `400 40px ${SANS}`;
+  ctx.fillStyle = o.color || INK;
+  ctx.textAlign = o.align || 'center';
+  ctx.letterSpacing = o.spacing || '0px';
+  ctx.fillText(s, x, y);
+  const w = ctx.measureText(s).width;
+  ctx.restore();
+  return w;
+}
+function wrap(s, maxW, font) {
+  ctx.save();
+  ctx.font = font;
+  const out = [];
+  let line = '';
+  for (const w of s.split(' ')) {
+    const t = line ? line + ' ' + w : w;
+    if (ctx.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t;
+  }
+  if (line) out.push(line);
+  ctx.restore();
+  return out;
+}
+function rrect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+}
+function fmt(k, v) {
+  if (k.states) return k.states[Math.round(v)] || '';
+  const lo = k.min == null ? 0 : k.min, hi = k.max == null ? 1 : k.max, span = hi - lo;
+  const d = k.step ? (String(k.step).split('.')[1] || '').length : span >= 100 ? 0 : span >= 10 ? 1 : 2;
+  let s = (+v).toFixed(d);
+  if (lo < 0 && +s > 0) s = '+' + s;
+  if (!k.unit) return s;
+  if (k.unit === 'x') return 'x' + s;
+  return /^[a-z]/i.test(k.unit) ? `${s} ${k.unit}` : s + k.unit;
+}
+
+// ---------- the timeline ----------
+const SCENES = [], SOUND = [];
+let END = 0;
+function scene(dur, draw, extra) { SCENES.push(Object.assign({ t0: END, dur, draw }, extra)); END += dur; }
+// a sound: buf from offset for dur, at a time, with fades
+const play = (buf, when, offset, dur, gain, fi = 0.05, fo = 0.08, bus = 'main') => SOUND.push({ buf, when, offset, dur, gain, fi, fo, bus });
+// the music under the titles and the app: DRUM, SYNTH and FM from the demos, 120 BPM, 8 s to a loop
+function bed(t0, t1, parts, bus) {
+  for (let L = t0; L < t1; L += 8) {
+    for (const p of parts) {
+      const a = Math.max(L, t0 + (p.after || 0)), b = Math.min(L + 8, t1);
+      if (b - a > 0.05 && (!p.every || Math.round((L - t0) / 8) % p.every === 0)) play(BUF[p.wav], a, a - L, b - a, p.gain, a === L ? 0.01 : 0.6, b === t1 ? 0.01 : 0.02, bus);
+    }
+  }
+}
+
+function build() {
+  // 1. the title
+  scene(8, t => {
+    text('s4tools', W / 2, 520, { font: `400 150px ${MONO}`, spacing: '6px', alpha: ease((t - 0.3) / 1.4) * fade(t, 8, 1, 0.6) });
+    text('for the Torso S-4', W / 2, 615, { font: `400 46px ${SANS}`, color: MUTE, alpha: ease((t - 1.6) / 1.2) * fade(t, 8, 1, 0.6) });
+    text('Free  ·  in your browser  ·  and sixteen plugins that run inside the S-4', W / 2, 720, { font: `400 30px ${SANS}`, color: FAINT, alpha: ease((t - 3.4) / 1.2) * fade(t, 8, 1, 0.6) });
+  });
+  // 2. the plugins
+  scene(3.5, t => {
+    const a = fade(t, 3.5, 0.5, 0.45);
+    text('Sixteen plugins', W / 2, 500, { font: `400 96px ${MONO}`, spacing: '3px', alpha: a });
+    text('Synths, a drum synth, effects and a modulator. The S-4 runs them as USER devices.', W / 2, 590, { font: `400 36px ${SANS}`, color: MUTE, alpha: a });
+    text('Every sound in this video is the plugins themselves, rendered on the S-4.', W / 2, 670, { font: `400 28px ${SANS}`, color: FAINT, alpha: ease((t - 0.8) / 0.8) * a });
+  });
+  bed(0, END, [{ wav: 'synth', gain: 0.42 }, { wav: 'fm', gain: 0.26, after: 2 }, { wav: 'drums', gain: 0.5, after: 4 }], 'titles');
+  const fadeOutTitles = END;
+  ORDER.forEach((id, n) => {
+    const d = DEMOS[id], fx = !!d.wet, sp = fx ? FX : INST;
+    const sets = fx ? [...parseSet(d.dry || 'Mix=0').map(s => Object.assign(s, { at: 0 })), ...parseSet(d.wet).map(s => Object.assign(s, { at: FX.wetAt }))] : parseSet(d.set);
+    const t0 = END;
+    play(BUF[d.wav], t0, sp.from, sp.len, 0.9, 0.04, 0.12);
+    let en = 0, lastT = -1;
+    scene(sp.len, (t) => drawPlugin(id, d, fx, sp, sets, t, n), { id, reset: () => { en = 0; lastT = -1; }, energy: (a, t) => { en = lastT < 0 || t < lastT ? a : en + (a - en) * Math.min(1, (t - lastT) * 2.5); lastT = t; return en; } });
+  });
+  // 3. STEPS, the modulator
+  const stepsAt = END;
+  scene(4, t => drawSteps(t));
+  // 4. the S-4's own screen
+  scene(6, t => drawGrid(t));
+  // 5. the app
+  scene(3.2, t => {
+    const a = fade(t, 3.2, 0.45, 0.45);
+    text('s4tools', W / 2, 510, { font: `400 110px ${MONO}`, spacing: '4px', alpha: a });
+    text('In Chrome or Edge, with the S-4 on USB. Nothing to install.', W / 2, 600, { font: `400 36px ${SANS}`, color: MUTE, alpha: a });
+  });
+  const STILLS = [
+    ['plugins_top', 'Install the plugins from the browser: USB storage mode, one click, restart.'],
+    ['plugins_fx', 'Each plugin\'s picture drawn live, and a demo to listen to.'],
+    ['build', 'Build S-4 projects from your own samples, with a plugin in any slot.'],
+    ['live', 'Play the S-4 from your computer: every knob, a plugin\'s by name.'],
+    ['learn', 'Learn any MIDI controller. Record the S-4\'s main out on a threshold.'],
+  ];
+  for (const [img, cap] of STILLS) scene(5.5, t => drawStill(IMG[img], cap, t, 5.5));
+  // 6. and the rest
+  scene(6.5, t => drawMore(t));
+  // 7. the end
+  scene(8.5, t => drawEnd(t));
+  bed(stepsAt, END, [{ wav: 'drums', gain: 0.5 }, { wav: 'synth', gain: 0.4, after: 4 }, { wav: 'fm', gain: 0.24, after: 4 + 6 + 3.2, every: 2 }], 'later');
+  SOUND.fadeOut = [END - 4.5, END - 0.4];
+  SOUND.titlesOut = [fadeOutTitles - 1.4, fadeOutTitles];
+  SOUND.stepsIn = stepsAt;
+}
+
+function drawPlugin(id, d, fx, sp, sets, t, n) {
+  const p = P[id], dur = sp.len, td = sp.from + t; // td: time in the demo
+  const a = fade(t, dur, 0.35, 0.3);
+  // the knobs: their defaults, then what the demo has set by now
+  const params = new Array(16).fill(0), shown = {};
+  for (const k of p.params) params[k.index] = k.default;
+  for (const s of sets) {
+    if (s.at > td) continue;
+    const k = p.params.find(k => k.label === s.label);
+    if (k) { params[k.index] = s.v; shown[k.label] = k; }
+  }
+  const sc = SCENES.find(s => s.id === id);
+  const amp = clamp(rms(BUF[d.wav], td) * 1.2, 0, 1);
+  const pic = picture(id, td + 20 * n, amp, sc.energy(amp, td), params);
+  const X = 192, Y = 182;
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.drawImage(pic, X, Y, PW, PH);
+  rrect(X - 0.5, Y - 0.5, PW + 1, PH + 1, 4);
+  ctx.strokeStyle = '#2b2b2b';
+  ctx.stroke();
+  // progress along the foot of the picture
+  ctx.fillStyle = '#3a3a3a';
+  ctx.fillRect(X, Y + PH + 14, PW, 2);
+  ctx.fillStyle = '#bdbdbd';
+  ctx.fillRect(X, Y + PH + 14, PW * clamp(t / dur, 0, 1), 2);
+  ctx.restore();
+  const kind = p.kind === 'material' ? 'INSTRUMENT · MATERIAL' : 'EFFECT · GRANULAR, FILTER, COLOR OR SPACE';
+  text(kind, X, Y - 32, { font: `400 24px ${MONO}`, color: FAINT, align: 'left', spacing: '2px', alpha: a });
+  if (fx) {
+    const wet = td >= FX.wetAt;
+    const wa = ease((td - FX.wetAt) / 0.25);
+    text('DRY', X + PW, Y - 32, { font: `500 26px ${MONO}`, color: MUTE, align: 'right', spacing: '3px', alpha: a * (1 - wa) });
+    text('WET', X + PW, Y - 32, { font: `500 26px ${MONO}`, color: INK, align: 'right', spacing: '3px', alpha: a * wa });
+    if (wet) { ctx.save(); ctx.globalAlpha = a * wa; ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(X + PW - 84, Y - 41, 6, 0, 7); ctx.fill(); ctx.restore(); }
+  }
+  // the name, what it does, and its knobs as the demo has them
+  const [maker, ...rest] = p.name.split(' ');
+  const nameY = Y + PH + 112;
+  const mw = text(maker, X, nameY, { font: `400 76px ${MONO}`, color: FAINT, align: 'left', spacing: '3px', alpha: a });
+  text(rest.join(' '), X + mw + 30, nameY, { font: `400 76px ${MONO}`, align: 'left', spacing: '3px', alpha: a });
+  const lines = wrap(p.about, PW, `400 32px ${SANS}`);
+  lines.slice(0, 2).forEach((l, i) => text(l, X, nameY + 62 + i * 42, { font: `400 32px ${SANS}`, color: MUTE, align: 'left', alpha: a }));
+  let cx = X;
+  const cy = nameY + 62 + Math.min(2, lines.length) * 42 + 40;
+  const chip = (label, value, lit) => {
+    const lw = text(label, cx, cy, { font: `400 24px ${MONO}`, color: lit ? INK : FAINT, align: 'left', spacing: '2px', alpha: a });
+    const vw = value ? text(value, cx + lw + 12, cy, { font: `400 24px ${MONO}`, color: INK, align: 'left', alpha: a }) : 0;
+    cx += lw + (value ? 12 + vw : 0) + 44;
+  };
+  for (const k of Object.values(shown).sort((x, y) => x.index - y.index)) chip(k.label.toUpperCase(), fmt(k, params[k.index]));
+  if (d.act) chip(d.act[2], td >= d.act[0] && td < d.act[1] ? 'ON' : 'OFF', td >= d.act[0] && td < d.act[1]);
+  if (d.note) text(d.note, cx, cy, { font: `400 24px ${SANS}`, color: FAINT, align: 'left', alpha: a });
+}
+
+function drawSteps(t) {
+  const dur = 4, a = fade(t, dur, 0.4, 0.45), p = P.S4T_STEPS;
+  text('MODULATOR', 192, 268, { font: `400 24px ${MONO}`, color: FAINT, align: 'left', spacing: '2px', alpha: a });
+  // sixteen steps of a random sequence at 120 BPM in sixteenths, one changing now and then, as STEPS plays them
+  const seq = [0.2, 0.75, 0.4, 0.9, 0.1, 0.55, 0.3, 0.8, 0.6, 0.15, 0.95, 0.35, 0.7, 0.25, 0.5, 0.85];
+  const step = Math.floor(t * 8) % 16, bar = Math.floor(t * 8 / 16);
+  if (bar % 2) { seq[3] = 0.3; seq[10] = 0.45; }
+  ctx.save();
+  ctx.globalAlpha = a;
+  for (let i = 0; i < 16; i++) {
+    const x = 192 + i * 96, h = 40 + seq[i] * 240;
+    ctx.fillStyle = i === step ? INK : '#3c3c3c';
+    ctx.fillRect(x, 600 - h, 76, h);
+  }
+  ctx.restore();
+  const mw = text('S4T', 192, 720, { font: `400 76px ${MONO}`, color: FAINT, align: 'left', spacing: '3px', alpha: a });
+  text('STEPS', 192 + mw + 30, 720, { font: `400 76px ${MONO}`, align: 'left', spacing: '3px', alpha: a });
+  text(p.about, 192, 782, { font: `400 32px ${SANS}`, color: MUTE, align: 'left', alpha: a });
+  text('In any of the four modulator slots, moving any knob the S-4\'s own modulators can.', 192, 832, { font: `400 32px ${SANS}`, color: MUTE, align: 'left', alpha: a });
+}
+
+function drawGrid(t) {
+  const dur = 6, a = fade(t, dur, 0.5, 0.45);
+  text('On the S-4\'s own screen', W / 2, 108, { font: `400 44px ${MONO}`, spacing: '2px', alpha: a });
+  const cw = 336, ch = 224, gap = 24, x0 = (W - (5 * cw + 4 * gap)) / 2, y0 = 160;
+  ORDER.forEach((id, i) => {
+    const x = x0 + (i % 5) * (cw + gap), y = y0 + Math.floor(i / 5) * (ch + gap);
+    const ai = a * ease((t - 0.15 - i * 0.06) / 0.4);
+    const im = IMG['s4/' + id];
+    ctx.save();
+    ctx.globalAlpha = ai;
+    rrect(x, y, cw, ch, 6);
+    ctx.clip();
+    // the S-4's debug line (frame rate, load) along the top is not part of the page: its rows are never drawn (a
+    // black bar over them would let it show through while the picture fades in)
+    const skip = 46 * im.naturalHeight / 640;
+    ctx.drawImage(im, 0, skip, im.naturalWidth, im.naturalHeight - skip, x, y + skip * ch / im.naturalHeight, cw, ch - skip * ch / im.naturalHeight);
+    ctx.restore();
+    ctx.save();
+    ctx.globalAlpha = ai;
+    rrect(x - 0.5, y - 0.5, cw + 1, ch + 1, 6);
+    ctx.strokeStyle = '#333';
+    ctx.stroke();
+    ctx.restore();
+  });
+  text('Screenshots from the S-4: each plugin\'s page, its picture and its knobs by name.', W / 2, 1000, { font: `400 30px ${SANS}`, color: MUTE, alpha: a });
+}
+
+// a still of the app (1920 x 1080), pushed in slowly about its centre: 1.5 % stays inside the app's own margins
+function drawStill(im, cap, t, dur) {
+  const a = fade(t, dur, 0.5, 0.45);
+  const X = 160, Y = 34, w = 1600, h = 900, z = 1 + 0.015 * ease(t / dur);
+  const sw = im.naturalWidth / z, sh = im.naturalHeight / z;
+  const sx = (im.naturalWidth - sw) / 2, sy = (im.naturalHeight - sh) / 2;
+  ctx.save();
+  ctx.globalAlpha = a;
+  rrect(X, Y, w, h, 10);
+  ctx.save();
+  ctx.clip();
+  ctx.drawImage(im, sx, sy, sw, sh, X, Y, w, h);
+  ctx.restore();
+  ctx.strokeStyle = '#333';
+  ctx.stroke();
+  ctx.restore();
+  text(cap, W / 2, 1010, { font: `400 36px ${SANS}`, alpha: a * ease((t - 0.3) / 0.5) });
+}
+
+function drawMore(t) {
+  const dur = 6.5, a = fade(t, dur, 0.45, 0.45);
+  text('Also in s4tools', 260, 300, { font: `400 56px ${MONO}`, align: 'left', spacing: '2px', alpha: a });
+  const L = [
+    ['s4doctor', 'finds the deleted clips that keep coming back into a project'],
+    ['References', 'every field of an S-4 project, and every MIDI CC, measured on the hardware'],
+    ['On the S-4', 'a MIDI bridge, threshold REC and auto-backup to a USB stick (SSH)'],
+    ['Plugin kit', 'how the S-4 runs plugins, and the tools that built and tested these'],
+  ];
+  L.forEach(([k, v], i) => {
+    const ai = a * ease((t - 0.5 - i * 0.35) / 0.45);
+    text(k, 260, 430 + i * 92, { font: `400 34px ${MONO}`, align: 'left', alpha: ai });
+    text(v, 620, 430 + i * 92, { font: `400 34px ${SANS}`, color: MUTE, align: 'left', alpha: ai });
+  });
+}
+
+function drawEnd(t) {
+  const dur = 8.5, a = ease(t / 0.6) * (1 - ease((t - (dur - 1)) / 0.9));
+  text('s4tools', W / 2, 455, { font: `400 130px ${MONO}`, spacing: '5px', alpha: a });
+  text('slywriter.net/s4tools', W / 2, 560, { font: `400 50px ${MONO}`, alpha: a });
+  text('Free and open source (MIT)  ·  github.com/oneslywriter/s4tools', W / 2, 640, { font: `400 32px ${SANS}`, color: MUTE, alpha: a });
+  text('ko-fi.com/slywriter', W / 2, 700, { font: `400 28px ${SANS}`, color: FAINT, alpha: a });
+  text('All sound: the s4tools plugins, rendered on the S-4.  s4tools is independent and not affiliated with Torso Electronics.', W / 2, 1010, { font: `400 22px ${SANS}`, color: FAINT, alpha: a });
+}
+
+function frame(t) {
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, W, H);
+  const s = SCENES.find(s => t >= s.t0 && t < s.t0 + s.dur);
+  if (s) s.draw(t - s.t0);
+}
+
+// ---------- the sound: every part mixed offline ----------
+async function soundtrack() {
+  const oc = new OfflineAudioContext(2, Math.ceil(END * SR), SR);
+  const master = oc.createGain(), comp = oc.createDynamicsCompressor();
+  comp.threshold.value = -4; comp.knee.value = 3; comp.ratio.value = 8; comp.attack.value = 0.003; comp.release.value = 0.15;
+  master.connect(comp).connect(oc.destination);
+  const g = master.gain;
+  g.setValueAtTime(1, 0);
+  g.setValueAtTime(1, SOUND.fadeOut[0]);
+  g.linearRampToValueAtTime(0, SOUND.fadeOut[1]);
+  // the titles' music fades as the first plugin starts, and comes back under STEPS
+  const bus = { main: oc.createGain(), titles: oc.createGain(), later: oc.createGain() };
+  Object.values(bus).forEach(b => b.connect(master));
+  bus.titles.gain.setValueAtTime(1, SOUND.titlesOut[0]);
+  bus.titles.gain.linearRampToValueAtTime(0, SOUND.titlesOut[1]);
+  bus.later.gain.setValueAtTime(0, SOUND.stepsIn);
+  bus.later.gain.linearRampToValueAtTime(1, SOUND.stepsIn + 0.8);
+  for (const s of SOUND) {
+    const src = oc.createBufferSource(), env = oc.createGain();
+    src.buffer = s.buf;
+    env.gain.setValueAtTime(0, s.when);
+    env.gain.linearRampToValueAtTime(s.gain, s.when + s.fi);
+    env.gain.setValueAtTime(s.gain, s.when + s.dur - s.fo);
+    env.gain.linearRampToValueAtTime(0, s.when + s.dur);
+    src.connect(env).connect(bus[s.bus]);
+    src.start(s.when, s.offset, s.dur);
+  }
+  return oc.startRendering();
+}
+
+// ---------- WebM (Matroska) by hand: EBML elements, one cluster per video key frame ----------
+const te = new TextEncoder();
+const idB = id => { const a = []; while (id > 0) { a.unshift(id & 255); id = Math.floor(id / 256); } return new Uint8Array(a); };
+const sizeB = n => { const b = new Uint8Array(8); b[0] = 1; let v = BigInt(n); for (let i = 7; i >= 1; i--) { b[i] = Number(v & 255n); v >>= 8n; } return b; };
+const uB = n => { const a = []; do { a.unshift(n & 255); n = Math.floor(n / 256); } while (n > 0); return new Uint8Array(a); };
+const fB = x => { const b = new Uint8Array(8); new DataView(b.buffer).setFloat64(0, x); return b; };
+const sB = s => te.encode(s);
+const size = parts => parts.reduce((n, p) => n + p.length, 0);
+const el = (id, ...kids) => { const parts = kids.flat(Infinity); return [idB(id), sizeB(size(parts)), ...parts]; };
+function webm(video, audio, vcodec, opusHead, preskip, durMs) {
+  const header = el(0x1A45DFA3, el(0x4286, uB(1)), el(0x42F7, uB(1)), el(0x42F2, uB(4)), el(0x42F3, uB(8)), el(0x4282, sB('webm')), el(0x4287, uB(4)), el(0x4285, uB(2)));
+  const info = el(0x1549A966, el(0x2AD7B1, uB(1000000)), el(0x4D80, sB('s4tools demo_video')), el(0x5741, sB('s4tools demo_video')), el(0x4489, fB(durMs)));
+  const tracks = el(0x1654AE6B,
+    el(0xAE, el(0xD7, uB(1)), el(0x73C5, uB(1)), el(0x9C, uB(0)), el(0x86, sB(vcodec)), el(0x83, uB(1)), el(0xE0, el(0xB0, uB(W)), el(0xBA, uB(H)))),
+    el(0xAE, el(0xD7, uB(2)), el(0x73C5, uB(2)), el(0x9C, uB(0)), el(0x86, sB('A_OPUS')), el(0x83, uB(2)), el(0x63A2, opusHead),
+      el(0x56AA, uB(Math.round(preskip / SR * 1e9))), el(0x56BB, uB(80000000)), el(0xE1, el(0xB5, fB(SR)), el(0x9F, uB(2)))));
+  const all = [...video.map(v => Object.assign(v, { tr: 1 })), ...audio.map(a => Object.assign(a, { tr: 2 }))]
+    .sort((a, b) => a.ts - b.ts || a.tr - b.tr);
+  const clusters = [], times = [];
+  let cur = null, tc = 0;
+  for (const e of all) {
+    const ms = Math.round(e.ts / 1000);
+    if (!cur || (e.tr === 1 && e.key) || ms - tc > 30000) {
+      if (cur) clusters.push(el(0x1F43B675, cur));
+      tc = ms;
+      times.push(tc);
+      cur = [el(0xE7, uB(tc))];
+    }
+    const h = new Uint8Array(4);
+    h[0] = 0x80 | e.tr;
+    new DataView(h.buffer).setInt16(1, ms - tc);
+    h[3] = e.tr === 2 || e.key ? 0x80 : 0;
+    cur.push(el(0xA3, h, e.data));
+  }
+  if (cur) clusters.push(el(0x1F43B675, cur));
+  // for seeking: Cues (each cluster's time and place) and a SeekHead pointing at Info, Tracks and Cues. Places count
+  // from the start of the Segment's data; they are written in 8 bytes so the SeekHead's size doesn't depend on them.
+  const u8 = n => { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(n)); return b; };
+  const seekHead = (pi, pt, pc) => el(0x114D9B74, [[0x1549A966, pi], [0x1654AE6B, pt], [0x1C53BB6B, pc]].map(([id, pos]) => el(0x4DBB, el(0x53AB, idB(id)), el(0x53AC, u8(pos)))));
+  const lenSH = size(seekHead(0, 0, 0).flat(Infinity)), lenInfo = size(info.flat(Infinity)), lenTracks = size(tracks.flat(Infinity));
+  let pos = lenSH + lenInfo + lenTracks;
+  const cues = [];
+  clusters.forEach((c, i) => {
+    cues.push(el(0xBB, el(0xB3, uB(times[i])), el(0xB7, el(0xF7, uB(1)), el(0xF1, uB(pos)))));
+    pos += size(c.flat(Infinity));
+  });
+  const head = seekHead(lenSH, lenSH + lenInfo, pos);
+  return new Blob([...header, ...el(0x18538067, head, info, tracks, clusters, el(0x1C53BB6B, cues))], { type: 'video/webm' });
+}
+
+// ---------- making it ----------
+async function make() {
+  const sound = await soundtrack();
+  log(`sound: ${sound.duration.toFixed(1)} s`);
+  // audio: Opus
+  const audio = [];
+  let head = null;
+  const aenc = new AudioEncoder({
+    output: (c, meta) => {
+      const b = new Uint8Array(c.byteLength);
+      c.copyTo(b);
+      audio.push({ ts: c.timestamp, data: b });
+      if (meta && meta.decoderConfig && meta.decoderConfig.description && !head) head = new Uint8Array(meta.decoderConfig.description);
+    },
+    error: e => log('audio: ' + e.message),
+  });
+  aenc.configure({ codec: 'opus', sampleRate: SR, numberOfChannels: 2, bitrate: 192000 });
+  const n = sound.length;
+  for (let i = 0; i < n; i += SR) {
+    const m = Math.min(SR, n - i), d = new Float32Array(m * 2);
+    d.set(sound.getChannelData(0).subarray(i, i + m), 0);
+    d.set(sound.getChannelData(1).subarray(i, i + m), m);
+    aenc.encode(new AudioData({ format: 'f32-planar', sampleRate: SR, numberOfFrames: m, numberOfChannels: 2, timestamp: Math.round(i / SR * 1e6), data: d }));
+  }
+  await aenc.flush();
+  if (!head || String.fromCharCode(...head.slice(0, 8)) !== 'OpusHead') {
+    head = new Uint8Array(19);
+    const dv = new DataView(head.buffer);
+    head.set([...'OpusHead'].map(c => c.charCodeAt(0)), 0);
+    head[8] = 1; head[9] = 2; dv.setUint16(10, 312, true); dv.setUint32(12, SR, true);
+  }
+  const preskip = new DataView(head.buffer, head.byteOffset).getUint16(10, true);
+  log(`audio: ${audio.length} packets, pre-skip ${preskip}`);
+  // video: VP9 (else VP8)
+  let vcfg = { codec: 'vp09.00.40.08', width: W, height: H, bitrate: 8e6, framerate: FPS, latencyMode: 'quality' }, vcodec = 'V_VP9';
+  if (!(await VideoEncoder.isConfigSupported(vcfg)).supported) { vcfg = Object.assign(vcfg, { codec: 'vp8' }); vcodec = 'V_VP8'; }
+  const video = [];
+  const venc = new VideoEncoder({
+    output: c => { const b = new Uint8Array(c.byteLength); c.copyTo(b); video.push({ ts: c.timestamp, key: c.type === 'key', data: b }); },
+    error: e => log('video: ' + e.message),
+  });
+  venc.configure(vcfg);
+  const frames = Math.round(END * FPS), t0 = performance.now();
+  for (let i = 0; i < frames; i++) {
+    frame(i / FPS);
+    const vf = new VideoFrame(cv, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
+    venc.encode(vf, { keyFrame: i % (FPS * 2) === 0 });
+    vf.close();
+    while (venc.encodeQueueSize > 4) await new Promise(r => venc.addEventListener('dequeue', r, { once: true }));
+    if (i % FPS === 0) {
+      window.progress = `frame ${i} / ${frames}, ${((performance.now() - t0) / 1000).toFixed(0)} s`;
+      await new Promise(r => setTimeout(r, 0));
+    }
+  }
+  await venc.flush();
+  log(`video: ${video.length} frames (${vcodec}), ${((performance.now() - t0) / 1000).toFixed(0)} s`);
+  const blob = webm(video, audio, vcodec, head, preskip, END * 1000);
+  const r = await fetch('/upload/s4tools-demo.webm', { method: 'PUT', body: blob });
+  log(`s4tools-demo.webm: ${(blob.size / 1e6).toFixed(1)} MB, ${END.toFixed(1)} s (${await r.text()})`);
+}
+
+(async () => {
+  try {
+    await load();
+    build();
+    log(`${SCENES.length} scenes, ${END.toFixed(1)} s`);
+    const q = new URLSearchParams(location.search);
+    if (q.has('preview')) {
+      for (const t of q.get('preview').split(',').map(Number)) {
+        frame(t);
+        const png = await new Promise(r => cv.toBlob(r, 'image/png'));
+        await fetch(`/upload/frame_${t}.png`, { method: 'PUT', body: png });
+        log(`frame ${t}`);
+      }
+    } else {
+      await make();
+    }
+    window.progress = 'done';
+  } catch (e) {
+    log('failed: ' + (e && e.stack || e));
+    window.progress = 'failed: ' + (e && e.message || e);
+  }
+})();
+</script>

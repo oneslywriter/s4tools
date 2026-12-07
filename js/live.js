@@ -9,7 +9,10 @@
   let lvEl, topEl, masterEl, lanesEl, inspEl, macEl, sceneNo;
   const paneEls = [], gripEls = [], foldBtns = [];
   const bars = new Map();       // control id -> its skyline bar
-  const SHORT = { WAVE: 'WAVE', RANDOM: 'RND', ADSR: 'ADSR', FOLLOW: 'FLW' };
+  const SHORT = { WAVE: 'WAVE', RANDOM: 'RND', ADSR: 'ADSR', FOLLOW: 'FLW', USER: 'USER' };
+  // USER devices and modulators (user.js): the plugin Live takes to be in a slot ('' for one s4tools doesn't know)
+  const U = S4.user;
+  const plugName = (t, key) => U.name(S4.ctl.plugin(t, key));
 
   S4.live = {
     // el: the view; top: the header's slot for the scene
@@ -33,6 +36,9 @@
       S4.on('mutes', () => lanesEl.querySelectorAll('.lane').forEach((l, t) => l.classList.toggle('muted', S4.ctl.effectiveMuted(t))));
       S4.on('scene', showScene);
       S4.on('val', id => { const b = bars.get(id); if (b) b.style.height = barH(id); });
+      // the plugin pack's names and knobs, for USER devices
+      S4.on('pack', renderAll);
+      S4.pack.load().catch(e => console.warn('plugin pack:', e.message));
     },
   };
 
@@ -211,9 +217,10 @@
     const sel = st.sel.mod < 0 && st.sel.track === t && st.sel.slot === slot.id;
     // top down: the slot, its device, and the S-4's icon for it (a material's own, else the slot's)
     const ico = ['DISC', 'TAPE', 'POLY'].includes(dev) ? 's4' + dev : 's4' + slot.id;
-    return h('button', { class: 'tile' + (sel ? ' sel' : '') + (off || !dev ? ' off' : ''), onclick: () => S4.ctl.select(t, slot.id) },
+    const name = dev === 'USER' ? plugName(t, slot.id) : dev;
+    return h('button', { class: 'tile' + (sel ? ' sel' : '') + (off || !dev ? ' off' : ''), title: dev === 'USER' ? `USER: ${name}` : null, onclick: () => S4.ctl.select(t, slot.id) },
       h('span', { class: 'tile-slot' }, slot.label),
-      h('span', { class: 'tile-dev' }, dev || 'Empty', off ? h('span', { class: 'tag-off' }, 'OFF') : null),
+      h('span', { class: 'tile-dev' }, name || 'Empty', off ? h('span', { class: 'tag-off' }, 'OFF') : null),
       S4.icon(ico, 'tile-ico'),
       ids.length ? skyline(ids) : h('span', { class: 'sky-note' }, dev === 'BYPASS' ? 'live input' : 'not set'));
   }
@@ -223,12 +230,16 @@
     const tr = st.tracks[t];
     const sel = st.sel.mod >= 0 && st.sel.track === t;
     const ids = [0, 1, 2, 3].map(m => {
+      if (tr.modTypes[m] === 'USER') {
+        const c = U.liveKnobs(S4.ctl.plugin(t, 'modulator' + (m + 1)), 'mod').find(x => /^amount$/i.test(x.label));
+        return `mod.${t}.${S4.modCC(m, c ? c.n - 1 : 0)}`;
+      }
       const i = S4.MOD_TYPES[tr.modTypes[m]].indexOf('AMOUNT');
       return `mod.${t}.${S4.modCC(m, i < 0 ? 1 : i)}`;
     });
     return h('button', {
       class: 'tile' + (sel ? ' sel' : ''),
-      title: tr.modTypes.map((k, m) => `MOD ${m + 1}: ${k}`).join('\n'),
+      title: tr.modTypes.map((k, m) => `MOD ${m + 1}: ${k === 'USER' ? 'USER · ' + plugName(t, 'modulator' + (m + 1)) : k}`).join('\n'),
       onclick: () => S4.ctl.select(t, null, st.sel.track === t && st.sel.mod >= 0 ? st.sel.mod : 0),
     }, h('span', { class: 'tile-slot' }, 'MODS'),
       h('span', { class: 'tile-dev tile-mods' }, tr.modTypes.map(k => h('span', null, SHORT[k] || k))), // 2 x 2: MOD 1 top left
@@ -253,46 +264,64 @@
   const resetBtn = (ids, what) => h('button', { class: 'ib', title: 'Back to the defaults', onclick: () => { S4.ctl.reset(ids); S4.toast(`${what}: defaults`); } }, S4.icon('reset'));
   const rollBtn = ids => h('button', { class: 'ib', title: 'Roll random values (levels stay where they are)', onclick: () => S4.ctl.randomize(ids) }, S4.icon('random'));
   const knobs = ids => h('div', { class: 'kgrid' }, ids.map(id => S4.knob(S4.ctlModel(id))));
-  const foot = txt => h('div', { class: 'insp-foot' }, txt);
+  // what Live says about a plugin: one s4tools doesn't know shows plain CC values; buttons are on the S-4
+  function userNotes(id, slot) {
+    const p = U.plugin(id), acts = U.actions(id, slot);
+    if (!p) return [h('p', { class: 'note insp-note' }, id ? `s4tools doesn't know ${id}: its knobs show plain CC values.` : 'A plugin s4tools doesn\'t know: its knobs show plain CC values.')];
+    return [
+      p.about ? h('p', { class: 'note insp-note' }, p.about) : null,
+      acts.length ? h('p', { class: 'note insp-note' }, acts.map(a => `${a.label}: the ${['triangle', 'square'][a.index] || 'button ' + a.n} on the S-4.`).join(' ')) : null,
+    ];
+  }
 
   function devInsp(t, slot) {
     const dev = st.tracks[t].devices[slot], s = S4.SLOTS.find(x => x.id === slot);
     const ids = S4.ctl.paramIds(t, slot), off = S4.ctl.isBypassed(t, slot);
-    const pick = h('button', { class: 'insp-dev', title: 'Set this to the device your S-4 has in the slot' }, dev || 'Empty', S4.icon('chev'));
+    const uid = dev === 'USER' ? S4.ctl.plugin(t, slot) : null;
+    const pick = h('button', { class: 'insp-dev', title: 'Set this to the device your S-4 has in the slot' }, dev === 'USER' ? plugName(t, slot) : dev || 'Empty', S4.icon('chev'));
     pick.addEventListener('click', () => S4.menu(pick, [
       { head: s.label },
       ...s.devices.map(d => ({ label: d, checked: d === dev, value: d })),
+      ...U.items(slot, uid),
+      { label: 'USER · another plugin', value: 'USER:', checked: dev === 'USER' && !uid, hint: 'its knobs as plain CC values' },
       { label: 'Empty', checked: !dev, value: null },
-    ], v => S4.ctl.setDevice(t, slot, v)));
-    const offBtn = S4.DEVICES[dev] ? h('button', {
+    ], v => (U.isItem(v) ? S4.ctl.setUser(t, slot, v.slice(5)) : S4.ctl.setDevice(t, slot, v))));
+    const offBtn = S4.ctl.wetOf(t, slot).length ? h('button', {
       class: 'ib' + (off ? ' on' : ''),
       title: off ? 'Switch it back on: the wet / level returns' : 'Switch it off: its wet / level goes to zero until you switch it back',
       onclick: () => S4.ctl.toggleBypass(t, slot),
     }, S4.icon('bypass')) : null;
     let body;
-    if (ids.length) body = knobs(ids);
+    if (dev === 'USER') body = [...userNotes(uid, slot), knobs(ids)];
+    else if (ids.length) body = knobs(ids);
     else if (dev === 'BYPASS') body = h('p', { class: 'note insp-note' }, 'BYPASS sends the track\'s input (or its USB audio) straight on to the effects. There is nothing to turn here.');
     else body = h('p', { class: 'note insp-note' }, `Nothing set for ${s.label}. Click the name above and choose the device your S-4 has here.`);
     inspEl.append(
-      head(1, `Track ${t + 1} · ${s.label}`, pick, offBtn, ids.length ? resetBtn(ids, dev) : null, ids.length ? rollBtn(ids) : null),
+      head(1, `Track ${t + 1} · ${s.label}` + (dev === 'USER' ? ' · USER' : ''), pick, offBtn, ids.length ? resetBtn(ids, dev === 'USER' ? plugName(t, slot) : dev) : null, ids.length ? rollBtn(ids) : null),
       h('div', { class: 'insp-body' + (off ? ' off' : '') },
         off ? h('p', { class: 'note insp-note' }, 'Switched off. Its wet / level is at zero.') : null,
-        body,
-        foot(`MIDI channel ${t + 1}`)));
+        body));
   }
 
   function modInsp(t, m) {
-    const tr = st.tracks[t], ids = S4.ctl.modIds(t, m);
-    const type = h('button', { class: 'insp-dev', title: 'Set this to the type your S-4 uses here' }, tr.modTypes[m], S4.icon('chev'));
-    type.addEventListener('click', () => S4.menu(type, Object.keys(S4.MOD_TYPES).map(k => ({ label: k, checked: k === tr.modTypes[m], value: k })), v => {
+    const tr = st.tracks[t], user = tr.modTypes[m] === 'USER', key = 'modulator' + (m + 1), uid = user ? S4.ctl.plugin(t, key) : null;
+    // a USER modulator: its plugin's knobs (knob k on the slot's CC k)
+    const ids = user ? U.liveKnobs(uid, 'mod').map(c => `mod.${t}.${S4.modCC(m, c.n - 1)}`) : S4.ctl.modIds(t, m);
+    const type = h('button', { class: 'insp-dev', title: 'Set this to the type your S-4 uses here' }, user ? plugName(t, key) : tr.modTypes[m], S4.icon('chev'));
+    type.addEventListener('click', () => S4.menu(type, [
+      ...Object.keys(S4.MOD_TYPES).map(k => ({ label: k, checked: k === tr.modTypes[m], value: k })),
+      ...U.items('mod', uid),
+      { label: 'USER · another plugin', value: 'USER:', checked: user && !uid, hint: 'its knobs as plain CC values' },
+    ], v => {
+      if (U.isItem(v)) return S4.ctl.setModUser(t, m, v.slice(5));
       tr.modTypes[m] = v;
       S4.saveState();
       renderAll();
     }));
     inspEl.append(
-      head(1, `Track ${t + 1} · Modulator`, type, resetBtn(ids, 'MOD ' + (m + 1)), rollBtn(ids)),
+      head(1, `Track ${t + 1} · Modulator` + (user ? ' · USER' : ''), type, resetBtn(ids, 'MOD ' + (m + 1)), rollBtn(ids)),
       h('div', { class: 'insp-tabs' }, S4.seg([0, 1, 2, 3].map(i => ({ label: 'MOD ' + (i + 1), value: i })), m, v => S4.ctl.select(t, null, v), 'mini wide')),
-      h('div', { class: 'insp-body' }, knobs(ids), foot(`MIDI channel ${t + 1} · CC ${S4.modCC(m, 0)}–${S4.modCC(m, 7)}`)));
+      h('div', { class: 'insp-body' }, user ? userNotes(uid, 'mod') : null, knobs(ids)));
   }
 
   // the macros' pane: drawn once, its knobs follow their values like any other
@@ -302,8 +331,7 @@
       h('div', { class: 'insp-body' },
         knobs([1, 2, 3, 4, 5, 6, 7, 8].map(n => 'macro.' + n)),
         h('div', { class: 'insp-sub' }, 'Held while pressed'),
-        h('div', { class: 'macro-btns' }, [9, 10, 11, 12].map(n => S4.tbutton('btn.macro.' + n, 'M' + n, { cls: 'sm' }))),
-        foot('MIDI channel 15')));
+        h('div', { class: 'macro-btns' }, [9, 10, 11, 12].map(n => S4.tbutton('btn.macro.' + n, 'M' + n, { cls: 'sm' })))));
     S4.listen.refreshDecor();
   }
 })(window.S4);

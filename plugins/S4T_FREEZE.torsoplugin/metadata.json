@@ -1,0 +1,6 @@
+{
+  "name": "S4T FREEZE",
+  "creator": "s4tools",
+  "description": "Freeze / repeat. 1 Length, 2 Decay, 3 Mix; triangle freezes.",
+  "main_plugin_file": "S4T_FREEZE.pd"
+}

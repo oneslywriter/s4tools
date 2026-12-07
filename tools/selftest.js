@@ -1,7 +1,8 @@
 // Self-test for the whole app, run inside the page (it is not part of the site). It replaces MIDI with a fake S-4
 // (which answers START / STOP) and a fake controller, the audio input with a generated signal, and downloads,
-// prompts and file pickers with stubs; then it drives Live, Learn, the recorder, Build, the dialogs and every
-// theme, and checks what goes out over MIDI, what lands in the project and what the screen shows.
+// prompts and file pickers with stubs; then it drives Live, Learn, the recorder, Build, Plugins (on a drive kept in
+// memory), the dialogs and every theme, and checks what goes out over MIDI, what lands in the project and what the
+// screen shows.
 // Usage (a test browser profile, never one with work in it: it replaces the Build project):
 //   const src = await (await fetch('/tools/selftest.js', { cache: 'no-store' })).text(); await (0, eval)(src)
 // -> { pass, fail: [...], notes: {...}, errors: [...] }
@@ -123,7 +124,7 @@
   function overflow() {
     const bad = [];
     ['#hdr', '#subbar', '.lv-top', '.pane-head', '.lane', '.tiles', '.lane-head', '.lane-mix', '.recbar', '.lv-insp', '.lv-mac', '.insp-head', '.bd-pads', '.pads-head',
-      '.blane', '.bl-info', '.bl-head', '.bd-insp', '.ibody', '.itabs', '.lib-head', '.modal'].forEach(sel => $$(sel).forEach(el => {
+      '.blane', '.bl-info', '.bl-head', '.bd-insp', '.ibody', '.itabs', '.lib-head', '.modal', '.pg-bar', '.pg-step', '.pg-card', '.pg-chead', '.pk'].forEach(sel => $$(sel).forEach(el => {
       if (el.offsetParent && el.scrollWidth > el.clientWidth + 1) bad.push(`${sel} ${el.scrollWidth}>${el.clientWidth}`);
     }));
     $$('#hdr > *, #subbar > *, .recbar > *, .lv-top > *, .pane-head > *').forEach(el => {
@@ -145,7 +146,7 @@
     ok(M.out === fakeOut && M.s4in === fakeS4in, 'fake ports picked');
     ok($('.set-dot').classList.contains('ok') && $('.gear').title.includes('MIDI function'), 'the dot on Settings is green', $('.gear').title);
     ok(!!S4.live && !!S4.build && !!S4.rec && !!S4.listen, 'modules present');
-    ok($$('.vtab').map(b => b.textContent).join() === 'Live,Build', 'view tabs', $$('.vtab').map(b => b.textContent));
+    ok($$('.vtab').map(b => b.textContent).join() === 'Live,Build,Plugins', 'view tabs', $$('.vtab').map(b => b.textContent));
   });
 
   // ---------- Live ----------
@@ -1040,6 +1041,391 @@
     take();
   });
 
+  // ---------- Plugins ----------
+  // a folder kept in memory, as the File System Access API gives one: the S-4's drive in USB storage mode
+  function memDir(name) {
+    const kids = new Map();
+    const d = {
+      kind: 'directory', name, kids, broken: null,
+      async getDirectoryHandle(n, o) {
+        if (d.broken) throw new DOMException('broken', d.broken);
+        let k = kids.get(n);
+        if (!k) { if (!(o && o.create)) throw new DOMException(`no ${n}`, 'NotFoundError'); kids.set(n, k = memDir(n)); }
+        if (k.kind !== 'directory') throw new DOMException(n, 'TypeMismatchError');
+        return k;
+      },
+      async getFileHandle(n, o) {
+        let k = kids.get(n);
+        if (!k) { if (!(o && o.create)) throw new DOMException(`no ${n}`, 'NotFoundError'); kids.set(n, k = memFile(n)); }
+        if (k.kind !== 'file') throw new DOMException(n, 'TypeMismatchError');
+        return k;
+      },
+      async *entries() { for (const e of [...kids]) yield e; },
+      async *keys() { for (const k of [...kids.keys()]) yield k; },
+      async removeEntry(n) { kids.delete(n); },
+      async queryPermission() { return 'granted'; },
+      async requestPermission() { return 'granted'; },
+    };
+    return d;
+  }
+  function memFile(name) {
+    const f = {
+      kind: 'file', name, data: new Uint8Array(0),
+      async getFile() { return new File([f.data], name); },
+      async createWritable() {
+        const parts = [];
+        return { async write(x) { parts.push(x); }, async close() { f.data = new Uint8Array(await new Blob(parts).arrayBuffer()); }, async abort() {} };
+      },
+    };
+    return f;
+  }
+  const same = (a, b) => !!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]);
+
+  await section('plugins', async () => {
+    view('plugins');
+    ok(document.body.dataset.view === 'plugins' && !$('#view-plugins').hidden && $('#view-live').hidden && $('#view-build').hidden && $('#subbar').hidden, 'plugins view shown');
+    ok(!$$('#hdr .only-live').some(e => e.offsetParent), 'Live\'s controls leave the header');
+    for (let k = 0; k < 100 && !$('.pg-card'); k++) await sleep(50);
+    const Pk = S4.pack, list = Pk.list;
+    ok(list.length > 0 && $$('.pg-card').length === list.length, 'a card per plugin', [$$('.pg-card').length, list.length]);
+    const groups = $$('.pg-group').map(g => `${g.dataset.kind}:${$$('.pg-card', g).length}`);
+    ok(groups.join() === ['material', 'effect', 'modulator'].map(k => `${k}:${list.filter(p => p.kind === k).length}`).join(), 'instruments, effects, then modulators', groups);
+    ok(/\d+ plugins for the S-4/.test($('.pg-text').textContent) && $$('.pg-step').length === 4, 'one line on it and four steps', $('.pg-text').textContent);
+    for (const p of list) {
+      const c = $(`.pg-card[data-id="${p.id}"]`);
+      const nos = $$('.pk-no', c).map(e => +e.textContent);
+      ok(nos.join() === p.params.map(k => k.index + 1).sort((a, b) => a - b).join(), `${p.id}: its knobs, numbered`, nos);
+      ok(!!$('.pg-screen', c) === p.files.some(f => /\.glsl$/i.test(f)), `${p.id}: a picture only with a .glsl`);
+      ok($('.pg-about', c).textContent === p.about, `${p.id}: its line`);
+    }
+    ok($$('.pg-act', $('.pg-card[data-id="S4T_VERB"]')).some(a => /Triangle\s*Freeze/i.test(a.textContent)), 'a button the plugin declares');
+
+    // a knob: the picture gets its value in the knob's own units, a stepped choice its position
+    const tc = S4.plugins.cards.get('S4T_TREMOLO'), kn = $$('.pg-card[data-id="S4T_TREMOLO"] .pk'), rate = kn[0];
+    ok(/6\.0 Hz/.test(rate.textContent) && tc.params[0] === 6 && tc.params[1] === 1, 'Rate starts at 6 Hz; param1 is 6', [rate.textContent, tc.params[0]]);
+    key(rate, 'End');
+    ok(tc.params[0] === 20 && /20\.0 Hz/.test(rate.textContent) && rate.getAttribute('aria-valuenow') === '20', 'End: the top of the range', tc.params[0]);
+    key(rate, 'ArrowLeft');
+    ok(Math.abs(tc.params[0] - 19.81) < 0.001, 'an arrow key: a hundredth of the range', tc.params[0]);
+    rate.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    ok(tc.params[0] === 6, 'double-click: back to the start', tc.params[0]);
+    key(kn[2], 'ArrowRight');
+    ok(tc.params[2] === 1 && /TRI/.test(kn[2].textContent), 'a stepped choice: its position, and its name shown', [tc.params[2], kn[2].textContent]);
+    key(kn[2], 'Home');
+    const r = $('.pk-bar', rate).getBoundingClientRect();
+    rate.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 1, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+    rate.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
+    ok(Math.abs(tc.params[0] - 10.5) < 0.3, 'a click in the middle of the bar: the middle of the range', tc.params[0]);
+    const wheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -100 });
+    rate.dispatchEvent(wheel);
+    ok(!wheel.defaultPrevented && Math.abs(tc.params[0] - 10.5) < 0.3, 'the wheel scrolls the page, not the knob');
+    rate.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    ok(!S4.plugins.cards.get('S4T_STEPS').canvas && !$('.pg-card[data-id="S4T_STEPS"] .pg-screen'), 'the modulator: a plain card');
+
+    // the pictures (WebGL2): drawn for the cards on screen
+    if (!S4.plugins.screens.ok) T.notes.plugins = 'no WebGL2: no pictures';
+    else if (!rafOk) T.notes.plugins = 'hidden page: pictures not checked';
+    else {
+      $('.pg-card[data-id="S4T_TREMOLO"]').scrollIntoView({ block: 'center' });
+      const drawn = () => [...S4.plugins.cards.values()].filter(c => c.drawn > 0);
+      for (let k = 0; k < 60 && !drawn().length; k++) await sleep(50);
+      const lit = drawn().filter(c => { const px = c.canvas.getContext('2d').getImageData(0, 0, c.canvas.width, c.canvas.height).data; for (let i = 0; i < px.length; i += 4) if (px[i] > 60) return true; return false; });
+      ok(drawn().length > 0 && lit.length > 0, 'pictures drawn, live', drawn().map(c => c.p.id));
+      ok(drawn().length < list.length, 'only the cards on screen are drawn', drawn().length);
+      ok(!$$('.pg-card.no-pic').length, 'every shader compiles', $$('.pg-card.no-pic').map(c => c.dataset.id));
+      const dc = drawn()[0] || tc, n0 = dc.drawn || 0;
+      view('live');
+      await sleep(200);
+      const n1 = dc.drawn || 0;
+      await sleep(200);
+      ok((dc.drawn || 0) === n1 && n1 >= n0, 'no drawing while the view is hidden', [n0, n1, dc.drawn]);
+      view('plugins');
+    }
+
+    // Install, on a drive in memory
+    const keep = { supported: S4.drive.supported, root: S4.drive.root, known: S4.drive.known };
+    const drv = memDir('S4');
+    await drv.getDirectoryHandle('PROJECTS', { create: true });
+    let refuse = null;
+    S4.drive.supported = true;
+    S4.drive.root = async () => { if (refuse) throw refuse; return drv; };
+    S4.drive.known = async () => null;
+    const btn = re => $$('.pg-bar .btn').find(b => re.test(b.textContent) && !b.hidden);
+    const st = id => $(`.pg-card[data-id="${id}"] .pg-state`);
+    const settle = async () => { await sleep(30); for (let k = 0; k < 200 && $('.pg-bar .btn.primary').disabled; k++) await sleep(25); };
+    const toast = $('#toast');
+    try {
+      view('live'); view('plugins');
+      ok(btn(/^Install all \d+ on the S-4$/) && btn(/^Check the S-4$/) && btn(/^Download the pack \(zip\)$/), 'Install, Check and the zip', $('.pg-bar').textContent);
+      ok(/isn't checked/.test($('.pg-status').textContent), 'the drive isn\'t checked yet');
+      btn(/^Check the S-4$/).click();
+      await settle();
+      ok(/Experimental mode off/.test($('.pg-status').textContent) && new RegExp(`${list.length} not installed`).test($('.pg-status').textContent), 'an empty drive: nothing installed, experimental mode off', $('.pg-status').textContent);
+      ok(list.every(p => /Not installed/.test(st(p.id).textContent)), 'every card: not installed');
+      // tick two and install them
+      for (const id of ['S4T_TREMOLO', 'S4T_VERB']) $(`.pg-card[data-id="${id}"] .pg-tick`).click();
+      ok(btn(/^Install 2 on the S-4$/) && btn(/^Download 2 \(zip\)$/) && $$('.pg-card.ticked').length === 2, 'ticked: Install takes only those');
+      btn(/^Install 2/).click();
+      await settle();
+      const pl = drv.kids.get('PLUGINS');
+      ok(pl && [...pl.kids.keys()].sort().join() === 'S4T_TREMOLO.torsoplugin,S4T_VERB.torsoplugin', 'the two folders in PLUGINS', pl && [...pl.kids.keys()]);
+      const exp = drv.kids.get(Pk.EXPERIMENTAL);
+      ok(exp && exp.kind === 'file' && exp.data.length === 0, 'the empty experimental-mode file at the top');
+      const site = await Pk.files('S4T_TREMOLO'), there = pl && pl.kids.get('S4T_TREMOLO.torsoplugin');
+      ok(there && site.every(f => same(there.kids.get(f.name) && there.kids.get(f.name).data, f.data)), 'the files byte for byte');
+      const doneEl = $('.pg-done');
+      ok(!doneEl.hidden && /2 plugins are on the S-4, and experimental mode is on/.test(doneEl.textContent) && /eject/i.test(doneEl.textContent) && /off and on again/.test(doneEl.textContent), 'then: eject the drive and restart the S-4', doneEl.textContent);
+      ok(/Installed/.test(st('S4T_TREMOLO').textContent) && /Not installed/.test(st('S4T_SYNTH').textContent), 'the cards say what the drive has');
+      ok(/Experimental mode on/.test($('.pg-status').textContent) && /2 installed/.test($('.pg-status').textContent), 'the status line too', $('.pg-status').textContent);
+      // a changed file, and a plugin of the user's own
+      there.kids.get('S4T_TREMOLO.pd').data = new Uint8Array([1, 2, 3]);
+      await pl.getDirectoryHandle('MY_OWN.torsoplugin', { create: true });
+      btn(/^Check the S-4$/).click();
+      await settle();
+      ok(/Update available/.test(st('S4T_TREMOLO').textContent) && /1 with an update/.test($('.pg-status').textContent), 'a changed plugin: an update', $('.pg-status').textContent);
+      ok(/1 other plugin\b/.test($('.pg-status').textContent) && !$('.pg-card[data-id="MY_OWN"]'), 'the user\'s own plugins are counted, not shown');
+      // untick: Install takes them all
+      btn(/^Untick$/).click();
+      ok(!$$('.pg-card.ticked').length && btn(/^Install all/), 'Untick');
+      $('.pg-done .btn').click();
+      ok($('.pg-done').hidden, 'the message closes');
+      btn(/^Install all/).click();
+      await settle();
+      ok(pl.kids.size === list.length + 1 && list.every(p => /Installed/.test(st(p.id).textContent)), 'Install all: every plugin, and the user\'s own left alone', pl.kids.size);
+      ok(/^\d+ plugins are on the S-4\./.test($('.pg-done').textContent), 'experimental mode was on already: not said again', $('.pg-done').textContent);
+      // errors: plain words
+      for (const [name, re] of [['NotFoundError', /USB storage mode/], ['NotAllowedError', /allow/i], ['QuotaExceededError', /full/]]) {
+        toast.className = '';
+        if (name === 'QuotaExceededError') drv.broken = name; else refuse = new DOMException('x', name);
+        btn(/^Install all/).click();
+        await settle();
+        ok(toast.classList.contains('err') && re.test(toast.textContent), `${name}: said plainly`, toast.textContent);
+        refuse = null; drv.broken = null;
+      }
+      toast.className = '';
+      refuse = new DOMException('cancelled', 'AbortError');
+      btn(/^Install all/).click();
+      await settle();
+      ok(!toast.classList.contains('show'), 'cancelling the folder picker: nothing said', toast.textContent);
+      refuse = null;
+    } finally {
+      Object.assign(S4.drive, keep);
+    }
+
+    // no folder access (Firefox, Safari): the pack as a zip
+    S4.drive.supported = false;
+    try {
+      view('live'); view('plugins');
+      const first = $$('.pg-bar .btn.primary').filter(x => !x.hidden);
+      ok(!btn(/^Install/) && !btn(/^Check/) && first.length === 1 && /^Download the pack \(zip\)$/.test(first[0].textContent), 'without folder access: the zip, first', $('.pg-bar').textContent);
+      ok(/Chrome and Edge/.test($('.pg-status').textContent) && /top of the S-4's drive/.test($('.pg-status').textContent), 'and where to put it');
+      downloads.length = 0;
+      btn(/^Download the pack/).click();
+      for (let k = 0; k < 100 && !downloads.length; k++) await sleep(50);
+      const d = downloads.pop();
+      ok(d && d.name === 's4tools-plugins.zip', 'the pack downloads', d && d.name);
+      if (d) {
+        const z = await S4.zip.read(new File([d.blob], d.name));
+        const want = [Pk.EXPERIMENTAL, ...list.flatMap(p => p.files.map(f => `PLUGINS/${p.id}.torsoplugin/${f}`))];
+        ok(want.every(n => z.has(n)) && z.size === want.length && z.get(Pk.EXPERIMENTAL).length === 0, 'the zip: the plugins and the experimental-mode file, ready for the drive', [z.size, want.length]);
+      }
+    } finally {
+      S4.drive.supported = keep.supported;
+      view('live'); view('plugins');
+    }
+    ok(overflow().length === 0, 'plugins: nothing overflows', overflow());
+  });
+
+  // ---------- plugins (USER devices) ----------
+  let userScene = 0; // the scene the Build checks put plugins in, for Live's
+  await section('user devices in Build', async () => {
+    const U = S4.user;
+    await S4.pack.load();
+    view('build');
+    await S4.build.importEntries(S4.s4p.entriesFromZip(await S4.zip.read(new File([zipBlob], 'v5.zip'))), { noConfirm: true, quiet: true });
+    const si = S4.cr.proj.scenes.findIndex(Boolean), tr = t => S4.cr.proj.scenes[si].tracks[t];
+    const labels = () => $$('.bd-insp .kgrid .knob .k-label').map(x => x.textContent);
+    const byIndex = id => S4.pack.get(id).params.slice().sort((a, b) => a.index - b.index);
+    $$('.bd-pads .pad')[si].click();
+    press($$('.blane')[0]);
+    $('.itab[data-tab="sample"]').click();
+    // MATERIAL: a synth from the pack, every knob at its default, by name
+    $$('.blane')[0].querySelector('.mat').click();
+    ok(menuItems().some(x => x.startsWith('USER · S4T SYNTH')) && !menuItems().some(x => x.startsWith('USER · S4T VERB')), 'the material menu offers the pack\'s instruments', menuItems());
+    pick('USER · S4T SYNTH');
+    const mb = () => tr(0).user && tr(0).user.material;
+    ok(tr(0).device === 'USER' && U.idOf(mb()) === 'S4T_SYNTH' && mb().plugin_path === '/data/PLUGINS/S4T_SYNTH.torsoplugin', 'USER · S4T SYNTH picked', [tr(0).device, mb()]);
+    ok($$('.blane')[0].querySelector('.mat').textContent.includes('S4T SYNTH'), 'the lane shows the plugin');
+    ok(byIndex('S4T_SYNTH').every(c => mb()['param' + (c.index + 1)].value === S4.pack.defaultOf(c)), 'every knob stored at the plugin\'s default', mb());
+    ok(labels().join() === byIndex('S4T_SYNTH').map(c => c.label).join(), 'its knobs by name', labels());
+    ok(/silent here/.test($('.bd-insp').textContent), 'the preview says the track is silent');
+    key($$('.bd-insp .kgrid .knob')[14], 'End'); // Octave
+    ok(mb().param15.value === 2 && $$('.bd-insp .kgrid .knob')[14].querySelector('.k-val').textContent === '+2', 'a knob in its own units', [mb().param15, $$('.bd-insp .kgrid .knob')[14].textContent]);
+    // COLOR: a reverb, its knobs with units, its Freeze button
+    $('.itab[data-tab="fx"]').click();
+    $$('.bd-insp .seg.wide button').find(b => b.textContent === 'DEFORM').click();
+    $('.bd-insp .dev-chip').click();
+    ok(menuItems()[0] === 'DEFORM' && menuItems().some(x => x.startsWith('USER · S4T VERB')) && !menuItems().some(x => x.includes('S4T SYNTH')), 'COLOR offers DEFORM and the pack\'s effects', menuItems());
+    pick('USER · S4T VERB');
+    const cb = () => tr(0).user && tr(0).user.color;
+    ok(U.idOf(cb()) === 'S4T_VERB' && $$('.bd-insp .ihead .lbl.bright')[1].textContent.endsWith('S4T VERB'), 'USER · S4T VERB in COLOR', cb());
+    ok($$('.bd-insp .seg.wide button').some(b => b.textContent === 'USER') && !$('.bd-insp .fx-onoff'), 'the slot reads USER, without On / Bypass');
+    ok(labels().join() === 'Size,Damp,Width,Mix,Pre' && /ms$/.test($$('.bd-insp .kgrid .knob .k-val')[4].textContent), 'VERB knobs, Pre in ms', [labels(), $$('.bd-insp .kgrid .knob .k-val')[4].textContent]);
+    ok(/passes the sound through/.test($('.bd-insp').textContent), 'the preview says it passes the sound through');
+    key($$('.bd-insp .kgrid .knob')[3], 'Home'); // Mix
+    $$('.bd-insp .user-act .seg button').find(b => b.textContent === 'ON').click();
+    ok(cb().param4.value === 0 && cb().action1.value === 1, 'Mix 0 and Freeze ON stored', cb());
+    ok($('.itab[data-tab="fx"]').classList.contains('lit'), 'Effects tab lit');
+    // MOD 2: S4T STEPS
+    $('.itab[data-tab="mods"]').click();
+    $$('.bd-insp .mod-slots button')[1].click();
+    $$('.bd-insp .mod-top .seg button').find(b => b.textContent === 'USER').click();
+    const m2 = () => S4.s4p.peek(tr(0), 'modulator2');
+    ok(m2().selected === 5 && U.idOf(m2().user) === 'S4T_STEPS' && labels().join() === byIndex('S4T_STEPS').map(c => c.label).join(), 'MOD 2: USER · S4T STEPS', [m2(), labels()]);
+    key($$('.bd-insp .kgrid .knob')[5], 'End'); // Seed
+    ok(m2().user.param6.value === 127, 'its Seed stored', m2().user.param6);
+    // a project from the S-4 with a plugin s4tools doesn't have (T2 GRANULAR): written back as it was
+    const b1 = await S4.s4p.build(S4.cr.proj), pf = b1.files.find(f => /project\.json$/.test(f.name));
+    const j1 = JSON.parse(typeof pf.data === 'string' ? pf.data : new TextDecoder().decode(pf.data));
+    const other = { plugin_path: '/data/PLUGINS/MYTHING.torsoplugin', param1: { value: 0.3, mode: '' }, param2: { value: 7, mode: '' }, action1: { value: 1 }, array_data: [] };
+    const t1 = j1.data.scenes[String(si)].tracks[1];
+    t1.granular = Object.assign(t1.granular || {}, { selected: 1, user: other });
+    pf.data = JSON.stringify(j1);
+    const j0 = j1.data.scenes[String(si)].tracks[0];
+    ok(j0.material.selected === 3 && j0.color.selected === 1 && j0.modulator2.selected === 5 && U.idOf(j0.color.user) === 'S4T_VERB', 'exported: selected and user per slot', [j0.material.selected, j0.color.selected, j0.modulator2.selected]);
+    const kept = JSON.parse(JSON.stringify(j0));
+    // export -> import -> export: the same project
+    await S4.build.importEntries(S4.s4p.entriesFromZip(await S4.zip.read(new File([S4.zip.write(b1.files)], 'u.zip'))), { noConfirm: true, quiet: true });
+    ok(tr(0).device === 'USER' && JSON.stringify(tr(0).user.material) === JSON.stringify(kept.material.user) && JSON.stringify(tr(0).user.color) === JSON.stringify(kept.color.user), 'imported: the material and COLOR plugins', tr(0).user);
+    ok(JSON.stringify(S4.s4p.peek(tr(0), 'modulator2')) === JSON.stringify(kept.modulator2) && JSON.stringify(tr(1).user.granular) === JSON.stringify(other), 'imported: the modulator and the unknown plugin');
+    const b2 = await S4.s4p.build(S4.cr.proj), j2 = JSON.parse(b2.files.find(f => /project\.json$/.test(f.name)).data);
+    ok(JSON.stringify(j2) === JSON.stringify(j1), 'USER devices: export, import, export gives the same project.json');
+    // the unknown plugin: its folder name, its stored knobs
+    $$('.bd-pads .pad')[si].click();
+    press($$('.blane')[1]);
+    $('.itab[data-tab="fx"]').click();
+    $$('.bd-insp .seg.wide button').find(b => b.textContent === 'USER').click();
+    ok($('.bd-insp .dev-chip').textContent === 'USER · MYTHING' && labels().join() === 'PARAM 1,PARAM 2' && /doesn.t know MYTHING/.test($('.bd-insp').textContent), 'a plugin not in the pack shows its folder and stored knobs', [$('.bd-insp .dev-chip').textContent, labels()]);
+    // the routing targets know the plugin's knobs
+    press($$('.blane')[0]);
+    $('.itab[data-tab="mods"]').click();
+    $$('.bd-insp .mod-rh .btn')[0].click();
+    ok(menuItems().some(x => /S4T VERB Size/.test(x)) && !menuItems().some(x => /DEFORM/.test(x)), 'routings offer the plugin\'s knobs in its slot', menuItems().filter(x => /VERB|DEFORM/.test(x)).slice(0, 4));
+    S4.closeMenu();
+    // back to the device: on, and written as the S-4's own again
+    $('.itab[data-tab="fx"]').click();
+    $$('.bd-insp .seg.wide button').find(b => b.textContent === 'USER').click();
+    $('.bd-insp .dev-chip').click();
+    pick('DEFORM');
+    const b3 = await S4.s4p.build(S4.cr.proj), j3 = JSON.parse(b3.files.find(f => /project\.json$/.test(f.name)).data).data.scenes[String(si)].tracks[0];
+    ok(!tr(0).user.color && j3.color.selected === 0 && j3.color.deform && U.idOf(j3.color.user) === 'S4T_VERB', 'DEFORM again: selected 0, the plugin\'s block kept beside it', j3.color.selected);
+    // the export report names the plugins
+    $$('#subbar .btn')[0].click(); pick('Export as a zip');
+    for (let k = 0; k < 60 && !downloads.length; k++) await sleep(100);
+    downloads.pop();
+    ok(/S4T SYNTH, S4T STEPS|S4T STEPS, S4T SYNTH/.test($('.report').textContent) && /MYTHING/.test($('.report').textContent) && /Plugins view/.test($('.report').textContent), 'the zip export names the plugins it needs', $('.report') && $('.report').textContent.slice(0, 400));
+    key(document, 'Escape');
+    userScene = si;
+  });
+
+  await section('user devices in Live', async () => {
+    const U = S4.user, st = S4.state, si = userScene;
+    view('live');
+    S4.follow.settings.on = true;
+    S4.ctl.launch(si + 1);
+    take();
+    const t0 = st.tracks[0];
+    ok(t0.devices.material === 'USER' && t0.plugins.material === 'S4T_SYNTH' && t0.modTypes[1] === 'USER' && t0.plugins.modulator2 === 'S4T_STEPS'
+      && st.tracks[1].devices.granular === 'USER' && st.tracks[1].plugins.granular === 'MYTHING', 'following the project: its plugins per slot', [t0.devices, t0.plugins, t0.modTypes]);
+    const tile = (t, k) => $$('.lane')[t].querySelectorAll('.tile')[k];
+    ok(tile(0, 0).querySelector('.tile-dev').textContent.startsWith('S4T SYNTH') && tile(1, 1).querySelector('.tile-dev').textContent.startsWith('MYTHING'), 'the tiles show the plugins');
+    ok(t0.vals['USER.60'] === U.toCC({ min: -2, max: 2 }, 2) && S4.ctl.format('p.0.material.60', t0.vals['USER.60']) === '+2', 'the project\'s Octave +2 on CC 60', [t0.vals['USER.60'], S4.ctl.format('p.0.material.60', t0.vals['USER.60'])]);
+    // a CC onto a plugin knob as measured on the S-4 (VERIFY.md, 2026-12-07): linear, a choice the nearest state, `curve` exponential
+    const rate = { min: 1, max: 20 }, shape = { states: ['SINE', 'SQUARE', 'SAW'] }, level = { min: 0, max: 1, curve: 2 };
+    ok(Math.abs(U.fromCC(rate, 64) - 10.575) < 0.001 && U.fromCC(shape, 64) === 1 && U.fromCC(shape, 42) === 1 && U.fromCC(shape, 21) === 0
+      && Math.abs(U.fromCC(level, 64) - 0.2723) < 0.0005 && Math.abs(U.fromCC(level, 96) - 0.5533) < 0.0005
+      && U.toCC(level, U.fromCC(level, 96)) === 96 && U.toCC(shape, 1) === 64 && U.toCC(rate, 20) === 127,
+    'a CC onto a plugin knob maps as the S-4 does', [U.fromCC(rate, 64), U.fromCC(shape, 64), U.fromCC(level, 64), U.toCC(level, U.fromCC(level, 96))]);
+    // each knob of a USER slot sends the slot's CC: first CC + n - 1, on the track's channel
+    const sends = (t, ids, ccOf, what) => {
+      take();
+      const knobs = $$('.lv-insp .kgrid .knob');
+      ok(knobs.length === ids.length, `${what}: a knob each`, [knobs.length, ids.length]);
+      knobs.forEach((k, n) => {
+        const v0 = S4.ctl.get(k.dataset.target);
+        key(k, v0 >= 127 ? 'ArrowDown' : 'ArrowUp');
+        const exp = hex([0xB0 | t, ccOf(n), v0 >= 127 ? 126 : v0 + 1]), got = take();
+        ok(got.length === 1 && got[0] === exp, `${what} knob ${n + 1} sends CC ${ccOf(n)} on ch ${t + 1}`, { got, exp });
+      });
+    };
+    S4.ctl.select(0, 'material');
+    ok($$('.lv-insp .knob .k-label').map(x => x.textContent).join() === S4.pack.get('S4T_SYNTH').params.map(c => c.label).join(), 'Live names the synth\'s knobs');
+    sends(0, S4.ctl.paramIds(0, 'material'), n => 46 + n, 'T1 S4T SYNTH');
+    S4.ctl.select(0, null, 1);
+    ok($('.lv-insp .insp-dev').textContent.startsWith('S4T STEPS') && $$('.lv-insp .knob .k-label')[1].textContent === 'Div', 'MOD 2 shows S4T STEPS');
+    ok(S4.ctl.format('mod.0.23', 0) === '1/4' && S4.ctl.parse('mod.0.23', '1/16') === 85, 'a stepped choice: its names, evenly over the CCs', [S4.ctl.format('mod.0.23', 0), S4.ctl.parse('mod.0.23', '1/16')]);
+    sends(0, S4.ctl.modIds(0, 1), n => 14 + 8 + n, 'T1 MOD 2 S4T STEPS');
+    S4.ctl.select(1, 'granular');
+    ok($$('.lv-insp .knob .k-label')[0].textContent === 'KNOB 1' && /doesn.t know MYTHING/.test($('.lv-insp').textContent), 'a plugin s4tools doesn\'t know: plain knobs');
+    sends(1, S4.ctl.paramIds(1, 'granular'), n => 62 + n, 'T2 MYTHING');
+    // without a Build project: say what's in the slot, remembered with Live's settings
+    S4.follow.settings.on = false;
+    S4.ctl.select(2, 'space');
+    $('.lv-insp .insp-dev').click();
+    ok(menuItems().some(x => x.startsWith('VAST')) && menuItems().some(x => x.startsWith('USER · S4T DELAY')) && menuItems().some(x => x.startsWith('USER · another plugin')), 'the slot\'s menu offers plugins', menuItems());
+    pick('USER · S4T DELAY');
+    ok(st.tracks[2].devices.space === 'USER' && st.tracks[2].plugins.space === 'S4T_DELAY' && tile(2, 4).textContent.includes('S4T DELAY'), 'S4T DELAY in T3 SPACE');
+    ok(S4.ctl.format(`p.2.space.110`, S4.ctl.get('p.2.space.110')) === '120' && S4.ctl.format('p.2.space.111', S4.ctl.get('p.2.space.111')) === '1/8', 'it starts at the plugin\'s defaults', [S4.ctl.format('p.2.space.110', S4.ctl.get('p.2.space.110')), S4.ctl.format('p.2.space.111', S4.ctl.get('p.2.space.111'))]);
+    sends(2, S4.ctl.paramIds(2, 'space'), n => 110 + n, 'T3 S4T DELAY');
+    take();
+    $$('.lv-insp .insp-tools .ib')[0].click();
+    ok(S4.ctl.isBypassed(2, 'space') && take().includes(hex([0xB2, 117, 0])), 'switching it off zeroes its Mix (CC 117)');
+    $$('.lv-insp .insp-tools .ib')[0].click();
+    take();
+    S4.ctl.select(3, 'filter');
+    $('.lv-insp .insp-dev').click();
+    pick('USER · another plugin');
+    sends(3, S4.ctl.paramIds(3, 'filter'), n => 78 + n, 'T4 another plugin');
+    S4.ctl.select(2, null, 3);
+    $('.lv-insp .insp-dev').click();
+    pick('USER · S4T STEPS');
+    ok(st.tracks[2].modTypes[3] === 'USER' && st.tracks[2].plugins.modulator4 === 'S4T_STEPS', 'S4T STEPS in T3 MOD 4');
+    sends(2, S4.ctl.modIds(2, 3), n => 14 + 24 + n, 'T3 MOD 4 S4T STEPS');
+    await sleep(400);
+    ok(S4.store.get('ctl').tracks[2].plugins.space === 'S4T_DELAY', 'remembered', S4.store.get('ctl').tracks[2].plugins);
+    // the MIDI channel footers are gone
+    const macOpen = !folded('macros');
+    setPane('macros', true);
+    S4.ctl.select(0, 'color');
+    ok(!$$('.insp-foot').length && !/MIDI channel/i.test($('#view-live').textContent), 'no MIDI channel footers (device)');
+    S4.ctl.select(0, null, 0);
+    ok(!$$('.insp-foot').length && !/MIDI channel/i.test($('#view-live').textContent), 'no MIDI channel footers (modulator, macros)');
+    // Black and White: the plugin's pages readable
+    const th0 = S4.theme.get();
+    for (const th of ['black', 'white']) {
+      S4.theme.set(th);
+      await sleep(250);
+      S4.ctl.select(2, 'space');
+      ok(audit(3).length === 0, `${th}: a plugin in Live is readable`, audit(3).slice(0, 5));
+      ok(!overflow().some(x => /^\.(lv-insp|insp-head|tiles|lane|lane-head) /.test(x)), `${th}: a plugin in Live fits`, overflow());
+      view('build');
+      press($$('.blane')[0]);
+      $('.itab[data-tab="sample"]').click();
+      ok(audit(3).length === 0, `${th}: a plugin in Build is readable`, audit(3).slice(0, 5));
+      ok(!overflow().some(x => /^\.(bd-insp|ibody|itabs|blane|bl-head) /.test(x)), `${th}: a plugin in Build fits`, overflow());
+      view('live');
+    }
+    S4.theme.set(th0);
+    setPane('macros', macOpen);
+    // Live back to the S-4's defaults
+    st.tracks.forEach((tr, t) => { S4.SLOTS.forEach(s => S4.ctl.setDevice(t, s.id, s.devices[0])); tr.modTypes = ['RANDOM', 'RANDOM', 'WAVE', 'WAVE']; tr.plugins = {}; });
+    S4.follow.settings.on = true;
+    S4.emit('device');
+    await S4.build.importEntries(S4.s4p.entriesFromZip(await S4.zip.read(new File([zipBlob], 'v5.zip'))), { noConfirm: true, quiet: true });
+    S4.ctl.launch(1);
+    take();
+  });
+
   // ---------- settings and themes ----------
   await section('settings', async () => {
     S4.settings.open();
@@ -1082,7 +1468,9 @@
       const ink = tok('--ink'), bg = tok('--bg'), card = tok('--card'), mute = tok('--mute'), oa = tok('--on-accent'), ot = tok('--on-t');
       const c = {
         ink: ratio(ink, bg), mute: ratio(mute, card),
-        accent: Math.min(...['--learn', '--ok', '--err', '--rec', '--warn'].map(n => ratio(oa, tok(n)))),
+        // one accent per theme, and red for errors (css/themes.css): text sits on both as fills, and red is a text colour too
+        accent: Math.min(...['--accent', '--learn', '--ok', '--err'].map(n => ratio(oa, tok(n)))),
+        err: ratio(tok('--err'), card),
         onTrack: Math.min(...['--t1', '--t2', '--t3', '--t4'].map(n => ratio(ot, tok(n)))),
         trackOnCard: Math.min(...['--t1', '--t2', '--t3', '--t4'].map(n => ratio(tok(n), card))),
       };
@@ -1090,10 +1478,11 @@
       ok(c.ink >= 7, `${th}: text on the page`, c.ink);
       ok(c.mute >= 3, `${th}: muted labels`, c.mute);
       ok(c.accent >= 3, `${th}: text on accent fills`, c.accent);
+      ok(c.err >= 3, `${th}: red text on panels`, c.err);
       ok(c.onTrack >= 2.4, `${th}: numbers on track colours`, c.onTrack);
       ok(c.trackOnCard >= 2.2, `${th}: track colours on panels`, c.trackOnCard);
       ok(overflow().length === 0, `${th}: nothing overflows`, overflow());
-      for (const v of ['live', 'build']) {
+      for (const v of ['live', 'build', 'plugins']) {
         view(v);
         const low = audit(3);
         ok(low.length === 0, `${th} ${v}: every text readable`, low.slice(0, 8));

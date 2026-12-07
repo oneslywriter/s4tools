@@ -1,0 +1,1271 @@
+{
+ "name": "s4tools plugin pack",
+ "creator": "s4tools",
+ "license": "MIT",
+ "experimental_file": "__torso_experimental_mode__",
+ "plugins": [
+  {
+   "id": "S4T_TREMOLO",
+   "name": "S4T TREMOLO",
+   "kind": "effect",
+   "about": "Stereo tremolo in sine, triangle or square, with the right side offset for movement.",
+   "description": "Stereo tremolo. 1 Rate, 2 Depth, 3 Shape, 4 Phase.",
+   "files": [
+    "metadata.json",
+    "S4T_TREMOLO.pd",
+    "S4T_TREMOLO.glsl"
+   ],
+   "params": [
+    {
+     "label": "Rate",
+     "index": 0,
+     "min": 1,
+     "max": 20,
+     "default": 6,
+     "unit": "Hz"
+    },
+    {
+     "label": "Depth",
+     "index": 1,
+     "min": 0,
+     "max": 1,
+     "default": 1
+    },
+    {
+     "label": "Shape",
+     "index": 2,
+     "states": [
+      "SINE",
+      "TRI",
+      "SQUARE"
+     ],
+     "default": 0
+    },
+    {
+     "label": "Phase",
+     "index": 3,
+     "min": 0,
+     "max": 1,
+     "default": 0
+    }
+   ],
+   "actions": [],
+   "hash": "95a97c91efb2866c",
+   "demo": "demos/S4T_TREMOLO.ogg"
+  },
+  {
+   "id": "S4T_CRUSH",
+   "name": "S4T CRUSH",
+   "kind": "effect",
+   "about": "Bit and sample-rate reduction with drive, from gentle grit to broken.",
+   "description": "Bitcrusher. 1 Bits, 2 Down, 3 Drive, 4 Mix.",
+   "files": [
+    "metadata.json",
+    "S4T_CRUSH.pd",
+    "S4T_CRUSH.glsl"
+   ],
+   "params": [
+    {
+     "label": "Bits",
+     "index": 0,
+     "min": 1,
+     "max": 16,
+     "default": 8,
+     "step": 1
+    },
+    {
+     "label": "Down",
+     "index": 1,
+     "min": 1,
+     "max": 32,
+     "default": 1,
+     "step": 1,
+     "unit": "x"
+    },
+    {
+     "label": "Drive",
+     "index": 2,
+     "min": 0,
+     "max": 24,
+     "default": 0,
+     "unit": "dB"
+    },
+    {
+     "label": "Mix",
+     "index": 3,
+     "min": 0,
+     "max": 1,
+     "default": 1
+    }
+   ],
+   "actions": [],
+   "hash": "2e270b5a4a51c5e9",
+   "demo": "demos/S4T_CRUSH.ogg"
+  },
+  {
+   "id": "S4T_COMB",
+   "name": "S4T COMB",
+   "kind": "effect",
+   "about": "A tuned comb resonator: play its note from MIDI and the track rings in key.",
+   "description": "Tuned comb resonator, playable from MIDI. 1 Note, 2 Feedback, 3 Damp, 4 Mix.",
+   "files": [
+    "metadata.json",
+    "S4T_COMB.pd",
+    "S4T_COMB.glsl"
+   ],
+   "params": [
+    {
+     "label": "Note",
+     "index": 0,
+     "min": 24,
+     "max": 84,
+     "default": 48,
+     "step": 1
+    },
+    {
+     "label": "Feedback",
+     "index": 1,
+     "min": 0,
+     "max": 0.98,
+     "default": 0.9
+    },
+    {
+     "label": "Damp",
+     "index": 2,
+     "min": 0,
+     "max": 1,
+     "default": 0.3
+    },
+    {
+     "label": "Mix",
+     "index": 3,
+     "min": 0,
+     "max": 1,
+     "default": 0.5
+    }
+   ],
+   "actions": [],
+   "hash": "b9864f310d54bf17",
+   "demo": "demos/S4T_COMB.ogg"
+  },
+  {
+   "id": "S4T_FREEZE",
+   "name": "S4T FREEZE",
+   "kind": "effect",
+   "about": "Catches the last moment and repeats it; the triangle button or a held note freezes.",
+   "description": "Freeze / repeat. 1 Length, 2 Decay, 3 Mix; triangle freezes.",
+   "files": [
+    "metadata.json",
+    "S4T_FREEZE.pd",
+    "S4T_FREEZE.glsl"
+   ],
+   "params": [
+    {
+     "label": "Length",
+     "index": 0,
+     "min": 20,
+     "max": 1000,
+     "default": 250,
+     "unit": "ms"
+    },
+    {
+     "label": "Decay",
+     "index": 1,
+     "min": 0.5,
+     "max": 1,
+     "default": 1
+    },
+    {
+     "label": "Mix",
+     "index": 2,
+     "min": 0,
+     "max": 1,
+     "default": 1
+    }
+   ],
+   "actions": [
+    {
+     "label": "Freeze",
+     "index": 0,
+     "states": [
+      "OFF",
+      "ON"
+     ],
+     "default": 0
+    }
+   ],
+   "hash": "be99562e38086acc",
+   "demo": "demos/S4T_FREEZE.ogg"
+  },
+  {
+   "id": "S4T_TAPE",
+   "name": "S4T TAPE",
+   "kind": "effect",
+   "about": "Wow, flutter, saturation and tone, like a worn tape machine.",
+   "description": "Wow, flutter and saturation. 1 Wow, 2 Flutter, 3 Drive, 4 Tone, 5 Mix.",
+   "files": [
+    "metadata.json",
+    "S4T_TAPE.pd",
+    "S4T_TAPE.glsl"
+   ],
+   "params": [
+    {
+     "label": "Wow",
+     "index": 0,
+     "min": 0,
+     "max": 1,
+     "default": 0.3
+    },
+    {
+     "label": "Flutter",
+     "index": 1,
+     "min": 0,
+     "max": 1,
+     "default": 0.2
+    },
+    {
+     "label": "Drive",
+     "index": 2,
+     "min": 0,
+     "max": 1,
+     "default": 0.3
+    },
+    {
+     "label": "Tone",
+     "index": 3,
+     "min": 0,
+     "max": 1,
+     "default": 0.7
+    },
+    {
+     "label": "Mix",
+     "index": 4,
+     "min": 0,
+     "max": 1,
+     "default": 1
+    }
+   ],
+   "actions": [],
+   "hash": "b8e0d6dd592f4071",
+   "demo": "demos/S4T_TAPE.ogg"
+  },
+  {
+   "id": "S4T_RING",
+   "name": "S4T RING",
+   "kind": "effect",
+   "about": "A ring modulator, playable from MIDI, for bells and metal.",
+   "description": "Ring modulator, playable from MIDI. 1 Note, 2 Fine, 3 Shape, 4 Mix.",
+   "files": [
+    "metadata.json",
+    "S4T_RING.pd",
+    "S4T_RING.glsl"
+   ],
+   "params": [
+    {
+     "label": "Note",
+     "index": 0,
+     "min": 24,
+     "max": 96,
+     "default": 60,
+     "step": 1
+    },
+    {
+     "label": "Fine",
+     "index": 1,
+     "min": -1,
+     "max": 1,
+     "default": 0,
+     "unit": "st"
+    },
+    {
+     "label": "Shape",
+     "index": 2,
+     "states": [
+      "SINE",
+      "SQUARE"
+     ],
+     "default": 0
+    },
+    {
+     "label": "Mix",
+     "index": 3,
+     "min": 0,
+     "max": 1,
+     "default": 1
+    }
+   ],
+   "actions": [],
+   "hash": "9a37b483e85b4451",
+   "demo": "demos/S4T_RING.ogg"
+  },
+  {
+   "id": "S4T_CHORUS",
+   "name": "S4T CHORUS",
+   "kind": "effect",
+   "about": "Two swept voices per side for a wide, moving chorus.",
+   "description": "Stereo chorus. 1 Rate, 2 Depth, 3 Width, 4 Mix.",
+   "files": [
+    "metadata.json",
+    "S4T_CHORUS.pd",
+    "S4T_CHORUS.glsl"
+   ],
+   "params": [
+    {
+     "label": "Rate",
+     "index": 0,
+     "min": 0.05,
+     "max": 5,
+     "default": 0.6,
+     "unit": "Hz"
+    },
+    {
+     "label": "Depth",
+     "index": 1,
+     "min": 0,
+     "max": 1,
+     "default": 0.5
+    },
+    {
+     "label": "Width",
+     "index": 2,
+     "min": 0,
+     "max": 0.5,
+     "default": 0.25
+    },
+    {
+     "label": "Mix",
+     "index": 3,
+     "min": 0,
+     "max": 1,
+     "default": 0.5
+    }
+   ],
+   "actions": [],
+   "hash": "31997810f1ece48f",
+   "demo": "demos/S4T_CHORUS.ogg"
+  },
+  {
+   "id": "S4T_SHIFT",
+   "name": "S4T SHIFT",
+   "kind": "effect",
+   "about": "A pitch shifter; with feedback at +12 it climbs into a shimmer.",
+   "description": "Pitch shifter with feedback (shimmer). 1 Pitch, 2 Fine, 3 Window, 4 Feedback, 5 Mix.",
+   "files": [
+    "metadata.json",
+    "S4T_SHIFT.pd",
+    "S4T_SHIFT.glsl"
+   ],
+   "params": [
+    {
+     "label": "Pitch",
+     "index": 0,
+     "min": -24,
+     "max": 24,
+     "default": 12,
+     "step": 1,
+     "unit": "st"
+    },
+    {
+     "label": "Fine",
+     "index": 1,
+     "min": -1,
+     "max": 1,
+     "default": 0,
+     "unit": "st"
+    },
+    {
+     "label": "Window",
+     "index": 2,
+     "min": 20,
+     "max": 150,
+     "default": 60,
+     "unit": "ms"
+    },
+    {
+     "label": "Feedback",
+     "index": 3,
+     "min": 0,
+     "max": 0.9,
+     "default": 0
+    },
+    {
+     "label": "Mix",
+     "index": 4,
+     "min": 0,
+     "max": 1,
+     "default": 0.5
+    }
+   ],
+   "actions": [],
+   "hash": "0dcd15474ba8b208",
+   "demo": "demos/S4T_SHIFT.ogg"
+  },
+  {
+   "id": "S4T_VERB",
+   "name": "S4T VERB",
+   "kind": "effect",
+   "about": "Freeverb: a smooth stereo reverb with pre-delay; the triangle button freezes the tail.",
+   "description": "Freeverb (public domain). 1 Size, 2 Damp, 3 Width, 4 Mix, 5 Pre-delay; triangle freezes.",
+   "files": [
+    "metadata.json",
+    "S4T_VERB.pd",
+    "S4T_VERB.glsl"
+   ],
+   "params": [
+    {
+     "label": "Size",
+     "index": 0,
+     "min": 0,
+     "max": 1,
+     "default": 0.6
+    },
+    {
+     "label": "Damp",
+     "index": 1,
+     "min": 0,
+     "max": 1,
+     "default": 0.5
+    },
+    {
+     "label": "Width",
+     "index": 2,
+     "min": 0,
+     "max": 1,
+     "default": 1
+    },
+    {
+     "label": "Mix",
+     "index": 3,
+     "min": 0,
+     "max": 1,
+     "default": 0.3
+    },
+    {
+     "label": "Pre",
+     "index": 4,
+     "min": 0,
+     "max": 100,
+     "default": 10,
+     "unit": "ms"
+    }
+   ],
+   "actions": [
+    {
+     "label": "Freeze",
+     "index": 0,
+     "states": [
+      "OFF",
+      "ON"
+     ],
+     "default": 0
+    }
+   ],
+   "hash": "82c585399a13500f",
+   "demo": "demos/S4T_VERB.ogg"
+  },
+  {
+   "id": "S4T_DELAY",
+   "name": "S4T DELAY",
+   "kind": "effect",
+   "about": "A ping-pong tape delay with tone, drive and wobble; the triangle button holds the loop.",
+   "description": "Ping-pong tape delay. 1 BPM, 2 Div, 3 Feedback, 4 Ping, 5 Tone, 6 Drive, 7 Wobble, 8 Mix; triangle holds.",
+   "files": [
+    "metadata.json",
+    "S4T_DELAY.pd",
+    "S4T_DELAY.glsl"
+   ],
+   "params": [
+    {
+     "label": "BPM",
+     "index": 0,
+     "min": 40,
+     "max": 240,
+     "default": 120,
+     "step": 1
+    },
+    {
+     "label": "Div",
+     "index": 1,
+     "states": [
+      "1/2",
+      "1/4",
+      "3/16",
+      "1/8",
+      "1/8T",
+      "1/16"
+     ],
+     "default": 3
+    },
+    {
+     "label": "Feedback",
+     "index": 2,
+     "min": 0,
+     "max": 0.95,
+     "default": 0.45
+    },
+    {
+     "label": "Ping",
+     "index": 3,
+     "min": 0,
+     "max": 1,
+     "default": 1
+    },
+    {
+     "label": "Tone",
+     "index": 4,
+     "min": 0,
+     "max": 1,
+     "default": 0.6
+    },
+    {
+     "label": "Drive",
+     "index": 5,
+     "min": 0,
+     "max": 1,
+     "default": 0.2
+    },
+    {
+     "label": "Wobble",
+     "index": 6,
+     "min": 0,
+     "max": 1,
+     "default": 0.15
+    },
+    {
+     "label": "Mix",
+     "index": 7,
+     "min": 0,
+     "max": 1,
+     "default": 0.35
+    }
+   ],
+   "actions": [
+    {
+     "label": "Hold",
+     "index": 0,
+     "states": [
+      "OFF",
+      "ON"
+     ],
+     "default": 0
+    }
+   ],
+   "hash": "6f23c3b2723c79e3",
+   "demo": "demos/S4T_DELAY.ogg"
+  },
+  {
+   "id": "S4T_CLOUD",
+   "name": "S4T CLOUD",
+   "kind": "effect",
+   "about": "A granular cloud from the last four seconds: position, size, density, pitch, spray.",
+   "description": "Granular cloud. 1 Position, 2 Size, 3 Density, 4 Pitch, 5 Spray, 6 Wander, 7 Width, 8 Feedback, 9 Mix; triangle freezes.",
+   "files": [
+    "metadata.json",
+    "S4T_CLOUD.pd",
+    "S4T_CLOUD.glsl"
+   ],
+   "params": [
+    {
+     "label": "Position",
+     "index": 0,
+     "min": 0,
+     "max": 1,
+     "default": 0.2
+    },
+    {
+     "label": "Size",
+     "index": 1,
+     "min": 20,
+     "max": 500,
+     "default": 120,
+     "unit": "ms"
+    },
+    {
+     "label": "Density",
+     "index": 2,
+     "min": 1,
+     "max": 50,
+     "default": 12,
+     "unit": "/s"
+    },
+    {
+     "label": "Pitch",
+     "index": 3,
+     "min": -24,
+     "max": 24,
+     "default": 0,
+     "step": 1,
+     "unit": "st"
+    },
+    {
+     "label": "Spray",
+     "index": 4,
+     "min": 0,
+     "max": 1,
+     "default": 0.2
+    },
+    {
+     "label": "Wander",
+     "index": 5,
+     "min": 0,
+     "max": 12,
+     "default": 0,
+     "unit": "st"
+    },
+    {
+     "label": "Width",
+     "index": 6,
+     "min": 0,
+     "max": 1,
+     "default": 0.7
+    },
+    {
+     "label": "Feedback",
+     "index": 7,
+     "min": 0,
+     "max": 0.9,
+     "default": 0
+    },
+    {
+     "label": "Mix",
+     "index": 8,
+     "min": 0,
+     "max": 1,
+     "default": 0.5
+    }
+   ],
+   "actions": [
+    {
+     "label": "Freeze",
+     "index": 0,
+     "states": [
+      "OFF",
+      "ON"
+     ],
+     "default": 0
+    }
+   ],
+   "hash": "8db7a89192b741db",
+   "demo": "demos/S4T_CLOUD.ogg"
+  },
+  {
+   "id": "S4T_SYNTH",
+   "name": "S4T SYNTH",
+   "kind": "material",
+   "about": "A six-voice analogue-style synth: saw to square, filter, envelopes, glide, sub and noise.",
+   "description": "Polyphonic synth for MATERIAL, played from MIDI. 16 knobs.",
+   "files": [
+    "metadata.json",
+    "S4T_SYNTH.pd",
+    "S4T_SYNTH.glsl"
+   ],
+   "params": [
+    {
+     "label": "Wave",
+     "index": 0,
+     "min": 0,
+     "max": 1,
+     "default": 0.2
+    },
+    {
+     "label": "Detune",
+     "index": 1,
+     "min": 0,
+     "max": 1,
+     "default": 0.25
+    },
+    {
+     "label": "Cutoff",
+     "index": 2,
+     "min": 0,
+     "max": 1,
+     "default": 0.45
+    },
+    {
+     "label": "Reso",
+     "index": 3,
+     "min": 0,
+     "max": 1,
+     "default": 0.3
+    },
+    {
+     "label": "Env",
+     "index": 4,
+     "min": 0,
+     "max": 1,
+     "default": 0.5
+    },
+    {
+     "label": "Attack",
+     "index": 5,
+     "min": 0,
+     "max": 1,
+     "default": 0.05
+    },
+    {
+     "label": "Decay",
+     "index": 6,
+     "min": 0,
+     "max": 1,
+     "default": 0.55
+    },
+    {
+     "label": "Sustain",
+     "index": 7,
+     "min": 0,
+     "max": 1,
+     "default": 0.5
+    },
+    {
+     "label": "Release",
+     "index": 8,
+     "min": 0,
+     "max": 1,
+     "default": 0.45
+    },
+    {
+     "label": "Glide",
+     "index": 9,
+     "min": 0,
+     "max": 1,
+     "default": 0.0
+    },
+    {
+     "label": "Sub",
+     "index": 10,
+     "min": 0,
+     "max": 1,
+     "default": 0.3
+    },
+    {
+     "label": "Noise",
+     "index": 11,
+     "min": 0,
+     "max": 1,
+     "default": 0.0
+    },
+    {
+     "label": "Spread",
+     "index": 12,
+     "min": 0,
+     "max": 1,
+     "default": 0.6
+    },
+    {
+     "label": "Level",
+     "index": 13,
+     "min": 0,
+     "max": 1,
+     "default": 0.8
+    },
+    {
+     "label": "Octave",
+     "index": 14,
+     "min": -2,
+     "max": 2,
+     "default": 0,
+     "step": 1
+    },
+    {
+     "label": "Velocity",
+     "index": 15,
+     "min": 0,
+     "max": 1,
+     "default": 0.5
+    }
+   ],
+   "actions": [],
+   "hash": "3994c4a6fda88f77",
+   "demo": "demos/S4T_SYNTH.ogg"
+  },
+  {
+   "id": "S4T_WAVE",
+   "name": "S4T WAVE",
+   "kind": "material",
+   "about": "A six-voice wavetable synth: four banks of eight frames (basic, vocal, organ, sync) to sweep through.",
+   "description": "Wavetable synth for MATERIAL, played from MIDI. 4 banks of 8 frames, 16 knobs.",
+   "files": [
+    "metadata.json",
+    "S4T_WAVE.pd",
+    "S4T_WAVE.glsl"
+   ],
+   "params": [
+    {
+     "label": "Table",
+     "index": 0,
+     "default": 0,
+     "states": [
+      "BASIC",
+      "VOCAL",
+      "ORGAN",
+      "SYNC"
+     ]
+    },
+    {
+     "label": "Position",
+     "index": 1,
+     "min": 0,
+     "max": 1,
+     "default": 0.3
+    },
+    {
+     "label": "Sweep",
+     "index": 2,
+     "min": -1,
+     "max": 1,
+     "default": 0.2
+    },
+    {
+     "label": "Detune",
+     "index": 3,
+     "min": 0,
+     "max": 1,
+     "default": 0.3
+    },
+    {
+     "label": "Cutoff",
+     "index": 4,
+     "min": 0,
+     "max": 1,
+     "default": 0.6
+    },
+    {
+     "label": "Reso",
+     "index": 5,
+     "min": 0,
+     "max": 1,
+     "default": 0.2
+    },
+    {
+     "label": "Env",
+     "index": 6,
+     "min": 0,
+     "max": 1,
+     "default": 0.3
+    },
+    {
+     "label": "Attack",
+     "index": 7,
+     "min": 0,
+     "max": 1,
+     "default": 0.05
+    },
+    {
+     "label": "Decay",
+     "index": 8,
+     "min": 0,
+     "max": 1,
+     "default": 0.5
+    },
+    {
+     "label": "Sustain",
+     "index": 9,
+     "min": 0,
+     "max": 1,
+     "default": 0.6
+    },
+    {
+     "label": "Release",
+     "index": 10,
+     "min": 0,
+     "max": 1,
+     "default": 0.45
+    },
+    {
+     "label": "Glide",
+     "index": 11,
+     "min": 0,
+     "max": 1,
+     "default": 0.0
+    },
+    {
+     "label": "Spread",
+     "index": 12,
+     "min": 0,
+     "max": 1,
+     "default": 0.6
+    },
+    {
+     "label": "Level",
+     "index": 13,
+     "min": 0,
+     "max": 1,
+     "default": 0.8
+    },
+    {
+     "label": "Octave",
+     "index": 14,
+     "min": -2,
+     "max": 2,
+     "default": 0,
+     "step": 1
+    },
+    {
+     "label": "Velocity",
+     "index": 15,
+     "min": 0,
+     "max": 1,
+     "default": 0.5
+    }
+   ],
+   "actions": [],
+   "hash": "c666472208eed6b2",
+   "demo": "demos/S4T_WAVE.ogg"
+  },
+  {
+   "id": "S4T_FM",
+   "name": "S4T FM",
+   "kind": "material",
+   "about": "A six-voice FM synth: bells, keys and basses from two sines, with an envelope on the brightness.",
+   "description": "FM synth for MATERIAL, played from MIDI. 16 knobs.",
+   "files": [
+    "metadata.json",
+    "S4T_FM.pd",
+    "S4T_FM.glsl"
+   ],
+   "params": [
+    {
+     "label": "Ratio",
+     "index": 0,
+     "default": 1,
+     "states": [
+      "x0.5",
+      "x1",
+      "x1.5",
+      "x2",
+      "x3",
+      "x4",
+      "x5",
+      "x6",
+      "x7"
+     ]
+    },
+    {
+     "label": "Index",
+     "index": 1,
+     "min": 0,
+     "max": 1,
+     "default": 0.35
+    },
+    {
+     "label": "IdxEnv",
+     "index": 2,
+     "min": 0,
+     "max": 1,
+     "default": 0.4
+    },
+    {
+     "label": "Fine",
+     "index": 3,
+     "min": 0,
+     "max": 1,
+     "default": 0.0
+    },
+    {
+     "label": "Cutoff",
+     "index": 4,
+     "min": 0,
+     "max": 1,
+     "default": 0.85
+    },
+    {
+     "label": "Reso",
+     "index": 5,
+     "min": 0,
+     "max": 1,
+     "default": 0.1
+    },
+    {
+     "label": "Env",
+     "index": 6,
+     "min": 0,
+     "max": 1,
+     "default": 0.1
+    },
+    {
+     "label": "Attack",
+     "index": 7,
+     "min": 0,
+     "max": 1,
+     "default": 0.02
+    },
+    {
+     "label": "Decay",
+     "index": 8,
+     "min": 0,
+     "max": 1,
+     "default": 0.45
+    },
+    {
+     "label": "Sustain",
+     "index": 9,
+     "min": 0,
+     "max": 1,
+     "default": 0.35
+    },
+    {
+     "label": "Release",
+     "index": 10,
+     "min": 0,
+     "max": 1,
+     "default": 0.4
+    },
+    {
+     "label": "Glide",
+     "index": 11,
+     "min": 0,
+     "max": 1,
+     "default": 0.0
+    },
+    {
+     "label": "Spread",
+     "index": 12,
+     "min": 0,
+     "max": 1,
+     "default": 0.6
+    },
+    {
+     "label": "Level",
+     "index": 13,
+     "min": 0,
+     "max": 1,
+     "default": 0.8
+    },
+    {
+     "label": "Octave",
+     "index": 14,
+     "min": -2,
+     "max": 2,
+     "default": 0,
+     "step": 1
+    },
+    {
+     "label": "Velocity",
+     "index": 15,
+     "min": 0,
+     "max": 1,
+     "default": 0.6
+    }
+   ],
+   "actions": [],
+   "hash": "c77e1b0872ef965c",
+   "demo": "demos/S4T_FM.ogg"
+  },
+  {
+   "id": "S4T_DRUM",
+   "name": "S4T DRUM",
+   "kind": "material",
+   "about": "A drum synth: kick on C, snare on D, hats on F# and A#, and every other note a tuned tom.",
+   "description": "Drum synth for MATERIAL: C kick, D snare, F# and A# hats, other notes toms. 16 knobs.",
+   "files": [
+    "metadata.json",
+    "S4T_DRUM.pd",
+    "S4T_DRUM.glsl"
+   ],
+   "params": [
+    {
+     "label": "KickTune",
+     "index": 0,
+     "default": 48,
+     "min": 30,
+     "max": 90,
+     "unit": "Hz"
+    },
+    {
+     "label": "KickDecay",
+     "index": 1,
+     "default": 450,
+     "min": 50,
+     "max": 1500,
+     "unit": "ms"
+    },
+    {
+     "label": "KickPunch",
+     "index": 2,
+     "default": 0.5,
+     "min": 0,
+     "max": 1
+    },
+    {
+     "label": "KickDrive",
+     "index": 3,
+     "default": 0.2,
+     "min": 0,
+     "max": 1
+    },
+    {
+     "label": "SnareTune",
+     "index": 4,
+     "default": 190,
+     "min": 120,
+     "max": 400,
+     "unit": "Hz"
+    },
+    {
+     "label": "SnareDecay",
+     "index": 5,
+     "default": 180,
+     "min": 50,
+     "max": 600,
+     "unit": "ms"
+    },
+    {
+     "label": "SnareSnap",
+     "index": 6,
+     "default": 0.6,
+     "min": 0,
+     "max": 1
+    },
+    {
+     "label": "HatTone",
+     "index": 7,
+     "default": 0.6,
+     "min": 0,
+     "max": 1
+    },
+    {
+     "label": "HatDecay",
+     "index": 8,
+     "default": 60,
+     "min": 10,
+     "max": 300,
+     "unit": "ms"
+    },
+    {
+     "label": "OpenDecay",
+     "index": 9,
+     "default": 450,
+     "min": 100,
+     "max": 1500,
+     "unit": "ms"
+    },
+    {
+     "label": "TomDecay",
+     "index": 10,
+     "default": 400,
+     "min": 50,
+     "max": 1500,
+     "unit": "ms"
+    },
+    {
+     "label": "TomBend",
+     "index": 11,
+     "default": 0.3,
+     "min": 0,
+     "max": 1
+    },
+    {
+     "label": "Spread",
+     "index": 12,
+     "default": 0.5,
+     "min": 0,
+     "max": 1
+    },
+    {
+     "label": "Level",
+     "index": 13,
+     "default": 0.8,
+     "min": 0,
+     "max": 1
+    },
+    {
+     "label": "Velocity",
+     "index": 14,
+     "default": 0.6,
+     "min": 0,
+     "max": 1
+    },
+    {
+     "label": "Tune",
+     "index": 15,
+     "default": 0,
+     "min": -12,
+     "max": 12,
+     "step": 1,
+     "unit": "st"
+    }
+   ],
+   "actions": [],
+   "hash": "11559322d4984109",
+   "demo": "demos/S4T_DRUM.ogg"
+  },
+  {
+   "id": "S4T_STEPS",
+   "name": "S4T STEPS",
+   "kind": "modulator",
+   "about": "A random step sequence that repeats, Turing-machine style: Change lets it mutate, Seed brings a pattern back.",
+   "description": "USER modulator: random steps, Turing-machine style. 1 BPM, 2 Div, 3 Length, 4 Change, 5 Smooth, 6 Seed, 7 Amount, 8 Offset.",
+   "files": [
+    "metadata.json",
+    "S4T_STEPS.pd"
+   ],
+   "params": [
+    {
+     "label": "BPM",
+     "index": 0,
+     "min": 40,
+     "max": 240,
+     "default": 120,
+     "step": 1
+    },
+    {
+     "label": "Div",
+     "index": 1,
+     "states": [
+      "1/4",
+      "1/8",
+      "1/16",
+      "1/32"
+     ],
+     "default": 2
+    },
+    {
+     "label": "Length",
+     "index": 2,
+     "min": 2,
+     "max": 16,
+     "default": 8,
+     "step": 1
+    },
+    {
+     "label": "Change",
+     "index": 3,
+     "min": 0,
+     "max": 1,
+     "default": 0
+    },
+    {
+     "label": "Smooth",
+     "index": 4,
+     "min": 0,
+     "max": 1,
+     "default": 0
+    },
+    {
+     "label": "Seed",
+     "index": 5,
+     "min": 0,
+     "max": 127,
+     "default": 1,
+     "step": 1
+    },
+    {
+     "label": "Amount",
+     "index": 6,
+     "min": 0,
+     "max": 1,
+     "default": 1
+    },
+    {
+     "label": "Offset",
+     "index": 7,
+     "min": -1,
+     "max": 1,
+     "default": 0
+    }
+   ],
+   "actions": [],
+   "hash": "2b13b34b95d9bf00"
+  }
+ ]
+}

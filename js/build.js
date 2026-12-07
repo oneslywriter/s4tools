@@ -29,9 +29,23 @@
   });
   const newScene = () => ({ name: '', tracks: [0, 1, 2, 3].map(newTrack) });
   // libRef: a sample in the S-4's own library that an imported project uses but this computer does not have.
-  // A track set to TAPE / POLY / BYPASS without a sample still counts (an empty tape, live input).
-  const isEmpty = sc => !sc || sc.tracks.every(t => !t.sample && !t.libRef && (!t.device || t.device === 'DISC'));
+  // A track set to TAPE / POLY / BYPASS / a plugin without a sample still counts (an empty tape, live input).
+  const isEmpty = sc => !sc || sc.tracks.every(t => !t.sample && !t.libRef && (!t.device || t.device === 'DISC') && !S4.s4p.users(t).length);
   const MATERIALS = ['DISC', 'TAPE', 'POLY', 'BYPASS'];
+
+  // USER devices (user.js): tr.user = { slot: the slot's `user` block } for a slot set to a plugin. The material's
+  // counts while tr.device is USER, and stays when the track goes back to a sample, for coming back to.
+  const U = S4.user;
+  const userBlock = (tr, slot) => (slot === 'material' && tr.device !== 'USER' ? null : (tr.user && tr.user[slot]) || null);
+  const userId = (tr, slot) => U.idOf(userBlock(tr, slot));
+  function setUser(tr, slot, id) {
+    const cur = tr.user && tr.user[slot];
+    if (!cur || U.idOf(cur) !== id) (tr.user = tr.user || {})[slot] = U.block(id);
+    if (slot === 'material') tr.device = 'USER';
+  }
+  const devName = tr => (tr.device === 'USER' ? U.name(userId(tr, 'material')) : tr.device);
+  // the Plugins view (app.js), where there is one
+  const pluginsLink = () => (S4.app && S4.app.setView ? [{ sep: true }, { label: 'Plugins…', hint: 'put them on the S-4', action: () => S4.app.setView('plugins') }] : []);
 
   function loadProject() {
     const p = S4.store.get('project', null);
@@ -93,6 +107,9 @@
       S4.on('audio-scene', renderSceneStates);
       S4.on('audio-transport', () => { renderToolbar(); renderSceneStates(); updateHear(); });
       S4.on('hw', () => { renderToolbar(); renderLanes(); renderInsp(); });
+      // the plugin pack's names and knobs, for USER devices
+      S4.on('pack', () => { renderLanes(); renderInsp(); });
+      S4.pack.load().catch(e => console.warn('plugin pack:', e.message));
       // waveforms take their colours from the theme
       const redraw = () => requestAnimationFrame(() => root.querySelectorAll('canvas').forEach(c => c._draw && c._draw()));
       S4.on('theme', redraw);
@@ -571,9 +588,21 @@
     const lane = h('div', { class: `blane tc${i}` + (CR.sel.track === i ? ' sel' : '') + (mx.mute || (anySolo && !mx.solo) ? ' muted' : '') });
     lane.addEventListener('pointerdown', () => selectTrack(i));
 
-    const mat = h('button', { class: 'mat', title: 'What the track plays: DISC, TAPE or POLY, or BYPASS for live input' }, ['DISC', 'TAPE', 'POLY'].includes(tr.device) ? S4.icon('s4' + tr.device, 'mat-ico') : null, tr.device, S4.icon('chev'));
-    mat.addEventListener('click', () => S4.menu(mat, MATERIALS.map(d => ({ label: d, value: d, checked: d === tr.device, hint: d === 'BYPASS' ? 'live input' : null })), v => {
-      tr.device = v;
+    const uid = userId(tr, 'material');
+    const mat = h('button', { class: 'mat', title: tr.device === 'USER' ? `USER: the ${devName(tr)} plugin plays the track on the S-4` : 'What the track plays: DISC, TAPE or POLY, a plugin (USER), or BYPASS for live input' },
+      ['DISC', 'TAPE', 'POLY'].includes(tr.device) ? S4.icon('s4' + tr.device, 'mat-ico') : null, devName(tr), S4.icon('chev'));
+    const matItems = () => [
+      ...['DISC', 'TAPE', 'POLY'].map(d => ({ label: d, value: d, checked: d === tr.device })),
+      ...U.items('material', uid),
+      tr.device === 'USER' && !uid ? { label: 'USER', value: 'USER', checked: true, hint: 'no plugin' } : null,
+      { label: 'BYPASS', value: 'BYPASS', checked: tr.device === 'BYPASS', hint: 'live input' },
+      ...pluginsLink(),
+    ].filter(Boolean);
+    mat.addEventListener('click', () => S4.menu(mat, matItems(), v => {
+      if (v === 'USER') return;
+      if (U.isItem(v)) setUser(tr, 'material', v.slice(5));
+      else tr.device = v;
+      if (tr.device === 'USER') { structChanged(i); renderLanes(); renderInsp(); return; }
       if (!A.canStretch(tr) && tr.tempo === 'stretch') tr.tempo = 'sync'; // POLY plays notes, no tempo
       tr.tempo = tr.tempo === 'recorded' && v !== 'POLY' && tr.sample && tr.sample.bpm ? 'sync' : v === 'POLY' ? 'recorded' : tr.tempo;
       structChanged(i);
@@ -587,7 +616,10 @@
     }, label);
 
     let wave;
-    if (tr.device === 'BYPASS') {
+    if (tr.device === 'USER') {
+      wave = h('div', { class: 'bl-wave empty', title: 'A plugin plays this track on the S-4, from MIDI notes on its channel. The preview here can\'t run it.' },
+        S4.icon('wave'), `${devName(tr)} · on the S-4 only` + (s ? ' · the sample isn\'t exported' : ''));
+    } else if (tr.device === 'BYPASS') {
       wave = h('div', { class: 'bl-wave empty', title: 'BYPASS: the S-4 track plays its input through its effects (which input: Project settings)' },
         S4.icon('wave'), s ? 'Live input · the sample stays here, it isn\'t exported' : 'Live input');
     } else if (s) {
@@ -1020,7 +1052,7 @@
         renderInsp();
       });
     });
-    return h('span', null, b, ' ' + text);
+    return h('span', null, text + ' ', b);
   }
 
   // GRANULAR / FILTER / COLOR / SPACE: exact values in the S-4's own units (s4params.js). The hardware
@@ -1053,7 +1085,7 @@
     const b = h('button', { class: 'gridsel', title }, (items.find(x => x.value === cur) || { label: String(cur).toUpperCase() }).label);
     b.addEventListener('pointerdown', e => e.stopPropagation());
     b.addEventListener('click', e => { e.stopPropagation(); S4.menu(b, items.map(x => Object.assign({ checked: x.value === cur }, x)), v => { if (v !== cur) onPick(v); }); });
-    return h('span', null, b, ' ' + text);
+    return h('span', null, text + ' ', b);
   }
   const snapTo = (curve, v) => curve.to(curve.from(S4.clamp(v, -36, 36)));
   const modeChanged = () => { saveProj(); renderInsp(); };
@@ -1130,13 +1162,13 @@
   const trackRoutes = tr => ({
     peek: () => S4.s4p.peek(tr, 'modulator_mappings'),
     edit: () => S4.s4p.block(tr, 'modulator_mappings'),
-    targets: () => Mods.trackTargets(tr.device, n => Mods.typeOf(modBlock(tr, n), n - 1)),
+    targets: () => Mods.trackTargets(tr.device, n => Mods.typeOf(modBlock(tr, n), n - 1), tr.user),
   });
   function modPanel(tr) {
     const holder = h('div', { class: 'mod-holder' });
     const draw = () => {
       holder.replaceChildren(Mods.editor({
-        sel: modSel, peek: n => modBlock(tr, n), edit: n => S4.s4p.block(tr, 'modulator' + n), routes: trackRoutes(tr),
+        sel: modSel, peek: n => modBlock(tr, n), edit: n => S4.s4p.block(tr, 'modulator' + n), routes: trackRoutes(tr), user: true,
         changed: () => {
           saveProj();
           const r = inspEl.querySelector('.itab[data-tab="mods"]');
@@ -1178,7 +1210,7 @@
       const trackRouteList = t => Mods.routeList({
         peek: () => (S4.s4p.peekGlobal(CR.proj).track_mappings || [])[t],
         edit: () => { const g = G(); g.track_mappings = g.track_mappings || [{}, {}, {}, {}]; return g.track_mappings[t] || (g.track_mappings[t] = {}); },
-        targets: () => Mods.trackTargets(sc.tracks[t].device, n => Mods.typeOf(modBlock(sc.tracks[t], n), n - 1)),
+        targets: () => Mods.trackTargets(sc.tracks[t].device, n => Mods.typeOf(modBlock(sc.tracks[t], n), n - 1), sc.tracks[t].user),
       }, String(k), changed, render, `Nothing on T${t + 1}.`);
       const mixRouteList = Mods.routeList({
         peek: () => S4.s4p.peekGlobal(CR.proj).mix_mappings,
@@ -1270,7 +1302,7 @@
         renderInsp();
       });
     });
-    return h('span', null, b, ' ' + sp.label);
+    return h('span', null, sp.label + ' ', b);
   }
   // further material parameters, tr.mx[device][key]; the S-4's default until set
   const mxGet = (tr, device, sp) => (tr.mx && tr.mx[device] && tr.mx[device][sp.key] != null ? tr.mx[device][sp.key] : sp.def);
@@ -1399,9 +1431,9 @@
     const i = CR.sel.track, tr = scene().tracks[i];
     const tab = FX_ROWS.some(f => f.row === CR.sel.row) ? 'fx' : CR.sel.row;
     inspEl.className = 'bd-insp tc' + i;
-    const lit = { fx: FX_ROWS.some(f => fxOn(tr, f.dev)), sends: sendsOn(tr).length > 0, mods: modRoutes(tr) > 0 };
+    const lit = { fx: FX_ROWS.some(f => fxOn(tr, f.dev) || userBlock(tr, f.slot)), sends: sendsOn(tr).length > 0, mods: modRoutes(tr) > 0 };
     const body = h('div', { class: 'ibody' },
-      h('div', { class: 'ihead' }, h('span', { class: 'lbl bright' }, `Scene ${S4.pad3(CR.sel.scene + 1)} · Track ${i + 1}`), h('span', { class: 'lbl' }, tr.device)));
+      h('div', { class: 'ihead' }, h('span', { class: 'lbl bright' }, `Scene ${S4.pad3(CR.sel.scene + 1)} · Track ${i + 1}`), h('span', { class: 'lbl' }, tr.device === 'USER' ? 'USER · ' + devName(tr) : tr.device)));
     inspEl.append(h('div', { class: 'itabs' }, TABS.map(([k, label]) => h('button', {
       class: 'itab' + (tab === k ? ' on' : '') + (lit[k] ? ' lit' : ''), 'data-tab': k,
       onclick: () => { CR.sel.row = k === 'fx' ? lastFx : k; renderInsp(); },
@@ -1435,7 +1467,7 @@
         class: 'btn sm', title: 'Roll random values (tempo, levels and offsets stay)',
         onclick: () => {
           models.forEach(md => {
-            if (md.disabled || /TEMPO|LEVEL|OFFSET/.test(typeof md.label === 'string' ? md.label : '')) return;
+            if (md.disabled || /TEMPO|LEVEL|OFFSET|BPM/i.test(typeof md.label === 'string' ? md.label : '')) return;
             if (md.taper) return md.set(md.quant(md.taper.val(Math.random() * (md.safePos || 1))));
             const hi = md.safeMax != null ? md.safeMax : md.max;
             const n = Math.round((hi - md.min) / (md.step || 1));
@@ -1463,6 +1495,11 @@
       body.append(h('p', { class: 'note' }, 'BYPASS plays the track\'s live input through its effects, so there is no sample to set up. ' + (s ? 'The sample stays here but isn\'t exported.' : '')));
       return;
     }
+    if (tr.device === 'USER') {
+      body.append(...userPanel(tr, i, 'material', 'A plugin plays this track on the S-4, from MIDI notes on its channel. The preview here can\'t run plugins, so the track is silent here.'
+        + (s ? ' The sample stays here but isn\'t exported.' : '')));
+      return;
+    }
     if (tr.device !== 'POLY') body.append(h('div', { class: 'lbl' }, 'Tempo'), S4.seg(modes, canSync ? tr.tempo : 'recorded', setTempo, 'wide'));
     if (canSync && A.canStretch(tr) && tr.tempo === 'stretch') {
       body.append(h('div', { class: 'keyrow', title: WARP_HELP }, h('span', { class: 'lbl' }, 'Warp'),
@@ -1487,9 +1524,63 @@
     else body.append(editor(tr, i, false));
   }
 
+  // A slot's device: its own, or a plugin from the pack (USER)
+  function devChip(tr, i, fr) {
+    const ub = userBlock(tr, fr.slot), uid = U.idOf(ub);
+    const b = h('button', { class: 'gridsel dev-chip', title: `The device in ${fr.label}: ${fr.dev}, or a plugin (USER)` }, ub ? 'USER · ' + U.name(uid) : fr.dev);
+    b.addEventListener('click', () => S4.menu(b, [
+      { label: fr.dev, value: fr.dev, checked: !ub },
+      ...U.items(fr.slot, uid),
+      ub && !uid ? { label: 'USER', value: 'USER', checked: true, hint: 'no plugin' } : null,
+      ...pluginsLink(),
+    ].filter(Boolean), v => {
+      if (v === 'USER') return;
+      if (U.isItem(v)) setUser(tr, fr.slot, v.slice(5));
+      else if (ub) {
+        // the device again, on (as the S-4 has it when it's picked again), with the settings the slot kept
+        delete tr.user[fr.slot];
+        let e = fxOf(tr, fr.dev);
+        if (!e && tr.s4raw) e = (tr.fx = tr.fx || {})[fr.dev] = S4.s4p.fxIn(fr.dev, tr.s4raw[fr.slot]) || { on: true, n: P.defaults(P.DEV[fr.dev].params) };
+        if (e) e.on = true;
+      } else return;
+      saveProj();
+      S4.emit('build-fx', CR.sel.scene, i);
+      renderInsp();
+    }));
+    return b;
+  }
+
+  // A plugin in a slot (USER): its knobs and buttons, and what the preview does with it
+  function userPanel(tr, i, slot, note) {
+    const o = {
+      slot, peek: () => userBlock(tr, slot), edit: () => userBlock(tr, slot),
+      changed: () => { saveProj(); S4.emit('build-fx', CR.sel.scene, i); },
+    };
+    const id = U.idOf(o.peek()), p = U.plugin(id), models = p ? U.models(o) : [];
+    o.models = models;
+    const link = S4.app && S4.app.setView ? h('button', {
+      class: 'btn sm', title: p ? `${p.name} in the Plugins view: its picture, a demo, and installing it on the S-4` : 'The Plugins view',
+      onclick: () => { S4.app.setView('plugins'); if (p) S4.plugins.reveal(id); },
+    }, 'Plugins') : null;
+    return [
+      h('p', { class: 'note' }, note),
+      p && p.about ? h('p', { class: 'note' }, p.about) : null,
+      ...U.editor(o),
+      models.length ? actions(models, null, tr, i) : null,
+      h('div', { class: 'ihead user-need' }, h('p', { class: 'note' }, 'The S-4 needs the plugin and experimental mode: Export to the S-4 puts both there.'), link),
+    ].filter(Boolean);
+  }
+
   function fxTab(body, tr, i) {
     const fr = fxRow() || FX_ROWS[0];
     lastFx = CR.sel.row = fr.row;
+    const segs = S4.seg(FX_ROWS.map(f => ({ label: userBlock(tr, f.slot) ? 'USER' : f.dev, value: f.row })), fr.row, v => { CR.sel.row = lastFx = v; renderInsp(); }, 'mini wide');
+    if (userBlock(tr, fr.slot)) {
+      body.append(segs,
+        h('div', { class: 'ihead', title: HELP }, h('span', { class: 'lbl bright' }, `${fr.label} · `, devChip(tr, i, fr))),
+        ...userPanel(tr, i, fr.slot, 'The preview here can\'t run plugins, so it passes the sound through.'));
+      return;
+    }
     const e = fxOf(tr, fr.dev), sending = S4.hw.on && S4.hw.settings.pushFx;
     const note = fxImported(tr, fr) ? 'As it came from the S-4. It is written back unchanged unless you change it here.'
       : !e ? (sending ? 'Not set: the S-4 gets its defaults, as in the export.' : 'Not set: the export leaves the S-4\'s defaults.')
@@ -1497,9 +1588,9 @@
           : (sending ? 'Bypassed: WET goes to 0 on the S-4 while previewing. The export bypasses it and keeps the settings.' : 'Bypassed: the export bypasses it and keeps the settings.');
     const models = paramModels(tr, i);
     body.append(
-      S4.seg(FX_ROWS.map(f => ({ label: f.dev, value: f.row })), fr.row, v => { CR.sel.row = lastFx = v; renderInsp(); }, 'mini wide'),
+      segs,
       h('div', { class: 'ihead', title: HELP },
-        h('span', { class: 'lbl bright' }, `${fr.label} · ${fr.dev}`),
+        h('span', { class: 'lbl bright' }, `${fr.label} · `, devChip(tr, i, fr)),
         h('span', { class: 'sp' }),
         // not set: the S-4's default device, which is on
         S4.seg([{ label: 'On', value: true }, { label: 'Bypass', value: false }], !e || e.on, v => {
@@ -1664,9 +1755,10 @@
       S4.download(S4.zip.write(r.files), r.name + '.s4project.zip');
       S4.follow.fresh();
       const n = r.files.filter(f => /\.wav$/.test(f.name)).length;
-      report('Ready for the S-4', [
+      const m = report('Ready for the S-4', [
         `${r.name}.s4project · ${Object.keys(JSON.parse(r.files[0].data).data.scenes).length} scenes · ${n} audio file${n === 1 ? '' : 's'}`,
         `Unzip it and put the ${r.name}.s4project folder in the S-4's PROJECTS folder (USB storage mode), then open it on the S-4. If the S-4 already has a project with that name, rename one of them first.`,
+        ...pluginLines(U.used(CR.proj), () => m),
       ], r.warnings, []);
     } catch (e) {
       console.error(e);
@@ -1674,22 +1766,46 @@
     }
   }
 
+  // What a project's plugins need, for the export's report: the ones in the pack go onto the S-4 from the Plugins
+  // view; others only the S-4 can have. modal(): the report, closed on the way to the Plugins view.
+  function pluginLines(used, modal) {
+    const out = [], names = ids => ids.map(U.name).join(', ');
+    if (used.pack.length) {
+      out.push(h('span', null, `It uses plugin${used.pack.length === 1 ? '' : 's'} ${names(used.pack)}. The S-4 needs ${used.pack.length === 1 ? 'it' : 'them'} in its PLUGINS folder, with experimental mode on: `,
+        S4.app && S4.app.setView ? h('button', { class: 'gridsel', onclick: () => { const m = modal(); if (m) m.close(); S4.app.setView('plugins'); } }, 'the Plugins view') : 'the Plugins view',
+        ' puts them there, and so does Export to the S-4.'));
+    }
+    if (used.other.length) out.push(`It also uses ${names(used.other)}, which s4tools doesn't have: the S-4 needs ${used.other.length === 1 ? 'it' : 'them'} from wherever ${used.other.length === 1 ? 'it' : 'they'} came from.`);
+    return out;
+  }
+
   // ---------- straight to / from the S-4's drive ----------
   async function exportToS4() {
     if (!CR.proj.scenes.some(sc => !isEmpty(sc))) return S4.toast('Nothing to export yet: put a sample in a scene first', 'err');
+    const used = U.used(CR.proj);
     try {
-      const dir = await S4.drive.projects(); // first: Chrome only asks for permission right after a click
+      // first: Chrome only asks for permission right after a click. With plugins from the pack, the drive itself,
+      // for its PLUGINS folder too.
+      const root = used.pack.length ? await S4.drive.root() : null;
+      if (used.pack.length && !root) return;
+      let dir = null;
+      if (root) { try { dir = await root.getDirectoryHandle('PROJECTS'); } catch (e) { /* not the drive's top folder */ } }
+      if (!dir) dir = await S4.drive.projects();
       if (!dir) return;
       S4.toast('Writing onto the S-4…');
       const r = await S4.s4p.build(CR.proj);
       const name = await S4.drive.write(r, dir);
       if (!name) return S4.toast('Cancelled, nothing was written');
       S4.follow.fresh();
+      const inst = root ? await S4.pack.install(root, used.pack) : null;
       const n = r.files.filter(f => /\.wav$/.test(f.name)).length;
       report('On the S-4', [
         `${dir.name}/${name}.s4project · ${Object.keys(JSON.parse(r.files[0].data).data.scenes).length} scenes · ${n} audio file${n === 1 ? '' : 's'}`,
-        'Eject the drive, leave USB storage mode, and open the project on the S-4.',
-      ], r.warnings, []);
+        inst ? `Plugins: ${used.pack.map(U.name).join(', ')}, in its PLUGINS folder${inst.experimental ? ', and experimental mode switched on' : ''}.` : null,
+        used.other.length ? `It also uses ${used.other.join(', ')}, which s4tools doesn't have: the S-4 needs ${used.other.length === 1 ? 'it' : 'them'} from wherever ${used.other.length === 1 ? 'it' : 'they'} came from.` : null,
+        'Eject the drive, leave USB storage mode, and open the project on the S-4.' + (inst ? ' Restart the S-4 first if a plugin is new on it: it reads plugins when it starts.' : ''),
+      ].filter(Boolean), r.warnings, []);
+      if (inst) S4.toast('On the S-4. Restart it for new plugins.');
     } catch (e) { driveError(e, 'Nothing was exported'); }
   }
 
@@ -1731,7 +1847,7 @@
 
   // Short report after import/export: lines, then warnings and missing files.
   function report(title, lines, warnings, missing) {
-    S4.modal(title, h('div', { class: 'report' },
+    return S4.modal(title, h('div', { class: 'report' },
       lines.map(l => h('p', null, l)),
       warnings.length ? [h('div', { class: 'lbl' }, 'Notes'), h('ul', null, warnings.map(w => h('li', null, w)))] : null,
       missing.length ? [h('div', { class: 'lbl' }, 'Not found'), h('ul', { class: 'missing' }, missing.map(w => h('li', null, w)))] : null));
@@ -1810,6 +1926,8 @@
       material: tr.mx || null,
       // S-4 blocks set here (sends, modulators, routings, material switches), in the S-4's own format
       s4: tr.ex || null,
+      // plugins (USER devices): each slot's `user` block, in the S-4's own format
+      user: tr.user || null,
       edit: { trimIn: tr.trimIn, trimOut: tr.trimOut, fadeInMs: tr.fadeIn, fadeOutMs: tr.fadeOut },
     };
   }
@@ -1961,7 +2079,7 @@
   }
 
   function importTrack(tr, jt) {
-    tr.device = MATERIALS.includes(jt.device) ? jt.device : 'DISC';
+    tr.device = MATERIALS.includes(jt.device) || jt.device === 'USER' ? jt.device : 'DISC';
     tr.tempo = jt.tempoMode === 'SYNC' ? 'sync' : jt.tempoMode === 'STRETCH' ? 'stretch' : 'recorded';
     if (jt.stretch) Object.assign(tr, { warp: jt.stretch.warp || 'beats', pitchSt: jt.stretch.pitch || 0, cents: jt.stretch.cents || 0, followKey: jt.stretch.followKey !== false });
     if (jt.speed) tr.speed = jt.speed.octaves != null ? jt.speed.octaves : jt.speed.semitones || 0;
@@ -1977,6 +2095,7 @@
     if (jt.fx) tr.fx = JSON.parse(JSON.stringify(jt.fx));
     if (jt.material) tr.mx = JSON.parse(JSON.stringify(jt.material));
     if (jt.s4) tr.ex = JSON.parse(JSON.stringify(jt.s4));
+    if (jt.user) tr.user = JSON.parse(JSON.stringify(jt.user));
     S4.s4p.migrate(tr, CR.proj.key);
     // trims and fades were baked into the exported WAV
   }

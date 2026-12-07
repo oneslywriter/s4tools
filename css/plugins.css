@@ -1,0 +1,96 @@
+/* Plugins (js/plugins.js): the plugin pack for the S-4. The steps and Install on top, then a card per plugin, grouped
+   by slot: its picture, name, a line on it and its knobs, each a number and name over a bar as the S-4's pages draw
+   them. Colours from themes.css, except the pictures: the S-4's screen is black, and a plugin draws on it as it is,
+   about 3:1 (960 x 315 px on the S-4). */
+
+body[data-view="plugins"] :is(.only-live, .only-build) { display: none !important; }
+
+.pg { flex: 1; min-width: 0; overflow-y: auto; }
+.pg-in { max-width: 1680px; margin: 0 auto; padding: 6px 16px 48px; display: flex; flex-direction: column; gap: 24px; }
+
+/* ---------- the top ---------- */
+.pg-top { display: flex; flex-direction: column; gap: 10px; }
+.pg-lead { display: flex; align-items: baseline; gap: 6px 18px; flex-wrap: wrap; padding: 6px 2px 2px; }
+.pg-title { margin: 0; font: 300 20px var(--mono); letter-spacing: .03em; text-transform: uppercase; }
+.pg-text { margin: 0; font: 400 13px/1.5 var(--sans); color: var(--ink2); }
+.pg-steps { list-style: none; margin: 4px 0 2px; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.pg-step { display: grid; grid-template-columns: auto minmax(12px, 1fr); grid-template-areas: "k line" "d d"; align-items: center; align-content: start; gap: 10px 0; min-width: 0; }
+.pg-step-k { grid-area: k; display: inline-flex; align-items: center; gap: 9px; height: 34px; padding: 0 13px 0 5px; border: 1.5px solid var(--faint); border-radius: 6px; white-space: nowrap; }
+.pg-step-no { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 3px; background: var(--ink); color: var(--bg); font: 400 13px/1 var(--mono); }
+.pg-step-t { font-size: 12px; font-weight: 400; letter-spacing: .03em; text-transform: uppercase; }
+.pg-step-line { grid-area: line; height: 1.5px; background: var(--faint); }
+.pg-step:last-child .pg-step-line { visibility: hidden; }
+.pg-step-d { grid-area: d; padding-right: 24px; font: 400 12px/1.5 var(--sans); color: var(--mute); }
+.pg-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-height: 34px; }
+.pg-status { flex: 1 1 320px; min-width: 0; display: flex; align-items: center; gap: 8px; margin-left: 8px; font: 400 12.5px/1.45 var(--sans); color: var(--ink2); }
+.pg-status .dot { flex: none; }
+.pg-status.ok .dot { background: var(--ok); }
+.pg-status.warn .dot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink2); } /* a ring: not lit */
+.pg-status b { font-weight: 500; color: var(--ink); }
+.pg-others { color: var(--mute); }
+.pg-done { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 5px 5px 5px 14px; border-radius: var(--r-sm); background: var(--ok); color: var(--on-accent); font: 400 13px/1.45 var(--sans); }
+.pg-done b { font-weight: 500; }
+.pg-done .btn { width: 30px; padding: 0; background: transparent; color: var(--on-accent); }
+.pg-done .btn:hover { background: color-mix(in srgb, var(--on-accent) 14%, transparent); }
+.pg-tips { margin: 0; padding: 0 2px; font: 400 12px/1.5 var(--sans); color: var(--mute); }
+.pg-tips code { font: 400 11.5px var(--mono); color: var(--ink2); }
+
+/* ---------- the groups and cards ---------- */
+.pg-groups { display: flex; flex-direction: column; gap: 26px; }
+.pg-wait { margin: 0; padding: 0 2px; font: 400 12.5px var(--sans); color: var(--mute); }
+.pg-ghead { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 8px; padding: 0 2px; }
+.pg-gname { margin: 0 8px 0 0; font: 400 15px var(--mono); letter-spacing: .03em; text-transform: uppercase; }
+.pg-slot { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 7px; border-radius: 2px; background: var(--card); color: var(--ink2); font-size: 11px; letter-spacing: .03em; text-transform: uppercase; }
+.pg-slot .ico svg { height: 10px; }
+.pg-gnote { margin-left: 8px; font: 400 12.5px/1.45 var(--sans); color: var(--mute); }
+.pg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 6px; }
+.pg-card { container: pgcard / inline-size; display: flex; flex-direction: column; gap: 9px; min-width: 0; padding: 8px 8px 10px; border-radius: var(--r-sm); background: var(--card); }
+.pg-card.ticked { box-shadow: inset 0 0 0 2px var(--ink); }
+.pg-card.flash { animation: pg-flash 1.4s ease-out; }
+@keyframes pg-flash { 0%, 40% { box-shadow: inset 0 0 0 2px var(--learn); } }
+.pg-screen { position: relative; aspect-ratio: 3 / 1; border-radius: 2px; background: #000; overflow: hidden; }
+.pg-screen canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pg-card.no-pic .pg-screen { display: none; }
+/* Listen, at the end of the name row; the line along its foot runs with the demo. A click on the picture plays it too */
+.pg-screen.has-demo { cursor: pointer; }
+.pg-listen { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 11px 0 9px; overflow: hidden; border: 1px solid var(--rule); border-radius: 12px; background: none; color: var(--ink); font: 400 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; cursor: pointer; }
+.pg-listen .ico svg { height: 10px; }
+.pg-listen:hover, .pg-listen:focus-visible, .pg-listen.on { border-color: var(--ink); }
+.pg-listen.wait { cursor: progress; opacity: .5; }
+.pg-listen-p { position: absolute; left: 0; bottom: 0; width: 100%; height: 2px; background: var(--ink); transform: scaleX(0); transform-origin: left; }
+.pg-listen.on .pg-listen-p { animation: pg-listen var(--dur, 8s) linear forwards; }
+@keyframes pg-listen { to { transform: scaleX(1); } }
+.pg-card.playing:not(.ticked) { box-shadow: inset 0 0 0 1px var(--ink2); }
+.pg-chead { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 2px 2px 0; }
+.pg-name { display: inline-flex; align-items: center; gap: 0; min-width: 0; font: 400 15px var(--mono); letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; cursor: pointer; }
+.pg-tick { flex: none; width: 14px; height: 14px; margin: 0 9px 0 0; accent-color: var(--ink); cursor: pointer; }
+.pg-maker { margin-right: .6em; color: var(--mute); }
+.pg-state { display: inline-flex; align-items: center; gap: 6px; color: var(--ink2); font-size: 10.5px; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; }
+.pg-state.current .dot { background: var(--ok); }
+.pg-state.changed .dot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink2); }
+.pg-about { margin: 0; padding: 0 2px; font: 400 12.5px/1.45 var(--sans); color: var(--ink2); }
+
+/* a knob: number, name and value over a bar; drag on the bar, arrow keys, double-click for the start value. No
+   wheel, so the page scrolls over the cards */
+.pg-knobs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px 4px; }
+@container pgcard (min-width: 540px) { .pg-knobs { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.pk { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "no label val" "bar bar bar"; align-items: baseline; gap: 4px 6px; min-width: 0; padding: 5px 6px 7px; border-radius: 2px; cursor: ew-resize; user-select: none; touch-action: pan-y; outline: none; }
+.pk:hover, .pk.drag { background: var(--sel); }
+.pk:focus-visible { box-shadow: 0 0 0 2px var(--learn); }
+.pk-no { grid-area: no; min-width: 1.5em; color: var(--mute); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.pk-label { grid-area: label; min-width: 0; font-size: 12px; font-weight: 400; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pk-val { grid-area: val; color: var(--ink2); font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pk-bar { grid-area: bar; position: relative; height: 10px; border-radius: 1px; background: var(--track); overflow: hidden; }
+.pk-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink); }
+.pk-step { position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -.5px; background: var(--card); opacity: .8; }
+.pg-acts { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0 2px; color: var(--ink2); font-size: 11px; letter-spacing: .03em; text-transform: uppercase; }
+.pg-act { display: inline-flex; align-items: center; gap: 7px; }
+.pg-act-b { padding: 1px 6px; border-radius: 2px; background: var(--sel); color: var(--ink); }
+.pg-act-s { color: var(--mute); }
+
+@media (max-width: 980px) { .pg-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 0; } .pg-step:nth-child(2n) .pg-step-line { visibility: hidden; } }
+@media (max-width: 560px) {
+  .pg-steps, .pg-grid { grid-template-columns: minmax(0, 1fr); }
+  .pg-step-line { visibility: hidden; }
+  .pg-status { margin-left: 0; }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "S4T VERB",
+  "creator": "s4tools",
+  "description": "Freeverb (public domain). 1 Size, 2 Damp, 3 Width, 4 Mix, 5 Pre-delay; triangle freezes.",
+  "main_plugin_file": "S4T_VERB.pd"
+}

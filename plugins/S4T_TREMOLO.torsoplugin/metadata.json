@@ -1,0 +1,6 @@
+{
+  "name": "S4T TREMOLO",
+  "creator": "s4tools",
+  "description": "Stereo tremolo. 1 Rate, 2 Depth, 3 Shape, 4 Phase.",
+  "main_plugin_file": "S4T_TREMOLO.pd"
+}

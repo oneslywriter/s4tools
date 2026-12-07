@@ -1,0 +1,108 @@
+# What s4tools adds to the Torso S-4
+
+s4tools is a free browser app for the Torso S-4, a pack of plugins that run inside it, and a record of how the S-4 works inside. It is independent, not affiliated with Torso Electronics, and MIT-licensed.
+
+- The app: https://slywriter.net/s4tools/
+- The code and the docs: https://github.com/oneslywriter/s4tools
+
+## Plugins on the S-4
+
+- 16 plugins that run inside the S-4 as USER devices, in its hidden experimental mode (tested on S-4 OS 2.2.0).
+- Three synths for MATERIAL, six voices each: SYNTH (analogue-style), WAVE (wavetables: four banks of eight frames) and FM (two sines, with an envelope on the brightness).
+- DRUM, a drum synth for MATERIAL: kick, snare, closed and open hats, and a tuned tom on every other note.
+- Eleven effects: VERB (Freeverb), DELAY (ping-pong tape delay), CLOUD (granular), SHIFT (pitch shifter and shimmer), CHORUS, TAPE (wow, flutter, saturation), CRUSH, COMB, RING, FREEZE and TREMOLO.
+- STEPS, a USER modulator: a random step sequence, Turing-machine style.
+- Up to 16 knobs each, named on the S-4's screen, and the S-4's modulators move them, each side on its own in stereo.
+- Their own pictures on the S-4's screen, in one style (all but STEPS).
+- Playable from MIDI on the track's channel: the synths and drums; COMB and RING tune to the note, SHIFT follows it, FREEZE holds while a note is held.
+- Freeze and hold on the triangle button: VERB, CLOUD, FREEZE and DELAY.
+- Light on the S-4's CPU: about 1.5-4.5% of one core each, as voices, drum parts and grains compute only while they sound.
+- Their own starting values when picked by hand (all but STEPS), although the S-4 starts every knob at its minimum.
+- Installed in USB storage mode with no SSH: from s4tools, or by copying folders and one empty file.
+- Experimental mode also opens two hidden devices: MODES in FILTER and BLEND among the modulators.
+- For plugin makers: a write-up of the format as the S-4 reads it, and the kit that built the pack (a Pd patch builder, the pack's generator, and tools that test a plugin on the S-4).
+
+## s4tools
+
+Runs in Chrome or Edge with the S-4 on USB. Nothing to install.
+
+### Plugins
+
+- Shows the pack, each plugin with its picture drawn live as on the S-4.
+- **Listen** to each plugin: a short demo rendered on the S-4 by the plugin itself, with its picture moving to the sound.
+- Installs the pack onto the S-4's drive in USB storage mode and switches on experimental mode.
+- Shows each plugin as installed, update or not installed.
+- Downloads the pack as a zip for browsers without folder access.
+
+### Live
+
+- Plays the S-4 from the computer over USB MIDI: start and stop, scenes, every device's knobs, the mixer and the macros.
+- Three panes side by side (the tracks, the picked device, the macros) that fold and share the width.
+- Knobs in the S-4's own units (dB, Hz, seconds, note lengths, semitones), on curves measured on the S-4; values can be typed in those units.
+- Picking a scene shows its values from the Build project.
+- A plugin's knobs by name, driven over MIDI.
+- Learn any MIDI controller with a right-click, and keep a control map per controller or per song.
+- Per learned control: encoder type, invert, range, toggle or hold, and Catch, so nothing jumps.
+- A controller's unlearned keys play the picked track, and its program changes pick scenes.
+- A warning when the S-4 doesn't answer a start or stop.
+- With the MIDI bridge on the S-4, the S-4's own knob values.
+
+### Record
+
+- The S-4's main out to 24-bit, 48 kHz WAV.
+- Threshold: a take starts by itself when sound arrives, half a second early on the computer, or presses the S-4's own REC on T1-T4 or MAIN.
+- Pre-click: one or two bars of click (on the computer, on the S-4, or counted on screen), then the S-4 starts on the beat; takes of a set number of bars.
+
+### Build
+
+- S-4 projects from your own samples: up to 128 scenes of four tracks.
+- A Library to browse, search and audition folders of samples.
+- Tempo from the file name, detected or set; Sync, or Stretch with BEATS, TONES, COMPLEX or the S-4's own stretch.
+- Key detection, and loops moved into the project's key.
+- Trim, fades and a waveform editor.
+- Effects, sends, modulators, Perform macros, mix modulators, scene chains, locks and rules, and the project's settings, in the S-4's own units.
+- The plugins as USER devices in each slot, with every knob set to a sensible value.
+- A preview in the browser, or played through the S-4's own tracks and effects, or out of its main out.
+- Writes the project straight onto the S-4's drive, with the plugins it uses.
+- Opens projects from the S-4 for editing, and writes back the parts it doesn't show as they were.
+- A warning when a project needs more than the S-4's 36 sample buffers.
+- Finds deleted clips that would come back when opening a project, and leaves them out.
+- Zip export and backups.
+- USB sticks for the S-4: one for the auto-backup, or an S-4 USB installer from its release zip.
+
+### Everywhere
+
+- Drawn like the S-4's screen: Black, White, System or six other colour themes, with the tracks in the shapes of its track keys.
+- Work stays in the browser, with backups to a file.
+- A notice when a new version is out.
+- A guide to setup, each view, and what to do when something goes wrong.
+
+## Projects and tools
+
+- s4doctor: finds deleted clips that keep coming back (files left in the project) and moves them out; it never deletes. Run without a path, it finds the S-4 by itself.
+- A reference for every field of an S-4 project.json, also as a JSON Schema, checked against 62 projects, with a checker.
+- A MIDI CC reference: what every CC sets on the S-4 across 0-127, measured on the hardware.
+- A self-test that runs the whole app against a fake S-4, a fake controller and a generated audio input.
+
+## On the S-4 itself (advanced, needs SSH)
+
+These run inside the S-4, and some add services to its system. Read the safety notes first: what each one changes, how to undo it, and how to recover (https://github.com/oneslywriter/s4tools/blob/main/docs/S4-SAFETY.md). An S-4 OS update removes them.
+
+- MIDI bridge: CCs shared between the S-4's USB and TRS MIDI ports, and the S-4's own knob changes sent out as CCs.
+- Threshold REC on the S-4: presses REC from inside the S-4 when a sound arrives; with its pre-roll, no take missed the start of the sound (from the computer, a take misses about 45 ms).
+- Auto-backup: the S-4's projects copied to a USB stick with an S4-BACKUP folder, in the background, keeping older versions.
+- Panel shim: presses the S-4's buttons, turns its knobs, reads its LEDs and the text on its screen, and loads projects and plugins by name.
+- Screenshots and screen video of the S-4, recorded over SSH.
+- A full backup of the S-4's eMMC to the computer, checked.
+- Plugin test tools: a plugin run offline through the S-4's own Pd, the app's audio recorded from inside, and its audio load and clicks watched.
+
+## Research
+
+- A map of the S-4's insides: hardware, partitions, boot and updates, services, the S-4 app, audio, MIDI, USB, the screen and panel, user data, and the ways to run your own code.
+- The plugin format: what the S-4 does with user plugins, measured on it, including CLAP plugins (they run on OS 2.2.0, but their knobs aren't connected).
+- The hidden drum machine mode: the one file that turns it on, the unreleased drum machine built from plugins that it tries to load, and why it changes nothing on OS 2.2.0.
+- Every button, encoder and LED of the panel, mapped.
+- The S-4's units, curves, defaults, modes and timings, measured from test projects recorded over USB.
+- How the S-4's TAPE answers a REC, and how long the app takes to act on one.
+- Safety notes: what was changed on the S-4, how to undo it, and how to recover a broken one.
+- Ideas for what could come next, each with what was checked on the S-4.
