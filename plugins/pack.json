@@ -50,7 +50,7 @@
     }
    ],
    "actions": [],
-   "hash": "b20b05e2361830bf"
+   "hash": "2293b0a551661a6e"
   },
   {
    "id": "S4T_CRUSH",
@@ -98,7 +98,7 @@
     }
    ],
    "actions": [],
-   "hash": "94d73b030fa15ffc"
+   "hash": "f830e06e526b61e0"
   },
   {
    "id": "S4T_COMB",
@@ -143,7 +143,7 @@
     }
    ],
    "actions": [],
-   "hash": "51a7638f96fe39ff"
+   "hash": "5d8a35129e6a20ed"
   },
   {
    "id": "S4T_FREEZE",
@@ -191,7 +191,7 @@
      "default": 0
     }
    ],
-   "hash": "1a692b7fcf746f83"
+   "hash": "717e0722b57c28e8"
   },
   {
    "id": "S4T_TAPE",
@@ -242,7 +242,7 @@
     }
    ],
    "actions": [],
-   "hash": "25728552a1c5b696"
+   "hash": "a94a631bbfa1247a"
   },
   {
    "id": "S4T_RING",
@@ -290,7 +290,7 @@
     }
    ],
    "actions": [],
-   "hash": "54030f509a5d2769"
+   "hash": "8619e6108df4ad77"
   },
   {
    "id": "S4T_CHORUS",
@@ -335,7 +335,7 @@
     }
    ],
    "actions": [],
-   "hash": "f2fc1123555b9618"
+   "hash": "6d4d7a726a3e8211"
   },
   {
    "id": "S4T_SHIFT",
@@ -390,7 +390,7 @@
     }
    ],
    "actions": [],
-   "hash": "2f06bb5155efeb3d"
+   "hash": "b619589c5bb9368f"
   },
   {
    "id": "S4T_VERB",
@@ -452,7 +452,7 @@
      "default": 0
     }
    ],
-   "hash": "374ff78fa0705c18"
+   "hash": "89b7cdf75fb6f42f"
   },
   {
    "id": "S4T_DELAY",
@@ -541,7 +541,7 @@
      "default": 0
     }
    ],
-   "hash": "6d7cdf8b461839df"
+   "hash": "6ada9b23e7067852"
   },
   {
    "id": "S4T_CLOUD",
@@ -635,7 +635,7 @@
      "default": 0
     }
    ],
-   "hash": "48dc8f57d7f26f31"
+   "hash": "543cb7fb3d88b296"
   },
   {
    "id": "S4T_SYNTH",
@@ -764,7 +764,7 @@
     }
    ],
    "actions": [],
-   "hash": "251a225bd8fa444c"
+   "hash": "7201c3d2705ecf4a"
   },
   {
    "id": "S4T_WAVE",
@@ -897,7 +897,7 @@
     }
    ],
    "actions": [],
-   "hash": "cf0eb0cf120b0072"
+   "hash": "fb81fb1727aeab90"
   },
   {
    "id": "S4T_FM",
@@ -1035,7 +1035,7 @@
     }
    ],
    "actions": [],
-   "hash": "ed781e1702ceff0f"
+   "hash": "5702555ddea00f37"
   },
   {
    "id": "S4T_DRUM",
@@ -1172,7 +1172,7 @@
     }
    ],
    "actions": [],
-   "hash": "d7b2cf4b56d87519"
+   "hash": "618e7d3bdfd0ed78"
   },
   {
    "id": "S4T_STEPS",

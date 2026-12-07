@@ -23,13 +23,80 @@ uniform float param16;
 in vec2 uv;
 out vec4 color;
 
-// uv: x 0 left to 1 right, y 0 bottom to 1 top. param1-16 are the knobs, 0 to 1.
+// uv: x 0 left to 1 right, y 0 bottom to 1 top. param1-16 are the knobs, each in its own units.
+
+// the knobs, 0 to 1 over each one's range (the S-4 gives each in its own units)
+float k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13, k14, k15, k16;
+void knobs() {
+  k1 = clamp((param1 - (20.0)) / 980.0, 0.0, 1.0);  // Length
+  k2 = clamp((param2 - (0.5)) / 0.5, 0.0, 1.0);  // Decay
+  k3 = clamp((param3 - (0.0)) / 1.0, 0.0, 1.0);  // Mix
+  k4 = 0.0;
+  k5 = 0.0;
+  k6 = 0.0;
+  k7 = 0.0;
+  k8 = 0.0;
+  k9 = 0.0;
+  k10 = 0.0;
+  k11 = 0.0;
+  k12 = 0.0;
+  k13 = 0.0;
+  k14 = 0.0;
+  k15 = 0.0;
+  k16 = 0.0;
+}
+
+// The s4tools look: black, one light ink, bold shapes hatched at 45 degrees with a solid edge.
+const vec3 INK = vec3(0.86);
+const vec3 DIM = vec3(0.24);
+const float PI = 3.14159265;
+float A;    // width / height
+float PX;   // one pixel, in the units of P
+vec2 P;     // this pixel, centred: x -A/2 to A/2, y -0.5 to 0.5 (the height is 1)
+vec2 FC;    // this pixel, in pixels
+
+void setup() {
+  knobs();
+  A = resolution.x / resolution.y;
+  PX = 1.0 / resolution.y;
+  P = (uv - 0.5) * vec2(A, 1.0);
+  FC = uv * resolution;
+}
+// how much of this pixel a shape covers, from its signed distance d (negative inside)
+float fill(float d) { return clamp(0.5 - d / PX, 0.0, 1.0); }
+// a line w wide along the edge of d
+float stroke(float d, float w) { return fill(abs(d) - 0.5 * w); }
+// the hatching: stripes at 45 degrees (dir 1 or -1), half the area
+float hatch(float dir) {
+  float k = (FC.x + dir * FC.y) / 16.0;
+  return clamp(0.5 - (abs(fract(k) - 0.5) - 0.25) * 16.0 * 0.7071, 0.0, 1.0);
+}
+// the family's shape: hatched inside, a solid edge
+float shape(float d) { return max(fill(d) * hatch(1.0), stroke(d, 3.0 * PX)); }
+float solid(float d) { return fill(d); }
+// the sound's level, 0 to 1
+float level() { return clamp(amplitude * 3.0, 0.0, 1.0); }
+float circle(vec2 p, float r) { return length(p) - r; }
+float box(vec2 p, vec2 b) { vec2 d = abs(p) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
+float segment(vec2 p, vec2 a, vec2 b) {
+  vec2 pa = p - a, ba = b - a;
+  return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
+}
+float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
+// ink over the dim layer
+vec4 paint(float ink, float dim) { return vec4(max(INK * ink, DIM * dim), 1.0); }
 
 void main() {
-  vec2 p = (uv - 0.5) * vec2(resolution.x / resolution.y, 1.0);
-  float r = length(p);
-  float a = atan(p.y, p.x) / 6.2831853 + 0.5;
-  float sweep = fract(a - time * 0.25 / (0.05 + param1));
-  float ring = 1.0 - smoothstep(0.0, 0.015, abs(r - 0.32));
-  color = vec4(vec3(ring * (0.2 + 0.8 * sweep) + 0.1 * clamp(amplitude, 0.0, 1.0)), 1.0);
+  setup();
+  float s = mix(0.3, 0.9, k1);
+  float dec = 0.5 + 0.5 * k2;
+  float x = P.x + 0.5 * A - 0.12;
+  float n = floor(x / s);
+  float lx = x - (n + 0.5) * s;
+  float h = 0.38 * pow(dec, max(n, 0.0)) * (0.85 + 0.15 * level());
+  float d = box(vec2(lx, P.y), vec2(0.36 * s, h) - 0.03) - 0.03;
+  float play = fract(time * 1000.0 / (20.0 + 980.0 * k1) / 4.0);
+  float head = stroke(lx - (play - 0.5) * 0.72 * s, 4.0 * PX) * step(abs(P.y), h) * step(n, 0.5);
+  float c = n < 0.0 ? 0.0 : n < 0.5 ? solid(d) * (1.0 - head) : shape(d);
+  color = paint(c, stroke(P.y, 2.0 * PX) * (1.0 - fill(d)));
 }

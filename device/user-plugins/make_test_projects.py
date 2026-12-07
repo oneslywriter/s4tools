@@ -33,6 +33,9 @@ sample is copied to all four tracks, so each track can be heard on its own. Writ
   S4T LAB3.s4project    T1 MATERIAL S4T DRUM (MIDI channel 1: C kick, D snare, F# and A# hats, others toms) into a
                         small VERB. T2 MATERIAL S4T FM (MIDI channel 2) into a 3/16 ping-pong DELAY. T3 the chord
                         into CLOUD, an octave up. T4 the chord into a driven DELAY, then a slow CLOUD an octave down.
+  S4T PICS1.s4project   Every plugin picture (pictures.py), to look at: T1-T4 MATERIAL SYNTH, WAVE, FM, DRUM, and
+                        COLOR TREMOLO, CRUSH, COMB, FREEZE.
+  S4T PICS2.s4project   COLOR TAPE, RING, CHORUS, SHIFT and SPACE VERB, DELAY, CLOUD, on the chord.
 """
 import copy
 import json
@@ -243,6 +246,28 @@ def main(src, out):
     tracks[3]['space']['selected'] = SPACE_USER
     tracks[3]['space']['user'] = user('S4T_CLOUD', [0.6, 300, 6, -12, 0.5, 0, 1, 0, 0.4])
     print(write(out, 'S4T LAB3', p, src, pad=True))
+
+    # every plugin's picture (pictures.py), to look at each page: the instruments and four effects ...
+    p = base(src)
+    tracks = every_track_plays_t1(p)
+    for t, (mat, col) in enumerate(zip(['S4T_SYNTH', 'S4T_WAVE', 'S4T_FM', 'S4T_DRUM'],
+                                       ['S4T_TREMOLO', 'S4T_CRUSH', 'S4T_COMB', 'S4T_FREEZE'])):
+        tracks[t]['material']['selected'] = MATERIAL_USER
+        tracks[t]['material']['user'] = user(mat)
+        tracks[t]['color']['selected'] = COLOR_USER
+        tracks[t]['color']['user'] = user(col)
+    print(write(out, 'S4T PICS1', p, src, pad=True))
+
+    # ... and the other effects, on the chord
+    p = base(src)
+    tracks = every_track_plays_t1(p)
+    for t, name in enumerate(['S4T_TAPE', 'S4T_RING', 'S4T_CHORUS', 'S4T_SHIFT']):
+        tracks[t]['color']['selected'] = COLOR_USER
+        tracks[t]['color']['user'] = user(name)
+    for t, name in enumerate(['S4T_VERB', 'S4T_DELAY', 'S4T_CLOUD']):
+        tracks[t]['space']['selected'] = SPACE_USER
+        tracks[t]['space']['user'] = user(name)
+    print(write(out, 'S4T PICS2', p, src, pad=True))
 
 
 if __name__ == '__main__':

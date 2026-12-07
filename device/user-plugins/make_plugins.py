@@ -35,6 +35,7 @@ import os
 import sys
 
 from pdpatch import Patch
+from pictures import PICTURES, glsl as picture
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -176,12 +177,6 @@ def probe():
 
 
 # ---------------------------------------------------------------- the effects
-GLSL_HEAD = ('uniform vec2 resolution;\nuniform float amplitude;\nuniform float energy;\nuniform float time;\n\n'
-             + ''.join(f'uniform float param{i};\n' for i in range(1, 17))
-             + '\nin vec2 uv;\nout vec4 color;\n\n'
-             '// uv: x 0 left to 1 right, y 0 bottom to 1 top. param1-16 are the knobs, 0 to 1.\n')
-
-
 class FX:
     """Scaffolding for a stereo effect: loadbang, adc~/dac~, controls declared to the S-4 and given a starting
     value, MIDI in. param() returns an [unpack f f] whose outlets 0 and 1 give the left and right values.
@@ -447,14 +442,6 @@ def tremolo():
     return fx.finish()
 
 
-TREMOLO_GLSL = GLSL_HEAD + """
-void main() {
-  float rate = 1.0 + param1 * 19.0;
-  float w = 0.5 + 0.38 * param2 * cos(6.2831853 * (uv.x * 2.0 - time * rate * 0.25));
-  float line = 1.0 - smoothstep(0.0, 0.03, abs(uv.y - w));
-  color = vec4(vec3(line * 0.9 + 0.12 * clamp(amplitude, 0.0, 1.0)), 1.0);
-}
-"""
 
 
 def crush():
@@ -494,17 +481,6 @@ def crush():
     return fx.finish()
 
 
-CRUSH_GLSL = GLSL_HEAD + """
-void main() {
-  float levels = exp2(1.0 + param1 * 5.0);
-  float cols = 96.0 / (1.0 + param2 * 31.0);
-  float x = floor(uv.x * cols) / cols;
-  float s = sin(6.2831853 * (x * 2.0 - time * 0.2));
-  s = floor(s * levels * 0.5 + 0.5) / (levels * 0.5);
-  float line = 1.0 - smoothstep(0.0, 0.025, abs(uv.y - (0.5 + 0.4 * s)));
-  color = vec4(vec3(line * 0.9 + 0.12 * clamp(amplitude, 0.0, 1.0)), 1.0);
-}
-"""
 
 
 def comb():
@@ -545,15 +521,6 @@ def comb():
     return fx.finish()
 
 
-COMB_GLSL = GLSL_HEAD + """
-void main() {
-  vec2 p = (uv - 0.5) * vec2(resolution.x / resolution.y, 1.0);
-  float r = length(p);
-  float ring = 0.5 + 0.5 * cos(6.2831853 * (r * (6.0 + param1 * 30.0) - time * 0.5));
-  float v = pow(ring, 8.0) * exp(-r * (6.0 - param2 * 5.0));
-  color = vec4(vec3(v + 0.1 * clamp(amplitude, 0.0, 1.0)), 1.0);
-}
-"""
 
 
 def freeze():
@@ -595,16 +562,6 @@ def freeze():
     return fx.finish()
 
 
-FREEZE_GLSL = GLSL_HEAD + """
-void main() {
-  vec2 p = (uv - 0.5) * vec2(resolution.x / resolution.y, 1.0);
-  float r = length(p);
-  float a = atan(p.y, p.x) / 6.2831853 + 0.5;
-  float sweep = fract(a - time * 0.25 / (0.05 + param1));
-  float ring = 1.0 - smoothstep(0.0, 0.015, abs(r - 0.32));
-  color = vec4(vec3(ring * (0.2 + 0.8 * sweep) + 0.1 * clamp(amplitude, 0.0, 1.0)), 1.0);
-}
-"""
 
 
 def tape():
@@ -647,23 +604,6 @@ def tape():
     return fx.finish()
 
 
-TAPE_GLSL = GLSL_HEAD + """
-float reel(vec2 p, vec2 c, float t) {
-  vec2 q = p - c;
-  float r = length(q);
-  float rim = 1.0 - smoothstep(0.0, 0.012, abs(r - 0.18));
-  float spokes = step(0.9, cos(3.0 * (atan(q.y, q.x) - t))) * step(r, 0.17) * step(0.04, r);
-  return max(rim, spokes);
-}
-
-void main() {
-  vec2 p = (uv - 0.5) * vec2(resolution.x / resolution.y, 1.0);
-  float t = time * 1.5 + param1 * 0.3 * sin(time * 3.1) + param2 * 0.05 * sin(time * 41.0);
-  float v = max(reel(p, vec2(-0.3, 0.05), t), reel(p, vec2(0.3, 0.05), t));
-  float band = (1.0 - smoothstep(0.0, 0.008, abs(p.y + 0.13))) * step(abs(p.x), 0.3);
-  color = vec4(vec3(max(v, band * 0.7) + 0.08 * clamp(amplitude, 0.0, 1.0)), 1.0);
-}
-"""
 
 def ring():
     fx = FX('S4T RING: ring modulator, playable from MIDI. 1 Note, 2 Fine, 3 Shape, 4 Mix. MIDI notes set the note.')
@@ -702,18 +642,6 @@ def ring():
     return fx.finish()
 
 
-RING_GLSL = GLSL_HEAD + """
-// Two waves multiplied: the carrier's frequency (Note) sets how many beats fit across.
-void main() {
-  float f = 2.0 + param1 * 14.0;
-  float car = sin(6.2831853 * (uv.x * f + time * 0.3));
-  float sig = sin(6.2831853 * (uv.x * 1.5 - time * 0.1));
-  float y = 0.5 + 0.35 * car * sig * (0.4 + 0.6 * clamp(amplitude * 3.0, 0.0, 1.0));
-  float line = 1.0 - smoothstep(0.0, 0.012, abs(uv.y - y));
-  float env = 1.0 - smoothstep(0.0, 0.006, abs(abs(uv.y - 0.5) - 0.35 * abs(sig)));
-  color = vec4(vec3(line * 0.95 + env * 0.25), 1.0);
-}
-"""
 
 
 def chorus():
@@ -747,17 +675,6 @@ def chorus():
     return fx.finish()
 
 
-CHORUS_GLSL = GLSL_HEAD + """
-// Two lines that drift around each other, further apart with Depth.
-void main() {
-  float a = 0.5 + 0.25 * sin(6.2831853 * (uv.x * 1.2 + time * (0.05 + param1 * 0.5)));
-  float b = 0.5 + 0.25 * sin(6.2831853 * (uv.x * 1.2 + time * (0.05 + param1 * 0.5) + 0.15 + param2 * 0.3));
-  float la = 1.0 - smoothstep(0.0, 0.012, abs(uv.y - a));
-  float lb = 1.0 - smoothstep(0.0, 0.012, abs(uv.y - b));
-  float g = 0.4 + 0.6 * clamp(amplitude * 3.0, 0.0, 1.0);
-  color = vec4(vec3(max(la, lb * 0.6) * g + 0.05), 1.0);
-}
-"""
 
 
 # Freeverb's tuning, in samples at 44.1 kHz: eight combs and four allpasses per channel, the right channel 23
@@ -850,22 +767,6 @@ def verb():
     return fx.finish()
 
 
-VERB_GLSL = GLSL_HEAD + """
-// Rings that spread from the middle and fade: bigger and slower with Size, softer edges with Damp.
-void main() {
-  vec2 p = (uv - 0.5) * vec2(resolution.x / resolution.y, 1.0);
-  float r = length(p);
-  float speed = 0.15 + 0.35 * (1.0 - param1);
-  float w = 0.004 + 0.02 * param2;
-  float c = 0.0;
-  for (int i = 0; i < 6; i++) {
-    float t = fract(time * speed + float(i) / 6.0);
-    float ring = 1.0 - smoothstep(0.0, w, abs(r - t * (0.3 + 0.5 * param1)));
-    c += ring * (1.0 - t) * (0.5 + 0.5 * clamp(amplitude * 3.0, 0.0, 1.0));
-  }
-  color = vec4(vec3(min(c, 1.0) + 0.04), 1.0);
-}
-"""
 
 
 def poly_synth(fx, k, voices, source, filt='vcf', gain=1):
@@ -1158,24 +1059,6 @@ def delay():
     return fx.finish()
 
 
-DELAY_GLSL = GLSL_HEAD + """
-// Repeats as dots that bounce between the sides (Ping), fading by Feedback, darker with less Tone.
-void main() {
-  float c = 0.03;
-  float fb = param3 * 0.95;
-  for (int i = 0; i < 9; i++) {
-    float k = float(i);
-    float x = 0.08 + k * 0.105;
-    float side = mod(k, 2.0) < 0.5 ? 0.0 : 1.0;
-    float y = mix(0.5, mix(0.3, 0.7, side), param4);
-    float a = pow(max(fb, 0.001), k) * (0.35 + 0.65 * clamp(amplitude * 3.0, 0.0, 1.0));
-    float r = 0.012 + 0.03 * a;
-    float d = length((uv - vec2(x, y)) * vec2(1.0, resolution.y / resolution.x));
-    c = max(c, a * (1.0 - smoothstep(r * 0.6, r, d)) * (0.5 + 0.5 * param5));
-  }
-  color = vec4(vec3(c), 1.0);
-}
-"""
 
 
 # ---------- granular cloud ----------
@@ -1316,26 +1199,6 @@ def cloud():
     return fx.finish()
 
 
-CLOUD_GLSL = GLSL_HEAD + """
-// Grains as soft dots that swell and fade as they drift: more with Density, bigger with Size, wider with Width.
-float hash(float n) { return fract(sin(n) * 43758.5453); }
-void main() {
-  float c = 0.03;
-  float n = 6.0 + param3 * 18.0;
-  for (int i = 0; i < 24; i++) {
-    float k = float(i);
-    if (k >= n) break;
-    float life = fract(time * 0.25 + hash(k * 7.1));
-    float x = fract(hash(k * 3.3) + time * 0.03 * (hash(k) - 0.5));
-    float y = 0.5 + (hash(k * 5.7) - 0.5) * (0.2 + 0.6 * param7);
-    float r = 0.015 + 0.05 * param2 * sin(3.14159 * life);
-    float d = length((uv - vec2(x, y)) * vec2(1.0, resolution.y / resolution.x));
-    float a = sin(3.14159 * life) * (0.4 + 0.6 * clamp(amplitude * 3.0, 0.0, 1.0));
-    c = max(c, a * (1.0 - smoothstep(r * 0.3, r, d)));
-  }
-  color = vec4(vec3(c), 1.0);
-}
-"""
 
 
 # ---------- FM synth ----------
@@ -1392,19 +1255,6 @@ def fm(voices=6):
     return fx.finish()
 
 
-FM_GLSL = GLSL_HEAD + """
-// A carrier whose cycles are bent by a modulator: more Index, more bends; Ratio sets how many.
-void main() {
-  float ratios[8] = float[8](0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 7.0);
-  float r = ratios[int(clamp(param1 * 7.0 + 0.5, 0.0, 7.0))] + param4;
-  float idx = (param2 + param3 * clamp(amplitude * 4.0, 0.0, 1.0)) * 7.5;
-  float t = uv.x * 2.0 + time * 0.05;
-  float w = cos(6.2831853 * t + idx * sin(6.2831853 * t * r));
-  float y = 0.5 + 0.3 * w * (0.35 + 0.65 * clamp(amplitude * 3.0, 0.0, 1.0));
-  float d = abs(uv.y - y);
-  color = vec4(vec3((1.0 - smoothstep(0.0, 0.012, d)) * 0.95 + 0.25 * exp(-d * 30.0) * energy), 1.0);
-}
-"""
 
 
 # ---------- drum synth ----------
@@ -1644,19 +1494,6 @@ def drum():
     return fx.finish()
 
 
-DRUM_GLSL = GLSL_HEAD + """
-// Four pads that flash with the sound: kick, snare, hats, toms; the whole grid pulses with amplitude.
-void main() {
-  vec2 cell = floor(uv * vec2(4.0, 1.0));
-  vec2 f = fract(uv * vec2(4.0, 1.0)) - 0.5;
-  float k = cell.x;
-  float tune = (k == 0.0 ? param1 : k == 1.0 ? param5 : k == 2.0 ? param8 : param12);
-  float pulse = clamp(amplitude * (3.0 + k), 0.0, 1.0);
-  float box = 1.0 - smoothstep(0.30, 0.34, max(abs(f.x), abs(f.y) * resolution.y / resolution.x * 0.25));
-  float ring = 1.0 - smoothstep(0.0, 0.02, abs(length(f * vec2(1.0, 0.3)) - 0.1 - 0.15 * tune));
-  color = vec4(vec3(0.04 + box * (0.12 + 0.5 * pulse) + ring * 0.6), 1.0);
-}
-"""
 
 
 def synth(voices=6, filt='vcf'):
@@ -1722,21 +1559,6 @@ SYNTH_KNOBS = [('Wave', 0.2, {}), ('Detune', 0.25, {}), ('Cutoff', 0.45, {}), ('
                ('Glide', 0.0, {}), ('Sub', 0.3, {}), ('Noise', 0.0, {}), ('Spread', 0.6, {}), ('Level', 0.8, {}),
                ('Octave', 0, {'min': -2, 'max': 2, 'step': 1}), ('Velocity', 0.5, {})]
 
-SYNTH_GLSL = GLSL_HEAD + """
-// One wave that morphs from saw to square (Wave), rounder as the filter closes (Cutoff), taller with the sound.
-void main() {
-  float ph = fract(uv.x * 2.0 + time * 0.05);
-  float saw = ph * 2.0 - 1.0;
-  float sq = ph < 0.5 ? 1.0 : -1.0;
-  float w = mix(saw, sq, param1);
-  w = mix(w, sin(6.2831853 * ph), clamp(1.0 - param3 * 1.4, 0.0, 1.0) * 0.85);
-  float y = 0.5 + 0.3 * w * (0.35 + 0.65 * clamp(amplitude * 3.0, 0.0, 1.0));
-  float d = abs(uv.y - y);
-  float line = 1.0 - smoothstep(0.0, 0.014, d);
-  float glow = 0.3 * exp(-d * 25.0) * clamp(energy, 0.0, 1.0);
-  color = vec4(vec3(line * 0.95 + glow), 1.0);
-}
-"""
 
 
 # ---------- wavetables ----------
@@ -1879,31 +1701,6 @@ WAVE_KNOBS = [('Table', 0, {'states': WT_BANKS}), ('Position', 0.3, {}), ('Sweep
               ('Spread', 0.6, {}), ('Level', 0.8, {}), ('Octave', 0, {'min': -2, 'max': 2, 'step': 1}),
               ('Velocity', 0.5, {})]
 
-WAVE_GLSL = GLSL_HEAD + """
-// Eight frames stacked in depth; the one at Position (knob 2) is lit. Each bank (knob 1) draws its own family.
-float frame(float x, float k, float bank) {
-  float ph = 6.2831853 * x;
-  float t = k / 7.0;
-  if (bank < 0.17) return mix(sin(ph), sign(sin(ph)) * 0.9, t);
-  if (bank < 0.5) return sin(ph) * 0.6 + 0.4 * sin(ph * (2.0 + 6.0 * t)) * (1.0 - 0.5 * t);
-  if (bank < 0.84) return (sin(ph) + t * sin(2.0 * ph) + t * t * sin(3.0 * ph)) / (1.0 + t + t * t);
-  return fract(x * (1.0 + 4.0 * t)) * 2.0 - 1.0;
-}
-void main() {
-  float lit = param2 * 7.0;
-  float c = 0.03;
-  for (int i = 7; i >= 0; i--) {
-    float k = float(i);
-    float x = (uv.x - 0.08 - k * 0.025) / 0.8;
-    if (x < 0.0 || x > 1.0) continue;
-    float y = 0.3 + k * 0.06 + 0.07 * frame(x, k, param1) * (k == floor(lit + 0.5) ? 1.0 + clamp(amplitude * 3.0, 0.0, 1.0) : 1.0);
-    float on = 1.0 - smoothstep(0.0, 0.007, abs(uv.y - y));
-    float b = 0.25 + 0.75 * (1.0 - clamp(abs(k - lit), 0.0, 1.0));
-    c = max(c, on * b);
-  }
-  color = vec4(vec3(c), 1.0);
-}
-"""
 
 
 def shift():
@@ -1958,19 +1755,6 @@ def shift():
     return fx.finish()
 
 
-SHIFT_GLSL = GLSL_HEAD + """
-// Two waves: the input's and the shifted one, its cycles squeezed or stretched by Pitch.
-void main() {
-  float st = param1 * 48.0 - 24.0;
-  float r = exp2(st / 12.0);
-  float a = 0.5 + 0.18 * sin(6.2831853 * (uv.x * 2.0 - time * 0.2));
-  float b = 0.5 + 0.18 * sin(6.2831853 * (uv.x * 2.0 * r - time * 0.2 * r));
-  float g = 0.4 + 0.6 * clamp(amplitude * 3.0, 0.0, 1.0);
-  float la = 1.0 - smoothstep(0.0, 0.01, abs(uv.y - a));
-  float lb = 1.0 - smoothstep(0.0, 0.014, abs(uv.y - b));
-  color = vec4(vec3(max(la * 0.35, lb * g) + 0.04), 1.0);
-}
-"""
 
 
 def steps():
@@ -2249,17 +2033,17 @@ def lfo():
 
 
 EFFECTS = [
-    ('S4T_TREMOLO', tremolo, TREMOLO_GLSL, 'S4T TREMOLO', 'Stereo tremolo. 1 Rate, 2 Depth, 3 Shape, 4 Phase.'),
-    ('S4T_CRUSH', crush, CRUSH_GLSL, 'S4T CRUSH', 'Bitcrusher. 1 Bits, 2 Down, 3 Drive, 4 Mix.'),
-    ('S4T_COMB', comb, COMB_GLSL, 'S4T COMB', 'Tuned comb resonator, playable from MIDI. 1 Note, 2 Feedback, 3 Damp, 4 Mix.'),
-    ('S4T_FREEZE', freeze, FREEZE_GLSL, 'S4T FREEZE', 'Freeze / repeat. 1 Length, 2 Decay, 3 Mix; triangle freezes.'),
-    ('S4T_TAPE', tape, TAPE_GLSL, 'S4T TAPE', 'Wow, flutter and saturation. 1 Wow, 2 Flutter, 3 Drive, 4 Tone, 5 Mix.'),
-    ('S4T_RING', ring, RING_GLSL, 'S4T RING', 'Ring modulator, playable from MIDI. 1 Note, 2 Fine, 3 Shape, 4 Mix.'),
-    ('S4T_CHORUS', chorus, CHORUS_GLSL, 'S4T CHORUS', 'Stereo chorus. 1 Rate, 2 Depth, 3 Width, 4 Mix.'),
-    ('S4T_SHIFT', shift, SHIFT_GLSL, 'S4T SHIFT', 'Pitch shifter with feedback (shimmer). 1 Pitch, 2 Fine, 3 Window, 4 Feedback, 5 Mix.'),
-    ('S4T_VERB', verb, VERB_GLSL, 'S4T VERB', 'Freeverb (public domain). 1 Size, 2 Damp, 3 Width, 4 Mix, 5 Pre-delay; triangle freezes.'),
-    ('S4T_DELAY', delay, DELAY_GLSL, 'S4T DELAY', 'Ping-pong tape delay. 1 BPM, 2 Div, 3 Feedback, 4 Ping, 5 Tone, 6 Drive, 7 Wobble, 8 Mix; triangle holds.'),
-    ('S4T_CLOUD', cloud, CLOUD_GLSL, 'S4T CLOUD', 'Granular cloud. 1 Position, 2 Size, 3 Density, 4 Pitch, 5 Spray, 6 Wander, 7 Width, 8 Feedback, 9 Mix; triangle freezes.'),
+    ('S4T_TREMOLO', tremolo, 'S4T TREMOLO', 'Stereo tremolo. 1 Rate, 2 Depth, 3 Shape, 4 Phase.'),
+    ('S4T_CRUSH', crush, 'S4T CRUSH', 'Bitcrusher. 1 Bits, 2 Down, 3 Drive, 4 Mix.'),
+    ('S4T_COMB', comb, 'S4T COMB', 'Tuned comb resonator, playable from MIDI. 1 Note, 2 Feedback, 3 Damp, 4 Mix.'),
+    ('S4T_FREEZE', freeze, 'S4T FREEZE', 'Freeze / repeat. 1 Length, 2 Decay, 3 Mix; triangle freezes.'),
+    ('S4T_TAPE', tape, 'S4T TAPE', 'Wow, flutter and saturation. 1 Wow, 2 Flutter, 3 Drive, 4 Tone, 5 Mix.'),
+    ('S4T_RING', ring, 'S4T RING', 'Ring modulator, playable from MIDI. 1 Note, 2 Fine, 3 Shape, 4 Mix.'),
+    ('S4T_CHORUS', chorus, 'S4T CHORUS', 'Stereo chorus. 1 Rate, 2 Depth, 3 Width, 4 Mix.'),
+    ('S4T_SHIFT', shift, 'S4T SHIFT', 'Pitch shifter with feedback (shimmer). 1 Pitch, 2 Fine, 3 Window, 4 Feedback, 5 Mix.'),
+    ('S4T_VERB', verb, 'S4T VERB', 'Freeverb (public domain). 1 Size, 2 Damp, 3 Width, 4 Mix, 5 Pre-delay; triangle freezes.'),
+    ('S4T_DELAY', delay, 'S4T DELAY', 'Ping-pong tape delay. 1 BPM, 2 Div, 3 Feedback, 4 Ping, 5 Tone, 6 Drive, 7 Wobble, 8 Mix; triangle holds.'),
+    ('S4T_CLOUD', cloud, 'S4T CLOUD', 'Granular cloud. 1 Position, 2 Size, 3 Density, 4 Pitch, 5 Spray, 6 Wander, 7 Width, 8 Feedback, 9 Mix; triangle freezes.'),
 ]
 
 
@@ -2333,13 +2117,13 @@ def manifest_entry(name, kind, patch, meta, files):
 def write_pack(out):
     """The release plugins into out, and out/pack.json listing them."""
     pack = []
-    built = [(n, 'effect', b, g, t, d) for n, b, g, t, d in EFFECTS]
-    built += [(n, 'material', b, globals()[f'{n[4:]}_GLSL'], n.replace('_', ' '), d) for n, (b, d, _) in INSTRUMENTS.items()]
-    built += [(n, 'modulator', b, None, n.replace('_', ' '), d) for n, (b, d, _) in MODULATORS.items()]
-    for name, kind, build, glsl, title, desc in built:
+    built = [(n, 'effect', b, t, d) for n, b, t, d in EFFECTS]
+    built += [(n, 'material', b, n.replace('_', ' '), d) for n, (b, d, _) in INSTRUMENTS.items()]
+    built += [(n, 'modulator', b, n.replace('_', ' '), d) for n, (b, d, _) in MODULATORS.items()]
+    for name, kind, build, title, desc in built:
         patch = build()
         meta = {'name': title, 'creator': 's4tools', 'description': desc}
-        files = {f'{name}.glsl': glsl} if glsl else {}
+        files = {f'{name}.glsl': picture(name, patch.controls)} if name in PICTURES else {}
         print(write_plugin(out, name, patch, meta, files))
         about = (INSTRUMENTS.get(name) or MODULATORS.get(name) or (None, None, None))[2]
         pack.append(manifest_entry(name, kind, patch, dict(meta, about=about),
