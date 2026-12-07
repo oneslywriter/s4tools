@@ -26,6 +26,7 @@ class Patch:
         self.head = f'#N canvas 0 50 {width} {height} ' + ('12;' if name is None else f'{name} 0;')
         self.items = []
         self.wires = []
+        self.controls = []   # (kind, label, fields) of each control() made, for the pack's manifest
 
     def _xy(self):
         n = len(self.items)
@@ -63,6 +64,7 @@ class Patch:
     def control(self, kind, label, **fields):
         """The messages that declare one control to the S-4: kind 'param' or 'action'. Lists of label, field,
         value(s), sent to _torso_param or _torso_action (device/user-plugins/README.md)."""
+        self.controls.append((kind, label, dict(fields)))
         out = []
         for field, value in fields.items():
             vals = ' '.join(str(v) for v in value) if isinstance(value, (list, tuple)) else str(value)

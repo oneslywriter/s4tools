@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Write the s4tools Pd plugins (each a <NAME>.torsoplugin folder) from Python, with pdpatch.py.
 
-    python make_plugins.py [OUT_FOLDER]      (default: this folder)
+    python make_plugins.py [OUT_FOLDER]
+
+writes the pack (the plugins below, and pack.json listing their knobs for s4tools) into plugins/ at the top of the
+repository, and the test plugins into this folder; or all of them into OUT_FOLDER.
 
 The effects (knob numbers as on the S-4; every knob follows the S-4's stereo modulation per channel, through
 <Label>_values):
@@ -25,6 +28,7 @@ S4T_PROBE    tries the parts of the plugin format not tried yet (README.md): a s
 
 Check one offline on the S-4 with pdtest.py (same libpd as the app) before loading it in the app.
 """
+import hashlib
 import json
 import math
 import os
@@ -2272,29 +2276,83 @@ def write_plugin(out, name, patch, meta, files=None):
     return d
 
 
-def main(out):
-    for name, build, glsl, title, desc in EFFECTS:
-        print(write_plugin(out, name, build(), {'name': title, 'creator': 's4tools', 'description': desc},
-                           {f'{name}.glsl': glsl}))
-    print(write_plugin(out, 'S4T_SYNTH', synth(),
-                       {'name': 'S4T SYNTH', 'creator': 's4tools',
-                        'description': 'Polyphonic synth for MATERIAL, played from MIDI. 16 knobs.'},
-                       {'S4T_SYNTH.glsl': SYNTH_GLSL}))
-    print(write_plugin(out, 'S4T_WAVE', wave(),
-                       {'name': 'S4T WAVE', 'creator': 's4tools',
-                        'description': 'Wavetable synth for MATERIAL, played from MIDI. 4 banks of 8 frames, 16 knobs.'},
-                       {'S4T_WAVE.glsl': WAVE_GLSL}))
-    print(write_plugin(out, 'S4T_FM', fm(),
-                       {'name': 'S4T FM', 'creator': 's4tools',
-                        'description': 'FM synth for MATERIAL, played from MIDI. 16 knobs.'},
-                       {'S4T_FM.glsl': FM_GLSL}))
-    print(write_plugin(out, 'S4T_DRUM', drum(),
-                       {'name': 'S4T DRUM', 'creator': 's4tools',
-                        'description': 'Drum synth for MATERIAL: C kick, D snare, F# and A# hats, other notes toms. 16 knobs.'},
-                       {'S4T_DRUM.glsl': DRUM_GLSL}))
-    print(write_plugin(out, 'S4T_STEPS', steps(),
-                       {'name': 'S4T STEPS', 'creator': 's4tools',
-                        'description': 'USER modulator: random steps, Turing-machine style. 1 BPM, 2 Div, 3 Length, 4 Change, 5 Smooth, 6 Seed, 7 Amount, 8 Offset.'}))
+RELEASE_DIR = os.path.normpath(os.path.join(HERE, '..', '..', 'plugins'))   # the pack, as the site serves it
+
+# The pack: what each plugin is for, as the site and its pack.json list them. Effects go in GRANULAR, FILTER, COLOR
+# or SPACE, instruments in MATERIAL, modulators in a modulator slot.
+INSTRUMENTS = {
+    'S4T_SYNTH': (synth, 'Polyphonic synth for MATERIAL, played from MIDI. 16 knobs.',
+                  'A six-voice analogue-style synth: saw to square, filter, envelopes, glide, sub and noise.'),
+    'S4T_WAVE': (wave, 'Wavetable synth for MATERIAL, played from MIDI. 4 banks of 8 frames, 16 knobs.',
+                 'A six-voice wavetable synth: four banks of eight frames (basic, vocal, organ, sync) to sweep through.'),
+    'S4T_FM': (fm, 'FM synth for MATERIAL, played from MIDI. 16 knobs.',
+               'A six-voice FM synth: bells, keys and basses from two sines, with an envelope on the brightness.'),
+    'S4T_DRUM': (drum, 'Drum synth for MATERIAL: C kick, D snare, F# and A# hats, other notes toms. 16 knobs.',
+                 'A drum synth: kick on C, snare on D, hats on F# and A#, and every other note a tuned tom.'),
+}
+MODULATORS = {
+    'S4T_STEPS': (steps, 'USER modulator: random steps, Turing-machine style. 1 BPM, 2 Div, 3 Length, 4 Change, '
+                  '5 Smooth, 6 Seed, 7 Amount, 8 Offset.',
+                  'A random step sequence that repeats, Turing-machine style: Change lets it mutate, Seed brings a '
+                  'pattern back.'),
+}
+ABOUT = {
+    'S4T_TREMOLO': 'Stereo tremolo in sine, triangle or square, with the right side offset for movement.',
+    'S4T_CRUSH': 'Bit and sample-rate reduction with drive, from gentle grit to broken.',
+    'S4T_COMB': 'A tuned comb resonator: play its note from MIDI and the track rings in key.',
+    'S4T_FREEZE': 'Catches the last moment and repeats it; the triangle button or a held note freezes.',
+    'S4T_TAPE': 'Wow, flutter, saturation and tone, like a worn tape machine.',
+    'S4T_RING': 'A ring modulator, playable from MIDI, for bells and metal.',
+    'S4T_CHORUS': 'Two swept voices per side for a wide, moving chorus.',
+    'S4T_SHIFT': 'A pitch shifter; with feedback at +12 it climbs into a shimmer.',
+    'S4T_VERB': 'Freeverb: a smooth stereo reverb with pre-delay; the triangle button freezes the tail.',
+    'S4T_DELAY': 'A ping-pong tape delay with tone, drive and wobble; the triangle button holds the loop.',
+    'S4T_CLOUD': 'A granular cloud from the last four seconds: position, size, density, pitch, spray.',
+}
+
+
+def manifest_entry(name, kind, patch, meta, files):
+    """A plugin's entry in pack.json: what the site needs to install it, put it in a project and show its knobs."""
+    params, actions = [], []
+    for k, label, fields in patch.controls:
+        c = {'label': label}
+        c.update({f: v for f, v in fields.items()})
+        (params if k == 'param' else actions).append(c)
+    params.sort(key=lambda c: c.get('index', 99))
+    actions.sort(key=lambda c: c.get('index', 99))
+    h = hashlib.sha256()
+    for f in files:
+        h.update(f.encode() + b'\0')
+        with open(os.path.join(RELEASE_DIR, f'{name}.torsoplugin', f), 'rb') as fh:
+            h.update(fh.read())
+    return {'id': name, 'name': meta['name'], 'kind': kind, 'about': ABOUT.get(name) or meta['about'],
+            'description': meta['description'], 'files': files, 'params': params, 'actions': actions,
+            'hash': h.hexdigest()[:16]}
+
+
+def write_pack(out):
+    """The release plugins into out, and out/pack.json listing them."""
+    pack = []
+    built = [(n, 'effect', b, g, t, d) for n, b, g, t, d in EFFECTS]
+    built += [(n, 'material', b, globals()[f'{n[4:]}_GLSL'], n.replace('_', ' '), d) for n, (b, d, _) in INSTRUMENTS.items()]
+    built += [(n, 'modulator', b, None, n.replace('_', ' '), d) for n, (b, d, _) in MODULATORS.items()]
+    for name, kind, build, glsl, title, desc in built:
+        patch = build()
+        meta = {'name': title, 'creator': 's4tools', 'description': desc}
+        files = {f'{name}.glsl': glsl} if glsl else {}
+        print(write_plugin(out, name, patch, meta, files))
+        about = (INSTRUMENTS.get(name) or MODULATORS.get(name) or (None, None, None))[2]
+        pack.append(manifest_entry(name, kind, patch, dict(meta, about=about),
+                                   ['metadata.json', f'{name}.pd'] + sorted(files)))
+    with open(os.path.join(out, 'pack.json'), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump({'name': 's4tools plugin pack', 'creator': 's4tools', 'license': 'MIT',
+                   'experimental_file': '__torso_experimental_mode__', 'plugins': pack}, f, indent=1)
+        f.write('\n')
+    print(os.path.join(out, 'pack.json'), f'({len(pack)} plugins)')
+
+
+def write_tests(out):
+    """The test plugins (not in the pack)."""
     print(write_plugin(out, 'S4T_MODPROBE', modprobe(),
                        {'name': 'S4T MODPROBE', 'creator': 's4tools',
                         'description': 'Test plugin: prints a USER modulator input.'}))
@@ -2310,5 +2368,10 @@ def main(out):
                        {'S4T_PROBE.glsl': PROBE_GLSL}))
 
 
+def main(out=None):
+    write_pack(out or RELEASE_DIR)
+    write_tests(out or HERE)
+
+
 if __name__ == '__main__':
-    main(sys.argv[1] if len(sys.argv) > 1 else HERE)
+    main(sys.argv[1] if len(sys.argv) > 1 else None)

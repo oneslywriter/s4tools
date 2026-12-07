@@ -88,7 +88,7 @@ Tried: USER in MATERIAL, COLOR and SPACE (and picked from the menu in the others
 
 ## The effects pack
 
-Written in Python with `pdpatch.py` (a small Pd patch builder) by **`make_plugins.py`**, which writes each `<NAME>.torsoplugin` folder: the patch, its picture and `metadata.json`. Every knob follows the S-4's stereo modulation per channel (`<Label>_values`).
+Written in Python with `pdpatch.py` (a small Pd patch builder) by **`make_plugins.py`**, which writes each `<NAME>.torsoplugin` folder (the patch, its picture and `metadata.json`) into [plugins/](../../plugins) at the top of the repository, with `pack.json`: each plugin's knobs, ranges and defaults, which s4tools reads. The test plugins stay in this folder. Every knob follows the S-4's stereo modulation per channel (`<Label>_values`).
 
 | Plugin | Knobs (and buttons) |
 |---|---|
@@ -118,7 +118,7 @@ In the app (2026-12-05), recorded with `jackrec.py` while the knobs were set ove
 **Testing offline: `pdtest.py`** runs a plugin on the S-4 through the app's own libpd (`/usr/lib/libpd-multi.so`), without touching the app. It declares the controls the way the app does, plays a chord, clicks or silence through the plugin, and prints peak, RMS and f~ (a brightness reading) per channel per half second. Pd errors fail it.
 
 ```powershell
-scp -r device/user-plugins/pdtest.py device/user-plugins/S4T_CRUSH.torsoplugin root@192.168.1.55:/tmp/pdt/
+scp -r device/user-plugins/pdtest.py plugins/S4T_CRUSH.torsoplugin root@192.168.1.55:/tmp/pdt/
 ```
 
 ```powershell
@@ -204,7 +204,7 @@ ssh root@192.168.1.55 "cd /tmp/pdt/clap && chmod +x clapcheck && ./clapcheck ./S
 The projects and the plugins are on the S-4 (copied 2026-12-05). To undo it, delete the `S4T_*.torsoplugin` folders in `/data/PLUGINS` and the `S4T PLUGIN`, `S4T HIDDEN`, `S4T PROBE`, `S4T FX`, `S4T LAB`, `S4T LAB2`, `S4T LAB3`, `S4T CLAP` and `S4T CLAP2` projects.
 
 ```powershell
-scp -r device/user-plugins/S4T_TREMOLO.torsoplugin root@192.168.1.55:/data/PLUGINS/
+scp -r plugins/S4T_TREMOLO.torsoplugin root@192.168.1.55:/data/PLUGINS/
 ```
 
 ```powershell
