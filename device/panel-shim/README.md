@@ -6,7 +6,8 @@
 - `s4panel.py plugin color S4T_CRUSH` puts a plugin in a slot of the current track through its PATCH BROWSER, and `s4panel.py plugin mod1 S4T_STEPS --track 2` puts one in a track's modulator;
 - `s4panel.py track 3` picks a track;
 - `s4panel.py leds` reads the buttons' LEDs, as the app last set them, and says whether the S-4 is playing;
-- `s4panel.py read` reads the names in a browser list off the screen.
+- `s4panel.py read` reads the names in a browser list off the screen;
+- `python s4video.py clip.png --secs 10` records the screen as video (an animated PNG), on the computer.
 
 Nothing is installed. The files live in `/tmp/s4shim` (RAM), and the app is restarted with the shim. A reboot, or `shimctl.sh stop`, brings back the stock app.
 
@@ -28,7 +29,7 @@ Nothing is installed. The files live in `/tmp/s4shim` (RAM), and the app is rest
 - **Screenshots.** The shim also wraps `SDL_GL_SwapWindow`. When asked, it reads the frame the app has just drawn with `glReadPixels` before the swap, and writes `/tmp/s4shim/screen.ppm`. That is 640 × 960, because the app draws the screen turned a quarter; upright it is 960 × 640. One frame is late by the time the read and write take. The app's xrun count didn't move over about 20 shots.
 - **Only the app.** The shim does nothing unless the process is `/usr/bin/S4`. It also takes `LD_PRELOAD` out of the environment at once, so the app's children start without it.
 - **Getting it into the app.** `S4-service` starts the app as `S4` through a PATH lookup and restarts it whenever it exits. `shimctl.sh start` stops S4-service and the app the way the Launcher's factory entry does. It then starts S4-service again with `/tmp/s4shim/bin` first on its PATH, where `S4` is a wrapper that preloads the shim.
-- **Falling back.** If the last run with the shim lasted under 30 s (a crash, most likely), the wrapper writes `/tmp/s4shim/off` and starts the stock app. A broken shim therefore can't keep the app down.
+- **Falling back.** If the last run with the shim lasted under 30 s (a crash, most likely), the wrapper writes `/tmp/s4shim/off` and starts the stock app. A broken shim therefore can't keep the app down. One kind of short run doesn't count: the app failing to get the display ("Could not set videomode on CRTC"), which happens for some seconds after a restart to the stock app too. Then the wrapper tries the shim again, up to 10 times (`retries`).
 - **Side effects of the restart.** An unsaved project is lost. `alsa_out` (USB audio to a computer) can quit during the xruns of the app's first half minute. Once the app has settled, `shimctl.sh` checks it in the background and runs the stock `S4-jack-utils start` if it's gone.
 
 ## The panel
@@ -160,6 +161,25 @@ The shape buttons' LEDs follow their panel bits (triangle, hexagon, circle, squa
 - `python glyphs.py learn glyphs.json SHOT.ppm FIRST NAMES.txt [...]` learns templates again, from screenshots (`s4panel.py shot`) with FIRST the list item in row 0 and NAMES.txt the list in the browser's order. `python glyphs.py read glyphs.json SHOT.ppm` reads one on the computer.
 
 Tested on 2026-12-06: the project browser read PROJECT_15 to PROJECT_9 with the cursor on PROJECT_9; `load` read 'S4T THRESH4' (with its space) and `plugin` read 'S4T_CRUSH', 'S4T_FREEZE', 'S4T_STEPS' and 'S4T_LFO'.
+
+## Video
+
+`python s4video.py OUT.png [--secs 10] [--fps 10] [--full]` records the screen and writes an animated PNG (it plays in web browsers; no other software needed). It keeps the raw stream as `OUT.s4v`; `--from OUT.s4v` converts it again.
+
+- **In the shim** (`v MS FPS S`): at each due frame, the app's render thread has the GPU copy the frame, at half size (a linear blit averages each 2 × 2 block) or whole, into one of three framebuffers of the shim's own. A frame or two later, once a fence says the copy is done, it reads it back. A thread of the shim's own, at idle priority, XORs it with the frame before, compresses it with zlib and writes it to the FIFO `/tmp/s4shim/video`. If that thread is busy, the frame is dropped; the app never waits for the network.
+- **On the computer**, `s4video.py` reads the FIFO over SSH, then writes each frame's changed rectangle only, so a still screen costs almost nothing.
+
+What it costs the app (measured 2026-12-06 on S4T THRESH4, from the app's own status line, recorded in the video):
+
+| Recording | The app's frame rate | xruns |
+|---|---|---|
+| none | 35-37 | – |
+| half size, 10 fps (the default) | 26 | none |
+| full size, 10 fps | 21 | none |
+| half size, 20 fps | 18 | none |
+| full size read by the CPU, 20 fps (first try) | 14 | about 130 in 10 s |
+
+The copy costs the render thread about 22 ms a frame: on this GPU driver, `glBlitFramebuffer` from the window waits for the GPU to finish the app's frame, and so does `glReadPixels` into a buffer object. The first try read whole frames with `glReadPixels` (36 ms each, on the CPU) and caused xruns; reading a quarter of the bytes from the GPU's copy stopped them. Audio isn't recorded.
 
 ## Use
 

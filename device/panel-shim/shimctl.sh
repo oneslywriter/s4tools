@@ -63,7 +63,7 @@ case "$1" in
 start)
     [ -f $D/s4shim.so ] && [ -f $D/S4 ] || { echo "copy s4shim.so and S4 to $D first"; exit 1; }
     mkdir -p $D/bin && cp $D/S4 $D/bin/S4 && chmod 755 $D/bin/S4
-    rm -f $D/off $D/started
+    rm -f $D/off $D/started $D/retries
     stop_service
     start_service "$D/bin:$NORMAL"
     echo "started with the shim"

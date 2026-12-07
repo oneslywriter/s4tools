@@ -1,14 +1,25 @@
 #!/bin/sh
 # Stands in for /usr/bin/S4 on S4-service's PATH (shimctl.sh start): runs the real app with s4shim.so preloaded.
 # Without the shim if /tmp/s4shim/off exists, or if the last start with it lasted under 30 s (a crash, most
-# likely), so a broken shim can't keep the app from coming up.
+# likely), so a broken shim can't keep the app from coming up. One kind of short run doesn't count: the app
+# failing to get the display, which can stay busy for some seconds after a restart (2026-12-06: six starts in a
+# row, five of them the stock app, aborted with "Could not set videomode on CRTC"). Then it tries the shim again,
+# up to 10 times.
 D=/tmp/s4shim
 if [ -f $D/s4shim.so ] && [ ! -e $D/off ]; then
     now=$(cut -d. -f1 /proc/uptime)
     if [ -f $D/started ] && [ $((now - $(cat $D/started))) -lt 30 ]; then
-        touch $D/off
-        echo "s4shim: the last run with the shim was short; starting without it ($D/off)" >&2
-        exec /usr/bin/S4 "$@"
+        n=$(cat $D/retries 2>/dev/null || echo 0)
+        if [ "$n" -lt 10 ] && grep -q -e "Could not set videomode" -e "Video subsystem has not been initialized" \
+                /tmp/torso/latest/torso.log 2>/dev/null; then
+            echo $((n + 1)) > $D/retries
+        else
+            touch $D/off
+            echo "s4shim: the last run with the shim was short; starting without it ($D/off)" >&2
+            exec /usr/bin/S4 "$@"
+        fi
+    else
+        rm -f $D/retries
     fi
     echo "$now" > $D/started
     LD_PRELOAD=$D/s4shim.so exec /usr/bin/S4 "$@"

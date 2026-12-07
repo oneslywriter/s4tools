@@ -20,6 +20,16 @@
  *                 as last written (never written: 00). All in hex.
  *   i 1 / i 0     log the I2C bytes that change ("i2c 0xAA @RR: reg=value ..."), or stop (the default: an LED
  *                 that pulses with the beat would fill the log in minutes)
+ *   v MS FPS [S]  video: for MS ms (10 minutes at most), stream the frames the app draws, at most FPS a second, to
+ *                 the FIFO /tmp/s4shim/video, which a reader must already have open (s4video.py: ssh ... cat). S 2
+ *                 halves the size. Each frame: "S4VF", then little-endian u32 width, height, frame number, u64
+ *                 microseconds since the start, u32 length, then that many bytes: zlib of the frame's RGB (GL's
+ *                 rows, bottom first) XOR the frame before (zeros before the first). At each due frame the app's
+ *                 render thread has the GPU copy the frame (scaled) into a framebuffer of the shim's own, and
+ *                 reads it a frame or two later, once a fence says it's done; a thread of the shim's own packs
+ *                 and writes it. While that thread is busy frames are dropped, so a slow reader costs frames,
+ *                 never the app's time. The copy does cost the render thread about 22 ms a frame (gpu_issue).
+ *   v             stop the video
  * Frames are shown in order; when none are left the real panel shows again. The log is /tmp/s4shim/shim.log
  * (times as in the app's torso.log), up to 2 MB.
  *
@@ -28,10 +38,13 @@
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <linux/i2c-dev.h>
 #include <linux/i2c.h>
 #include <linux/spi/spidev.h>
+#include <pthread.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -154,11 +167,179 @@ static void dump_state(void)
     if (ok) rename(DIR "/state.tmp", DIR "/state");
 }
 
+/* Video. vid_state hands vid_px from the app's render thread to the writer thread: 0 free, 1 the render thread
+ * is filling it, 2 a frame waits for the writer, 3 the writer is packing it. */
+static int vid_on, vid_stop, vid_state, vid_scale, vid_w, vid_h, vid_scaled;   /* scaled: by the GPU already */
+static long vid_interval_us, vid_ms, vid_taken, vid_skipped, vid_read_us;
+static long vid_issue_us, vid_issued, vid_collect_us, vid_lost;   /* the asynchronous reads (half size) */
+static long vid_blit_us, vid_fence_us;
+static int vid_gen;                          /* counts videos, so the render thread drops reads from the last */
+static int64_t vid_t_us;                     /* the waiting frame's time */
+static struct timespec vid_t0, vid_due;
+static unsigned char *vid_px;                /* RGBA as GL gives it; allocated once and kept */
+static size_t vid_pxsize;
+static int vid_fd = -1;
+static int (*z_compress2)(unsigned char *, unsigned long *, const unsigned char *, unsigned long, int);
+static unsigned long (*z_bound)(unsigned long);
+
+static int64_t us_since(const struct timespec *a, const struct timespec *b)
+{
+    return (int64_t)(b->tv_sec - a->tv_sec) * 1000000 + (b->tv_nsec - a->tv_nsec) / 1000;
+}
+
+static int write_all(int fd, const void *buf, size_t n)
+{
+    const unsigned char *p = buf;
+    while (n) {
+        ssize_t r = real_write(fd, p, n);
+        if (r < 0 && errno == EINTR) continue;
+        if (r <= 0) return -1;
+        p += r;
+        n -= (size_t)r;
+    }
+    return 0;
+}
+
+static void put32(unsigned char *b, uint32_t v) { for (int i = 0; i < 4; i++) b[i] = v >> 8 * i; }
+static void put64(unsigned char *b, uint64_t v) { for (int i = 0; i < 8; i++) b[i] = v >> 8 * i; }
+
+static void *video_writer(void *arg)
+{
+    (void)arg;
+    sigset_t s;
+    sigemptyset(&s);
+    sigaddset(&s, SIGPIPE);
+    pthread_sigmask(SIG_BLOCK, &s, NULL);   /* a reader that goes away: EPIPE here, not a signal for the app */
+    struct sched_param sp = {0};
+    pthread_setschedparam(pthread_self(), SCHED_IDLE, &sp);   /* only CPU time nothing else wants */
+    unsigned char *prev = NULL, *rgb = NULL, *out = NULL;
+    size_t cap = 0;
+    unsigned long outcap = 0;
+    long frames = 0, kb = 0, pack_us = 0;
+    const char *why = "time's up";
+    for (;;) {
+        struct timespec now;
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        if (__atomic_load_n(&vid_stop, __ATOMIC_ACQUIRE)) { why = "stopped"; break; }
+        if (us_since(&vid_t0, &now) > vid_ms * 1000) break;
+        int st = 2;
+        if (!__atomic_compare_exchange_n(&vid_state, &st, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            struct timespec ts = {0, 3000000};
+            nanosleep(&ts, NULL);
+            continue;
+        }
+        int w = vid_w, h = vid_h, sc = vid_scaled ? 1 : vid_scale, ow = w / sc, oh = h / sc;
+        size_t n = (size_t)ow * oh * 3;
+        if (n != cap) {   /* the first frame */
+            free(prev), free(rgb), free(out);
+            outcap = z_bound(n);
+            prev = calloc(n, 1), rgb = malloc(n), out = malloc(outcap);
+            cap = n;
+            if (!prev || !rgb || !out) { __atomic_store_n(&vid_state, 0, __ATOMIC_RELEASE); why = "no memory"; break; }
+        }
+        for (int y = 0; y < oh; y++) {
+            for (int x = 0; x < ow; x++) {
+                size_t o = 3 * ((size_t)y * ow + x);
+                for (int k = 0; k < 3; k++) {
+                    unsigned v;
+                    if (sc == 1) {
+                        v = vid_px[4 * ((size_t)y * w + x) + k];
+                    } else {   /* the mean of a 2 x 2 block */
+                        const unsigned char *p = vid_px + 4 * ((size_t)2 * y * w + 2 * x) + k;
+                        v = (p[0] + p[4] + p[4 * w] + p[4 * w + 4] + 2) / 4;
+                    }
+                    rgb[o + k] = (unsigned char)v ^ prev[o + k];
+                    prev[o + k] = (unsigned char)v;
+                }
+            }
+        }
+        int64_t t = vid_t_us;
+        __atomic_store_n(&vid_state, 0, __ATOMIC_RELEASE);   /* the render thread may fill it again */
+        unsigned long zl = outcap;
+        if (z_compress2(out, &zl, rgb, n, 1) != 0) { why = "zlib failed"; break; }
+        struct timespec done;
+        clock_gettime(CLOCK_MONOTONIC, &done);
+        pack_us += us_since(&now, &done);
+        unsigned char hdr[28];
+        memcpy(hdr, "S4VF", 4);
+        put32(hdr + 4, ow), put32(hdr + 8, oh), put32(hdr + 12, frames), put64(hdr + 16, t < 0 ? 0 : t), put32(hdr + 24, zl);
+        if (write_all(vid_fd, hdr, sizeof hdr) || write_all(vid_fd, out, zl)) { why = "the reader went away"; break; }
+        frames++;
+        kb += (sizeof hdr + zl) / 1024;
+    }
+    real_close(vid_fd);
+    vid_fd = -1;
+    long taken = vid_taken, issued = vid_issued;
+    if (issued)
+        say("video: %s; %ld frames sent, %ld dropped (GPU or writer busy), %ld KB; a frame took the app %ld us to "
+            "start reading (the blit %ld, the fence %ld) and %ld to collect, the writer %ld to pack\n", why, frames,
+            vid_skipped + vid_lost, kb, vid_issue_us / issued, vid_blit_us / issued, vid_fence_us / issued,
+            taken ? vid_collect_us / taken : 0, frames ? pack_us / frames : 0);
+    else
+        say("video: %s; %ld frames sent, %ld skipped while busy, %ld KB; a frame took %ld us to read, %ld to pack\n",
+            why, frames, vid_skipped, kb, taken ? vid_read_us / taken : 0, frames ? pack_us / frames : 0);
+    free(prev), free(rgb), free(out);
+    __atomic_store_n(&vid_on, 0, __ATOMIC_RELEASE);
+    return NULL;
+}
+
+/* "v MS FPS [S]", from the panel thread. The reader must have the FIFO open already. */
+static void video_start(long ms, long fps, long scale)
+{
+    if (__atomic_load_n(&vid_on, __ATOMIC_ACQUIRE)) { say("video: already on\n"); return; }
+    if (!z_compress2) {
+        void *z = dlopen("libz.so.1", RTLD_NOW | RTLD_LOCAL);
+        if (z) {
+            z_bound = (unsigned long (*)(unsigned long))dlsym(z, "compressBound");
+            z_compress2 = (int (*)(unsigned char *, unsigned long *, const unsigned char *, unsigned long, int))dlsym(z, "compress2");
+        }
+        if (!z_compress2 || !z_bound) { z_compress2 = NULL; say("video: no zlib\n"); return; }
+    }
+    int fd = open(DIR "/video", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+    struct stat st;
+    if (fd < 0 || fstat(fd, &st) || !S_ISFIFO(st.st_mode)) {
+        say("video: no reader on " DIR "/video (%s)\n", fd < 0 ? strerror(errno) : "not a FIFO");
+        if (fd >= 0) real_close(fd);
+        return;
+    }
+    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK);   /* the writer thread may wait; the app never does */
+    vid_fd = fd;
+    vid_ms = ms < 1 ? 1 : ms > 600000 ? 600000 : ms;
+    vid_interval_us = 1000000 / (fps < 1 ? 1 : fps > 60 ? 60 : fps);
+    vid_scale = scale == 2 ? 2 : 1;
+    vid_taken = vid_skipped = vid_read_us = 0;
+    int left = 2;
+    __atomic_compare_exchange_n(&vid_state, &left, 0, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);   /* an old frame */
+    clock_gettime(CLOCK_MONOTONIC, &vid_t0);
+    vid_due = vid_t0;
+    vid_stop = 0;
+    __atomic_add_fetch(&vid_gen, 1, __ATOMIC_ACQ_REL);
+    __atomic_store_n(&vid_on, 1, __ATOMIC_RELEASE);
+    pthread_t th;
+    pthread_attr_t at;
+    pthread_attr_init(&at);
+    pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
+    if (pthread_create(&th, &at, video_writer, NULL)) {
+        __atomic_store_n(&vid_on, 0, __ATOMIC_RELEASE);
+        real_close(fd);
+        vid_fd = -1;
+        say("video: no thread\n");
+    } else {
+        say("video: on for %ld ms, at most %ld frames a second%s\n", vid_ms, 1000000 / vid_interval_us,
+            vid_scale == 2 ? ", half size" : "");
+    }
+    pthread_attr_destroy(&at);
+}
+
 static void command(char *line)
 {
     char a[64], o[64];
     long ms;
-    if (line[0] == 's') {
+    if (line[0] == 'v') {
+        long fps = 30, sc = 1;
+        if (sscanf(line, "v %ld %ld %ld", &ms, &fps, &sc) >= 1) video_start(ms, fps, sc);
+        else __atomic_store_n(&vid_stop, 1, __ATOMIC_RELEASE);
+    } else if (line[0] == 's') {
         __atomic_store_n(&shot_req, 1, __ATOMIC_RELEASE);
     } else if (line[0] == 'd') {
         dump_state();
@@ -352,28 +533,246 @@ ssize_t read(int fd, void *buf, size_t n)
     return r;
 }
 
-/* Read the frame the app just drew (the window's back buffer, before the swap) and write it as a PPM. */
-static void screenshot(void *win)
+/* The app's render thread only (screenshots and video). */
+static void (*gl_readpx)(int, int, int, int, unsigned, unsigned, void *);
+static void (*gl_getiv)(unsigned, int *);
+static void (*gl_bindfb)(unsigned, unsigned);
+static bool (*sdl_getsize)(void *, int *, int *);
+
+/* The window's size in pixels, the GL functions looked up; 0 if anything is missing. */
+static int gl_size(void *win, int *w, int *h)
+{
+    if (!gl_readpx) {
+        void *(*getproc)(const char *) = (void *(*)(const char *))dlsym(RTLD_DEFAULT, "SDL_GL_GetProcAddress");
+        sdl_getsize = (bool (*)(void *, int *, int *))dlsym(RTLD_DEFAULT, "SDL_GetWindowSizeInPixels");
+        if (!getproc || !sdl_getsize) return 0;
+        gl_getiv = (void (*)(unsigned, int *))getproc("glGetIntegerv");
+        gl_bindfb = (void (*)(unsigned, unsigned))getproc("glBindFramebuffer");
+        if (!gl_getiv || !gl_bindfb) return 0;
+        gl_readpx = (void (*)(int, int, int, int, unsigned, unsigned, void *))getproc("glReadPixels");
+        if (!gl_readpx) return 0;
+    }
+    *w = *h = 0;
+    return sdl_getsize(win, w, h) && *w > 0 && *h > 0 && *w <= 4096 && *h <= 4096;
+}
+
+/* Read the frame the app just drew (the window's back buffer, before the swap): RGBA, GL's rows (bottom first). */
+static void gl_read(int w, int h, unsigned char *px)
+{
+    int prev = 0;
+    gl_getiv(0x8CA6, &prev);                       /* GL_FRAMEBUFFER_BINDING (GLES 2 has no separate read binding) */
+    gl_bindfb(0x8D40, 0);                          /* GL_FRAMEBUFFER: the window's own */
+    gl_readpx(0, 0, w, h, 0x1908, 0x1401, px);     /* GL_RGBA, GL_UNSIGNED_BYTE */
+    gl_bindfb(0x8D40, (unsigned)prev);
+}
+
+/* GLES 3 calls for the video's half-size, asynchronous reads, looked up on their first use. */
+static void (*gl_genfb)(int, unsigned *), (*gl_genrb)(int, unsigned *), (*gl_bindrb)(unsigned, unsigned);
+static void (*gl_rbstorage)(unsigned, unsigned, int, int), (*gl_fbrb)(unsigned, unsigned, unsigned, unsigned);
+static void (*gl_blit)(int, int, int, int, int, int, int, int, unsigned, unsigned);
+static void (*gl_enable)(unsigned), (*gl_disable)(unsigned), (*gl_bindbuf)(unsigned, unsigned);
+static unsigned char (*gl_isenabled)(unsigned);
+static unsigned (*gl_checkfb)(unsigned);
+static void *(*gl_fence)(unsigned, unsigned);
+static unsigned (*gl_waitsync)(void *, unsigned, uint64_t);
+static void (*gl_delsync)(void *);
+
+#define NBUF 3
+static unsigned vid_fbo[NBUF], vid_rbo[NBUF];
+static void *vid_sync[NBUF];
+static int64_t vid_buf_t[NBUF];
+static int vid_fbw, vid_fbh, vid_gpu = -1;   /* -1 not set up yet, 0 not available, 1 ready */
+static int vid_first, vid_pending, vid_gen_seen;
+
+static void *proc(const char *name)
 {
     void *(*getproc)(const char *) = (void *(*)(const char *))dlsym(RTLD_DEFAULT, "SDL_GL_GetProcAddress");
-    bool (*getsize)(void *, int *, int *) = (bool (*)(void *, int *, int *))dlsym(RTLD_DEFAULT, "SDL_GetWindowSizeInPixels");
-    if (!getproc || !getsize) { say("screenshot: SDL functions not found\n"); return; }
-    void (*readpx)(int, int, int, int, unsigned, unsigned, void *) =
-        (void (*)(int, int, int, int, unsigned, unsigned, void *))getproc("glReadPixels");
-    void (*getiv)(unsigned, int *) = (void (*)(unsigned, int *))getproc("glGetIntegerv");
-    void (*bindfb)(unsigned, unsigned) = (void (*)(unsigned, unsigned))getproc("glBindFramebuffer");
-    int w = 0, h = 0;
-    if (!readpx || !getiv || !bindfb || !getsize(win, &w, &h) || w <= 0 || h <= 0 || w > 4096 || h > 4096) {
-        say("screenshot: no GL functions or no window size\n");
+    return getproc ? getproc(name) : NULL;
+}
+
+/* Set up NBUF RGBA8 framebuffers of the shim's own, the frame's size over sc (1 or 2); again only if that
+ * changes. The app's bindings are put back. */
+static int gpu_setup(int w, int h, int sc)
+{
+    int fw = w / sc, fh = h / sc;
+    if (vid_gpu == 1 && vid_fbw == fw && vid_fbh == fh) return 1;
+    if (vid_gpu == 0) return 0;
+    if (vid_gpu < 0) {
+        vid_gpu = 0;
+        gl_genfb = (void (*)(int, unsigned *))proc("glGenFramebuffers");
+        gl_genrb = (void (*)(int, unsigned *))proc("glGenRenderbuffers");
+        gl_bindrb = (void (*)(unsigned, unsigned))proc("glBindRenderbuffer");
+        gl_rbstorage = (void (*)(unsigned, unsigned, int, int))proc("glRenderbufferStorage");
+        gl_fbrb = (void (*)(unsigned, unsigned, unsigned, unsigned))proc("glFramebufferRenderbuffer");
+        gl_blit = (void (*)(int, int, int, int, int, int, int, int, unsigned, unsigned))proc("glBlitFramebuffer");
+        gl_enable = (void (*)(unsigned))proc("glEnable");
+        gl_disable = (void (*)(unsigned))proc("glDisable");
+        gl_bindbuf = (void (*)(unsigned, unsigned))proc("glBindBuffer");
+        gl_isenabled = (unsigned char (*)(unsigned))proc("glIsEnabled");
+        gl_checkfb = (unsigned (*)(unsigned))proc("glCheckFramebufferStatus");
+        gl_fence = (void *(*)(unsigned, unsigned))proc("glFenceSync");
+        gl_waitsync = (unsigned (*)(void *, unsigned, uint64_t))proc("glClientWaitSync");
+        gl_delsync = (void (*)(void *))proc("glDeleteSync");
+        if (!gl_genfb || !gl_genrb || !gl_bindrb || !gl_rbstorage || !gl_fbrb || !gl_blit || !gl_enable ||
+            !gl_disable || !gl_bindbuf || !gl_isenabled || !gl_checkfb || !gl_fence || !gl_waitsync || !gl_delsync) {
+            say("video: no GLES 3 calls; reading the window directly\n");
+            return 0;
+        }
+        gl_genfb(NBUF, vid_fbo);
+        gl_genrb(NBUF, vid_rbo);
+    }
+    int dfb = 0, rb = 0, ok = 1;
+    gl_getiv(0x8CA6, &dfb);                      /* GL_DRAW_FRAMEBUFFER_BINDING */
+    gl_getiv(0x8CA7, &rb);                       /* GL_RENDERBUFFER_BINDING */
+    for (int i = 0; i < NBUF; i++) {
+        gl_bindrb(0x8D41, vid_rbo[i]);           /* GL_RENDERBUFFER */
+        gl_rbstorage(0x8D41, 0x8058, fw, fh);    /* GL_RGBA8 */
+        gl_bindfb(0x8CA9, vid_fbo[i]);           /* GL_DRAW_FRAMEBUFFER */
+        gl_fbrb(0x8CA9, 0x8CE0, 0x8D41, vid_rbo[i]);   /* GL_COLOR_ATTACHMENT0 */
+        ok &= gl_checkfb(0x8CA9) == 0x8CD5;      /* GL_FRAMEBUFFER_COMPLETE */
+    }
+    gl_bindrb(0x8D41, (unsigned)rb);
+    gl_bindfb(0x8CA9, (unsigned)dfb);
+    if (!ok) { say("video: the shim's framebuffers aren't complete; reading the window directly\n"); return 0; }
+    vid_fbw = fw, vid_fbh = fh, vid_gpu = 1;
+    return 1;
+}
+
+/* Copy the frame into framebuffer i, at half size (the GPU averages each 2 x 2 block: a linear blit at exactly
+ * half) or whole, and put a fence after it. On this driver the blit waits for the GPU to finish the app's frame
+ * (about 22 ms, measured 2026-12-06); everything after it doesn't. Reading the window directly costs more (27-36
+ * ms, on the CPU, and the whole frame), and glReadPixels into a buffer object waits just the same. */
+static void gpu_issue(int w, int h, int i)
+{
+    int rfb = 0, dfb = 0, scissor = gl_isenabled(0x0C11);   /* GL_SCISSOR_TEST */
+    gl_getiv(0x8CAA, &rfb);                      /* GL_READ_FRAMEBUFFER_BINDING */
+    gl_getiv(0x8CA6, &dfb);
+    if (scissor) gl_disable(0x0C11);
+    gl_bindfb(0x8CA8, 0);                        /* GL_READ_FRAMEBUFFER: the window's */
+    gl_bindfb(0x8CA9, vid_fbo[i]);
+    struct timespec a, b, c;
+    clock_gettime(CLOCK_MONOTONIC, &a);
+    gl_blit(0, 0, w, h, 0, 0, vid_fbw, vid_fbh, 0x4000, vid_fbw < w ? 0x2601 : 0x2600);   /* COLOR, LINEAR or NEAREST */
+    clock_gettime(CLOCK_MONOTONIC, &b);
+    vid_sync[i] = gl_fence(0x9117, 0);           /* GL_SYNC_GPU_COMMANDS_COMPLETE */
+    clock_gettime(CLOCK_MONOTONIC, &c);
+    vid_blit_us += us_since(&a, &b);
+    vid_fence_us += us_since(&b, &c);
+    if (scissor) gl_enable(0x0C11);
+    gl_bindfb(0x8CA8, (unsigned)rfb);
+    gl_bindfb(0x8CA9, (unsigned)dfb);
+}
+
+/* The oldest copy, if the GPU has finished it: read into vid_px for the writer if it's free, else dropped. The
+ * read finds nothing left to wait for. */
+static void gpu_collect(void)
+{
+    if (!vid_pending) return;
+    int i = vid_first;
+    unsigned r = gl_waitsync(vid_sync[i], 0, 0);
+    if (r != 0x911A && r != 0x911C) return;      /* GL_ALREADY_SIGNALED, GL_CONDITION_SATISFIED: done */
+    gl_delsync(vid_sync[i]);
+    vid_sync[i] = NULL;
+    vid_first = (i + 1) % NBUF;
+    vid_pending--;
+    int st = 0;
+    if (!__atomic_compare_exchange_n(&vid_state, &st, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+        vid_lost++;   /* the writer is still busy with the one before */
         return;
     }
+    struct timespec a, b;
+    clock_gettime(CLOCK_MONOTONIC, &a);
+    size_t n = (size_t)vid_fbw * vid_fbh * 4;
+    if (n > vid_pxsize && !(vid_px = realloc(vid_px, n))) {
+        vid_pxsize = 0;
+        __atomic_store_n(&vid_state, 0, __ATOMIC_RELEASE);
+        __atomic_store_n(&vid_stop, 1, __ATOMIC_RELEASE);
+        say("video: no memory for a frame\n");
+        return;
+    }
+    if (n > vid_pxsize) vid_pxsize = n;
+    int rfb = 0, pack = 0;
+    gl_getiv(0x8CAA, &rfb);                      /* GL_READ_FRAMEBUFFER_BINDING */
+    gl_getiv(0x88ED, &pack);                     /* GL_PIXEL_PACK_BUFFER_BINDING */
+    gl_bindfb(0x8CA8, vid_fbo[i]);
+    if (pack) gl_bindbuf(0x88EB, 0);             /* GL_PIXEL_PACK_BUFFER: none, into vid_px */
+    gl_readpx(0, 0, vid_fbw, vid_fbh, 0x1908, 0x1401, vid_px);
+    if (pack) gl_bindbuf(0x88EB, (unsigned)pack);
+    gl_bindfb(0x8CA8, (unsigned)rfb);
+    clock_gettime(CLOCK_MONOTONIC, &b);
+    vid_collect_us += us_since(&a, &b);
+    vid_taken++;
+    vid_w = vid_fbw, vid_h = vid_fbh, vid_scaled = 1, vid_t_us = vid_buf_t[i];
+    __atomic_store_n(&vid_state, 2, __ATOMIC_RELEASE);
+}
+
+/* Called at each swap while a video is on: collect a finished copy, then start the next if one is due. Without
+ * GLES 3 it reads the window there and then (slower, and on the CPU). */
+static void video_frame(void *win)
+{
+    struct timespec now, done;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    int w, h;
+    if (!gl_size(win, &w, &h)) {
+        __atomic_store_n(&vid_stop, 1, __ATOMIC_RELEASE);
+        say("video: no window size\n");
+        return;
+    }
+    int gen = __atomic_load_n(&vid_gen, __ATOMIC_ACQUIRE);
+    if (gen != vid_gen_seen) {   /* a new video: reads left from the last one are dropped */
+        for (int i = 0; i < NBUF; i++)
+            if (vid_sync[i]) gl_delsync(vid_sync[i]), vid_sync[i] = NULL;
+        vid_first = vid_pending = 0;
+        vid_issue_us = vid_issued = vid_collect_us = vid_lost = vid_blit_us = vid_fence_us = 0;
+        vid_gen_seen = gen;
+    }
+    int async = gpu_setup(w, h, vid_scale);
+    if (async) gpu_collect();
+    if (us_since(&vid_due, &now) < 0) return;
+    vid_due.tv_nsec += vid_interval_us * 1000;   /* the next one: on a steady grid, so the rate holds */
+    while (vid_due.tv_nsec >= 1000000000L) { vid_due.tv_sec++; vid_due.tv_nsec -= 1000000000L; }
+    if (us_since(&vid_due, &now) > vid_interval_us) vid_due = now;   /* fallen behind: start the grid again */
+    if (async) {
+        if (vid_pending == NBUF) { vid_skipped++; return; }
+        int i = (vid_first + vid_pending) % NBUF;
+        gpu_issue(w, h, i);
+        vid_buf_t[i] = us_since(&vid_t0, &now);
+        vid_pending++;
+        clock_gettime(CLOCK_MONOTONIC, &done);
+        vid_issue_us += us_since(&now, &done);
+        vid_issued++;
+        return;
+    }
+    int st = 0;
+    if (!__atomic_compare_exchange_n(&vid_state, &st, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+        vid_skipped++;
+        return;
+    }
+    size_t n = (size_t)w * h * 4;
+    if (n > vid_pxsize && !(vid_px = realloc(vid_px, n))) {
+        vid_pxsize = 0;
+        __atomic_store_n(&vid_state, 0, __ATOMIC_RELEASE);
+        __atomic_store_n(&vid_stop, 1, __ATOMIC_RELEASE);
+        say("video: no memory for a frame\n");
+        return;
+    }
+    if (n > vid_pxsize) vid_pxsize = n;
+    gl_read(w, h, vid_px);
+    clock_gettime(CLOCK_MONOTONIC, &done);
+    vid_read_us += us_since(&now, &done);
+    vid_taken++;
+    vid_w = w, vid_h = h, vid_scaled = 0, vid_t_us = us_since(&vid_t0, &now);
+    __atomic_store_n(&vid_state, 2, __ATOMIC_RELEASE);
+}
+
+/* Write the frame the app just drew as a PPM. */
+static void screenshot(void *win)
+{
+    int w, h;
+    if (!gl_size(win, &w, &h)) { say("screenshot: no GL functions or no window size\n"); return; }
     unsigned char *px = malloc((size_t)w * h * 4), *row = malloc((size_t)w * 3);
     if (!px || !row) { free(px); free(row); return; }
-    int prev = 0;
-    getiv(0x8CA6, &prev);                       /* GL_FRAMEBUFFER_BINDING (GLES 2 has no separate read binding) */
-    bindfb(0x8D40, 0);                          /* GL_FRAMEBUFFER: the window's own */
-    readpx(0, 0, w, h, 0x1908, 0x1401, px);     /* GL_RGBA, GL_UNSIGNED_BYTE */
-    bindfb(0x8D40, (unsigned)prev);
+    gl_read(w, h, px);
     int fd = open(DIR "/screen.ppm.tmp", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     if (fd >= 0) {
         char hdr[32];
@@ -394,6 +793,7 @@ bool SDL_GL_SwapWindow(void *win)
 {
     if (!real_swap) real_swap = (bool (*)(void *))dlsym(RTLD_NEXT, "SDL_GL_SwapWindow");
     if (active && __atomic_exchange_n(&shot_req, 0, __ATOMIC_ACQ_REL)) screenshot(win);
+    if (active && __atomic_load_n(&vid_on, __ATOMIC_ACQUIRE)) video_frame(win);
     return real_swap(win);
 }
 
