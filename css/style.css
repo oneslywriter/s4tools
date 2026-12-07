@@ -90,7 +90,7 @@ a.btn { text-decoration: none; }
 .brand .ico svg { height: 17px; }
 .brand .ico svg rect { fill: var(--bg); }
 .wordmark { font: 300 19px var(--mono); letter-spacing: .02em; }
-@media (max-width: 1180px) { .wordmark { display: none; } } /* room for Live's scene */
+@media (max-width: 1200px) { .wordmark { display: none; } } /* room for Live's scene */
 .vtabs { display: flex; gap: 3px; align-self: center; }
 .vtab { position: relative; height: 30px; padding: 0 16px; border-radius: var(--r-sm); background: var(--card); color: var(--ink2); font: 400 12.5px var(--mono); letter-spacing: .05em; text-transform: uppercase; }
 .vtab:hover:not(.on) { background: var(--sel); color: var(--ink); }
@@ -219,7 +219,8 @@ body.listening .learn-wait { animation: blink .6s steps(2) infinite; }
 .lv-grip.off::after { display: none; }
 /* in the header: the scene */
 .lv-top { display: flex; align-items: center; gap: 10px; min-width: 0; margin-left: 14px; }
-@media (max-width: 1180px) { .lv-top { margin-left: 2px; } }
+@media (max-width: 1200px) { .lv-top { margin-left: 2px; } }
+@media (max-width: 1140px) { #hdr, .lv-top { gap: 8px; } .brand { margin-right: 6px; } .vtab { padding: 0 11px; } .scn-btn .lbl { display: none; } } /* the scene number keeps its room down to about 1005 px */
 .scn-box { display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: var(--r-sm); background: var(--card); }
 .scn-btn { display: flex; align-items: baseline; gap: 6px; height: 26px; padding: 0 10px; border-radius: var(--r-sm); letter-spacing: .05em; text-transform: uppercase; }
 .scn-btn:hover { background: var(--sel); }
