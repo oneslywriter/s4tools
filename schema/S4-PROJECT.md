@@ -48,20 +48,20 @@ The project.json inside a <NAME>.s4project folder, as saved by the Torso S-4 (OS
 | `data.global_slots.mixer.modulator_mappings` | | object | Mix modulator routings: mix -> mix -> mixer parameter -> {modulator slot: route}. |
 | `data.global_slots.mixer.modulator_mappings.mix` | | object | Mixer targets. |
 | `data.global_slots.mixer.modulator_mappings.mix.mix` | | object | Mixer targets: level1, level2, level3, level4, pan1, pan2, pan3, pan4, cutoff1, cutoff2, cutoff3, cutoff4, compress_amount, main_level. |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.level1` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.level2` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.level3` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.level4` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.pan1` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.pan2` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.pan3` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.pan4` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.cutoff1` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.cutoff2` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.cutoff3` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.cutoff4` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.compress_amount` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.mixer.modulator_mappings.mix.mix.main_level` | | see [routes_mod](#routes-mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.level1` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.level2` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.level3` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.level4` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.pan1` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.pan2` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.pan3` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.pan4` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.cutoff1` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.cutoff2` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.cutoff3` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.cutoff4` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.compress_amount` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.mixer.modulator_mappings.mix.mix.main_level` | | see [routes_mod](#routes_mod) |  |
 | `data.global_slots.perform` | | object | PERFORM macro values. Empty: all at 0. |
 | `data.global_slots.perform.perform` | | object | Macros 1-8 and the action macros. |
 | `data.global_slots.perform.perform.macro1` | **MACRO 1** | number -1 to 1 <br>default `0` | Macro 1's value, -1 to +1, linear on its CC (45 + 1, channel 15), with UNIPOLAR, BIPOLAR or no routings (CAL4, CAL5). Its polarity on the screen follows its routings' modes; this field's mode is a leftover ("" or "unipolar") that does not decide it. |
@@ -103,35 +103,35 @@ The project.json inside a <NAME>.s4project folder, as saved by the Torso S-4 (OS
 | `data.global_slots.modulator2` | | see [modulator](#modulator) | Perform modulator 2 (routed onto the macros; default types RANDOM, RANDOM, WAVE, WAVE). |
 | `data.global_slots.modulator3` | | see [modulator](#modulator) | Perform modulator 3 (routed onto the macros; default types RANDOM, RANDOM, WAVE, WAVE). |
 | `data.global_slots.modulator4` | | see [modulator](#modulator) | Perform modulator 4 (routed onto the macros; default types RANDOM, RANDOM, WAVE, WAVE). |
-| `data.global_slots.track_mappings` |  | array[4] of see [macro_targets](#macro-targets) | Macro routings onto each track's parameters (T1-T4), the same in every scene. |
+| `data.global_slots.track_mappings` |  | array[4] of see [macro_targets](#routing-targets) | Macro routings onto each track's parameters (T1-T4), the same in every scene. |
 | `data.global_slots.mix_mappings` | | object | Macro routings onto the mixer: mix -> mix -> parameter -> {macro: route}. |
 | `data.global_slots.mix_mappings.mix` | | object | Mixer targets. |
 | `data.global_slots.mix_mappings.mix.mix` | | object | Mixer targets: level1, level2, level3, level4, pan1, pan2, pan3, pan4, cutoff1, cutoff2, cutoff3, cutoff4, compress_amount, main_level. |
-| `data.global_slots.mix_mappings.mix.mix.level1` | | see [routes_macro](#routes-macro) |  |
-| `data.global_slots.mix_mappings.mix.mix.level2` | | see [routes_macro](#routes-macro) |  |
-| `data.global_slots.mix_mappings.mix.mix.level3` | | see [routes_macro](#routes-macro) |  |
-| `data.global_slots.mix_mappings.mix.mix.level4` | | see [routes_macro](#routes-macro) |  |
-| `data.global_slots.mix_mappings.mix.mix.pan1` | | see [routes_macro](#routes-macro) |  |
-| `data.global_slots.mix_mappings.mix.mix.pan2` | | see [routes_macro](#routes-macro) |  |
-| `data.global_slots.mix_mappings.mix.mix.pan3` | | see [routes_macro](#routes-macro) |  |
-| `data.global_slots.mix_mappings.mix.mix.pan4` | | see [routes_macro](#routes-macro) |  |
-| `data.global_slots.mix_mappings.mix.mix.cutoff1` | | see [routes_macro](#routes-macro) |  |
-| `data.global_slots.mix_mappings.mix.mix.cutoff2` | | see [routes_macro](#routes-macro) |  |
-| `data.global_slots.mix_mappings.mix.mix.cutoff3` | | see [routes_macro](#routes-macro) |  |
-| `data.global_slots.mix_mappings.mix.mix.cutoff4` | | see [routes_macro](#routes-macro) |  |
-| `data.global_slots.mix_mappings.mix.mix.compress_amount` | | see [routes_macro](#routes-macro) |  |
-| `data.global_slots.mix_mappings.mix.mix.main_level` | | see [routes_macro](#routes-macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.level1` | | see [routes_macro](#routes_macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.level2` | | see [routes_macro](#routes_macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.level3` | | see [routes_macro](#routes_macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.level4` | | see [routes_macro](#routes_macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.pan1` | | see [routes_macro](#routes_macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.pan2` | | see [routes_macro](#routes_macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.pan3` | | see [routes_macro](#routes_macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.pan4` | | see [routes_macro](#routes_macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.cutoff1` | | see [routes_macro](#routes_macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.cutoff2` | | see [routes_macro](#routes_macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.cutoff3` | | see [routes_macro](#routes_macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.cutoff4` | | see [routes_macro](#routes_macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.compress_amount` | | see [routes_macro](#routes_macro) |  |
+| `data.global_slots.mix_mappings.mix.mix.main_level` | | see [routes_macro](#routes_macro) |  |
 | `data.global_slots.modulator_mappings` | | object | Perform modulator routings onto the macros: perform -> perform -> macroN -> {modulator slot: route}. |
 | `data.global_slots.modulator_mappings.perform` | | object | Macro targets. |
 | `data.global_slots.modulator_mappings.perform.perform` | | object | MACRO 1-8. |
-| `data.global_slots.modulator_mappings.perform.perform.macro1` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.modulator_mappings.perform.perform.macro2` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.modulator_mappings.perform.perform.macro3` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.modulator_mappings.perform.perform.macro4` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.modulator_mappings.perform.perform.macro5` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.modulator_mappings.perform.perform.macro6` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.modulator_mappings.perform.perform.macro7` | | see [routes_mod](#routes-mod) |  |
-| `data.global_slots.modulator_mappings.perform.perform.macro8` | | see [routes_mod](#routes-mod) |  |
+| `data.global_slots.modulator_mappings.perform.perform.macro1` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.modulator_mappings.perform.perform.macro2` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.modulator_mappings.perform.perform.macro3` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.modulator_mappings.perform.perform.macro4` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.modulator_mappings.perform.perform.macro5` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.modulator_mappings.perform.perform.macro6` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.modulator_mappings.perform.perform.macro7` | | see [routes_mod](#routes_mod) |  |
+| `data.global_slots.modulator_mappings.perform.perform.macro8` | | see [routes_mod](#routes_mod) |  |
 | `data.global_slots.scene_list_state` | | object | CHAIN and LOCK per scene, keyed by the scene index as a string ("0"-"127"); scenes not listed are neither. |
 | `data.global_slots.scene_list_state.<key>` | | object | One scene. Keys match `^(\d|[1-9]\d|1[01]\d|12[0-7])$`. |
 | `data.global_slots.scene_list_state.<key>.is_chained` |  | boolean | CHAIN: the scene plays on into the next by RULE and CHANCE. |
@@ -210,7 +210,7 @@ One track of a scene (four per scene, T1-T4).
 | `track.track_output.track_output.send2` | **SEND 2** | number -100 to 0 dB<br>default `-100` | Send into track 2's input in dB, -100 (off) to 0 (the highest value the S-4 allows). Verified: -6 dB into a track with input SENDS ONLY measures -6.00 dB (VERIFY). No MIDI CC reaches it. |
 | `track.track_output.track_output.send3` | **SEND 3** | number -100 to 0 dB<br>default `-100` | Send into track 3's input in dB, -100 (off) to 0 (the highest value the S-4 allows). Verified: -6 dB into a track with input SENDS ONLY measures -6.00 dB (VERIFY). No MIDI CC reaches it. |
 | `track.track_output.track_output.send4` | **SEND 4** | number -100 to 0 dB<br>default `-100` | Send into track 4's input in dB, -100 (off) to 0 (the highest value the S-4 allows). Verified: -6 dB into a track with input SENDS ONLY measures -6.00 dB (VERIFY). No MIDI CC reaches it. |
-| `track.modulator_mappings` | | see [mod_targets](#mod-targets) | This track's modulator routings (per scene). Verified: a WAVE routed to DISC SPEED moves the pitch by the amount x the target's full range (VERIFY5). |
+| `track.modulator_mappings` | | see [mod_targets](#routing-targets) | This track's modulator routings (per scene). Verified: a WAVE routed to DISC SPEED moves the pitch by the amount x the target's full range (VERIFY5). |
 
 ## disc
 

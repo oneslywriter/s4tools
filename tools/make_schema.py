@@ -504,7 +504,8 @@ SCHEMA = {
 def md_value(s):
     if '$ref' in s:
         n = s['$ref'].split('/')[-1]
-        return f'see [{n}](#{n.replace("_", "-")})'
+        # GitHub keeps the underscore in a heading's anchor; the target trees are under "Routing targets"
+        return f'see [{n}](#{"routing-targets" if n.endswith("_targets") else n})'
     if 'const' in s: return f'`{json.dumps(s["const"])}`'
     if 'enum' in s:
         e = s['enum']
