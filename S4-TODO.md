@@ -10,6 +10,17 @@ What's still open, then what's done. The S-4 project format is documented in [sc
 2. **Why ghost clips happen:** load a clip, save, delete it, save, then look in the project folder (storage mode). If the file stays and the clip comes back on reload, both halves of the explanation hold (the save leaves the file, the load goes by file name), and it makes a bug report for Torso.
 3. **Projects on a stick, threshold REC on the S-4:** test kits are on the S-4 (2026-12-05); the steps are in [docs/S4-IDEAS.md](docs/S4-IDEAS.md#tests-that-need-hands-on-the-s-4). User plugins and the hidden devices are answered: they work in experimental mode ([device/user-plugins](device/user-plugins/README.md)).
 
+### Release (set 2026-12-06 for the next day)
+
+s4tools at the centre: the place to get custom devices onto the S-4, clean, concise and easy to follow.
+
+1. **Plugins in s4tools:** install the pack onto the S-4 from the browser (storage mode, no SSH), USER devices in Build with sensible knob values, their knobs named in Live. The most intuitive way there is to load custom devices onto the S-4.
+2. **Plugin visuals:** clean up each plugin's picture so the pack looks like one family; review every plugin on the S-4 on video (`s4video.py`) and test that each one works.
+3. **Site text:** drop "MIDI channel 1" and the "MIDI channel 15" under the modulators; users don't need them.
+4. **README:** Ko-fi back at the top; credit [s4launcher](https://github.com/desolationjones/s4launcher) for the Launcher; a concise list of everything this project adds, to share. How the site's HTML insert (SITE_SNIPPET) adds a Ko-fi link to each page.
+5. **Demo video:** each major feature (user plugins and the rest) with its sound; plain text on screen, no generated art or voice (a voice-over, if any, is recorded by hand). The screen recordings come from `s4video.py`, with the debug line blanked (done 2026-12-06).
+6. **Readiness:** check every feature before the release.
+
 ### To do
 
 1. **Release, free and in stages** (decided 2026-12-06: selling plugins now would earn next to nothing; getting them out matters more). The `s4-experiments` branch is too much for one release, so each stage stands alone, newest risk last:

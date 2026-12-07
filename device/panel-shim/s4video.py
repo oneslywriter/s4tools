@@ -103,8 +103,11 @@ def changed(a, b):
     return rows[0], rows[-1], lo, hi
 
 
-def apng(src, out, full):
-    """Write the .s4v stream src as an animated PNG."""
+DEBUG_ROWS = 46   # the app's debug line (fps, xruns, cpu ...) is drawn in rows 22-42 of 640, the header from 48
+
+
+def apng(src, out, full, debug=False):
+    """Write the .s4v stream src as an animated PNG, with the debug line blanked unless debug."""
     pending = []   # [fcTL fields, image data] of frames not yet written; a frame's delay needs the next one's time
     canvas = None
     seq = 0
@@ -112,6 +115,9 @@ def apng(src, out, full):
     first_t = last_t = None
     for t, w, h, rgb in frames(src):
         rows = upright(w, h, rgb, 1 if full or w <= 320 else 2)
+        if not debug:
+            k = DEBUG_ROWS * len(rows) // 640
+            rows[:k] = [bytes(len(rows[0]))] * k
         if canvas is None:
             W, H = len(rows[0]) // 3, len(rows)
             box = (0, H - 1, 0, 3 * W - 1)
@@ -161,6 +167,7 @@ def main():
     ap.add_argument('--fps', type=int, default=10, help='at most this many frames a second (the app draws about 35)')
     ap.add_argument('--full', action='store_true', help='full size (960 x 640) instead of half')
     ap.add_argument('--from', dest='src', help='convert this .s4v stream instead of recording')
+    ap.add_argument('--debug', action='store_true', help="keep the app's debug line (fps, xruns, cpu ...) if it's on")
     ap.add_argument('--host', default='root@192.168.1.55')
     o = ap.parse_args()
     src = o.src
@@ -171,7 +178,7 @@ def main():
         print(f'{src}: {n // 1024} KB in {time.time() - t0:.1f} s')
         if not n:
             sys.exit(1)
-    apng(src, o.out, o.full)
+    apng(src, o.out, o.full, o.debug)
 
 
 if __name__ == '__main__':
