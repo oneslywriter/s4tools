@@ -1558,7 +1558,10 @@
     };
     const id = U.idOf(o.peek()), p = U.plugin(id), models = p ? U.models(o) : [];
     o.models = models;
-    const link = S4.app && S4.app.setView ? h('button', { class: 'btn sm', onclick: () => S4.app.setView('plugins') }, 'Plugins') : null;
+    const link = S4.app && S4.app.setView ? h('button', {
+      class: 'btn sm', title: p ? `${p.name} in the Plugins view: its picture, a demo, and installing it on the S-4` : 'The Plugins view',
+      onclick: () => { S4.app.setView('plugins'); if (p) S4.plugins.reveal(id); },
+    }, 'Plugins') : null;
     return [
       h('p', { class: 'note' }, note),
       p && p.about ? h('p', { class: 'note' }, p.about) : null,
