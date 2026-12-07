@@ -213,13 +213,13 @@ function build() {
     text('In Chrome or Edge, with the S-4 on USB. Nothing to install.', W / 2, 600, { font: `400 36px ${SANS}`, color: MUTE, alpha: a });
   });
   const STILLS = [
-    ['plugins_top', 'Install the plugins from the browser: USB storage mode, one click, restart.', 0.25, 0.3],
-    ['plugins_fx', 'Each plugin\'s picture drawn live, and a demo to listen to.', 0.5, 0.35],
-    ['build', 'Build S-4 projects from your own samples, with a plugin in any slot.', 0.85, 0.45],
-    ['live', 'Play the S-4 from your computer: every knob, a plugin\'s by name.', 0.8, 0.3],
-    ['learn', 'Learn any MIDI controller. Record the S-4\'s main out on a threshold.', 0.5, 0.9],
+    ['plugins_top', 'Install the plugins from the browser: USB storage mode, one click, restart.'],
+    ['plugins_fx', 'Each plugin\'s picture drawn live, and a demo to listen to.'],
+    ['build', 'Build S-4 projects from your own samples, with a plugin in any slot.'],
+    ['live', 'Play the S-4 from your computer: every knob, a plugin\'s by name.'],
+    ['learn', 'Learn any MIDI controller. Record the S-4\'s main out on a threshold.'],
   ];
-  for (const [img, cap, fx, fy] of STILLS) scene(5.5, t => drawStill(IMG[img], cap, fx, fy, t, 5.5));
+  for (const [img, cap] of STILLS) scene(5.5, t => drawStill(IMG[img], cap, t, 5.5));
   // 6. and the rest
   scene(6.5, t => drawMore(t));
   // 7. the end
@@ -318,10 +318,10 @@ function drawGrid(t) {
     ctx.globalAlpha = ai;
     rrect(x, y, cw, ch, 6);
     ctx.clip();
-    ctx.drawImage(im, x, y, cw, ch);
-    // the S-4's debug line (frame rate, load) along the top: not part of the page
-    ctx.fillStyle = '#000';
-    ctx.fillRect(x, y, cw, 46 * ch / im.naturalHeight);
+    // the S-4's debug line (frame rate, load) along the top is not part of the page: its rows are never drawn (a
+    // black bar over them would let it show through while the picture fades in)
+    const skip = 46 * im.naturalHeight / 640;
+    ctx.drawImage(im, 0, skip, im.naturalWidth, im.naturalHeight - skip, x, y + skip * ch / im.naturalHeight, cw, ch - skip * ch / im.naturalHeight);
     ctx.restore();
     ctx.save();
     ctx.globalAlpha = ai;
@@ -333,11 +333,12 @@ function drawGrid(t) {
   text('Screenshots from the S-4: each plugin\'s page, its picture and its knobs by name.', W / 2, 1000, { font: `400 30px ${SANS}`, color: MUTE, alpha: a });
 }
 
-function drawStill(im, cap, fx, fy, t, dur) {
+// a still of the app (1920 x 1080), pushed in slowly about its centre: 1.5 % stays inside the app's own margins
+function drawStill(im, cap, t, dur) {
   const a = fade(t, dur, 0.5, 0.45);
-  const X = 160, Y = 34, w = 1600, h = 900, z = 1 + 0.04 * ease(t / dur);
+  const X = 160, Y = 34, w = 1600, h = 900, z = 1 + 0.015 * ease(t / dur);
   const sw = im.naturalWidth / z, sh = im.naturalHeight / z;
-  const sx = fx * (im.naturalWidth - sw), sy = fy * (im.naturalHeight - sh);
+  const sx = (im.naturalWidth - sw) / 2, sy = (im.naturalHeight - sh) / 2;
   ctx.save();
   ctx.globalAlpha = a;
   rrect(X, Y, w, h, 10);

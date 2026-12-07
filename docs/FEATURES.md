@@ -100,6 +100,7 @@ These run inside the S-4, and some add services to its system. Read the safety n
 
 - A map of the S-4's insides: hardware, partitions, boot and updates, services, the S-4 app, audio, MIDI, USB, the screen and panel, user data, and the ways to run your own code.
 - The plugin format: what the S-4 does with user plugins, measured on it, including CLAP plugins (they run on OS 2.2.0, but their knobs aren't connected).
+- The hidden drum machine mode: the one file that turns it on, the unreleased drum machine built from plugins that it tries to load, and why it changes nothing on OS 2.2.0.
 - Every button, encoder and LED of the panel, mapped.
 - The S-4's units, curves, defaults, modes and timings, measured from test projects recorded over USB.
 - How the S-4's TAPE answers a REC, and how long the app takes to act on one.

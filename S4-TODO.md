@@ -38,6 +38,8 @@ The release items of 2026-12-06 are done (see Done, 2026-12-07). Before it goes 
 
 ## Done
 
+- **2026-12-07, the design pass** ([docs/DESIGN.md](docs/DESIGN.md)): the app takes the S-4 screen's measured colours (Black is its exact palette), one accent per theme plus a red for errors, lighter type, filled for on and a ring for off, and a new mark (the four track keys); the Plugins view draws its steps as a chain; the guide follows Torso's pages. The README picture and the demo video were made again from the new look. The video's stills are now 1920 x 1080 (they were 1254 x 620, stretched to fit), and the S-4's debug line no longer shows through while its screens fade in. tools/selftest.js: 1435 checks pass; the same 2 fail.
+- **2026-12-07, drum machine mode** tried on the S-4 and put back: one empty file turns it on, nothing on the system partition changes, and on OS 2.2.0 it changes nothing you can see ([docs/S4-DEVICE-MAP.md](docs/S4-DEVICE-MAP.md), §7).
 - **2026-12-07, the plugin release:**
   - **The Plugins view** (js/plugins.js, js/pack.js, plugins/pack.json): the pack onto the S-4's drive in USB storage mode with the experimental-mode file, or as a zip; each plugin installed, with an update or missing; a card per plugin with its knobs, its own picture drawn live from its .glsl, and **Listen**, a demo rendered on the S-4 by the plugin itself (device/user-plugins/make_demos.sh, plugins/demos/).
   - **USER devices in Build and Live:** any plugin in any slot, STEPS in the modulators, every knob stored at its default, export writes the plugins with the project; Live follows them, names their knobs and sends their CCs. The MIDI channel footers are gone from Live.
