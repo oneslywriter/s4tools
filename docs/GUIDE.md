@@ -287,7 +287,7 @@ The **Plugins** view puts the s4tools plugin pack onto the S-4: three synths and
 3. s4tools writes each plugin into the drive's `PLUGINS` folder and adds the experimental-mode file at its top. Each plugin then shows **installed**, **update** (the drive has another version) or **not installed**.
 4. Eject the drive, leave USB storage mode, and switch the S-4 off and on. It looks for plugins only when it starts.
 
-The view shows each plugin's picture as the S-4 draws it. In a browser without folder access, download the pack as a zip instead and unzip it into the drive's top folder.
+The view shows each plugin's picture as the S-4 draws it, and **Listen** on the picture plays a few seconds of it, rendered on the S-4 by the plugin itself (an effect's demo plays its loop dry for 4 seconds, then through the effect). In a browser without folder access, download the pack as a zip instead and unzip it into the drive's top folder.
 
 ### On the S-4
 

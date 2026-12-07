@@ -26,27 +26,27 @@ const vec3 DIM = vec3(0.24);
 const float PI = 3.14159265;
 float A;    // width / height
 float PX;   // one pixel, in the units of P
+const float S = 1.0 / 315.0;   // one pixel of the S-4's picture (about 960 x 315), so a smaller copy looks the same
 vec2 P;     // this pixel, centred: x -A/2 to A/2, y -0.5 to 0.5 (the height is 1)
-vec2 FC;    // this pixel, in pixels
 
 void setup() {
   knobs();
   A = resolution.x / resolution.y;
   PX = 1.0 / resolution.y;
   P = (uv - 0.5) * vec2(A, 1.0);
-  FC = uv * resolution;
 }
 // how much of this pixel a shape covers, from its signed distance d (negative inside)
 float fill(float d) { return clamp(0.5 - d / PX, 0.0, 1.0); }
-// a line w wide along the edge of d
-float stroke(float d, float w) { return fill(abs(d) - 0.5 * w); }
-// the hatching: stripes at 45 degrees (dir 1 or -1), half the area
+// a line w wide along the edge of d (at least a faint pixel)
+float stroke(float d, float w) { return fill(abs(d) - 0.5 * w) * min(1.0, w / PX + 0.25); }
+// the hatching: stripes at 45 degrees (dir 1 or -1), 16 S-4 pixels apart, half the area
 float hatch(float dir) {
-  float k = (FC.x + dir * FC.y) / 16.0;
-  return clamp(0.5 - (abs(fract(k) - 0.5) - 0.25) * 16.0 * 0.7071, 0.0, 1.0);
+  float per = 16.0 * S;
+  float k = (P.x + dir * P.y) / per;
+  return clamp(0.5 - (abs(fract(k) - 0.5) - 0.25) * per * 0.7071 / PX, 0.0, 1.0);
 }
 // the family's shape: hatched inside, a solid edge
-float shape(float d) { return max(fill(d) * hatch(1.0), stroke(d, 3.0 * PX)); }
+float shape(float d) { return max(fill(d) * hatch(1.0), stroke(d, 3.0 * S)); }
 float solid(float d) { return fill(d); }
 // the sound's level, 0 to 1
 float level() { return clamp(amplitude * 3.0, 0.0, 1.0); }
@@ -82,7 +82,7 @@ void main() {
   float st = (edge(P.x + e, 0.0) - edge(P.x - e, 0.0)) / (2.0 * e);
   float sb = (edge(P.x + e, 0.5 * k4) - edge(P.x - e, 0.5 * k4)) / (2.0 * e);
   float d = max((P.y - top) / sqrt(1.0 + st * st), (bot - P.y) / sqrt(1.0 + sb * sb));
-  color = paint(shape(d), stroke(P.y, 2.0 * PX));
+  color = paint(shape(d), stroke(P.y, 2.0 * S));
 }
 """
 
@@ -98,9 +98,9 @@ void main() {
   v = clamp(v * (1.0 + 4.0 * k3), -1.0, 1.0) * (0.34 + 0.06 * level());
   float levels = min(exp2(1.0 + 15.0 * k1) * 0.5, 48.0);
   float q = floor(v / 0.4 * levels + 0.5) / levels * 0.4;
-  float dx = abs(P.x - xc) - (0.5 * cw - 2.0 * PX);
-  float dy = abs(P.y - 0.5 * q) - max(0.5 * abs(q), 1.5 * PX);
-  color = paint(shape(max(dx, dy)), stroke(P.y, 2.0 * PX));
+  float dx = abs(P.x - xc) - (0.5 * cw - 2.0 * S);
+  float dy = abs(P.y - 0.5 * q) - max(0.5 * abs(q), 1.5 * S);
+  color = paint(shape(max(dx, dy)), stroke(P.y, 2.0 * S));
 }
 """
 
@@ -133,9 +133,9 @@ void main() {
   float h = 0.38 * pow(dec, max(n, 0.0)) * (0.85 + 0.15 * level());
   float d = box(vec2(lx, P.y), vec2(0.36 * s, h) - 0.03) - 0.03;
   float play = fract(time * 1000.0 / (20.0 + 980.0 * k1) / 4.0);
-  float head = stroke(lx - (play - 0.5) * 0.72 * s, 4.0 * PX) * step(abs(P.y), h) * step(n, 0.5);
+  float head = stroke(lx - (play - 0.5) * 0.72 * s, 4.0 * S) * step(abs(P.y), h) * step(n, 0.5);
   float c = n < 0.0 ? 0.0 : n < 0.5 ? solid(d) * (1.0 - head) : shape(d);
-  color = paint(c, stroke(P.y, 2.0 * PX) * (1.0 - fill(d)));
+  color = paint(c, stroke(P.y, 2.0 * S) * (1.0 - fill(d)));
 }
 """
 
@@ -158,7 +158,7 @@ void main() {
   c = max(c, solid(circle(P - r, 0.022)));
   float t = min(segment(P, l + vec2(-0.34, 0.0), vec2(-0.62, -0.4)), segment(P, r + vec2(0.34, 0.0), vec2(0.62, -0.4)));
   t = min(t, segment(P, vec2(-0.62, -0.4), vec2(0.62, -0.4)));
-  c = max(c, stroke(t, 3.0 * PX));
+  c = max(c, stroke(t, 3.0 * S));
   c = max(c, solid(box(P - vec2(0.0, -0.4), vec2(0.09, 0.035))));
   color = paint(c, 0.0);
 }
@@ -191,7 +191,7 @@ void main() {
     float i = float(k);
     float y = voice(i, P.x), s = (voice(i, P.x + e) - voice(i, P.x - e)) / (2.0 * e);
     float d = (abs(P.y - y) - 0.075 * (0.85 + 0.15 * level())) / sqrt(1.0 + s * s);
-    c = max(c, max(fill(d) * hatch(k == 1 ? -1.0 : 1.0), stroke(d, 3.0 * PX)));
+    c = max(c, max(fill(d) * hatch(k == 1 ? -1.0 : 1.0), stroke(d, 3.0 * S)));
   }
   color = paint(c, 0.0);
 }
@@ -288,7 +288,7 @@ void main() {
   float e = 0.002, h = osc(P.x), s = (osc(P.x + e) - osc(P.x - e)) / (2.0 * e);
   float d = (abs(P.y - 0.5 * h) - 0.5 * abs(h)) / sqrt(1.0 + 0.25 * s * s);
   float h2 = osc(P.x + 0.05 + 0.25 * k2);
-  color = paint(shape(d), max(stroke(P.y - h2, 3.0 * PX) * step(0.02, k2), stroke(P.y, 2.0 * PX)));
+  color = paint(shape(d), max(stroke(P.y - h2, 3.0 * S) * step(0.02, k2), stroke(P.y, 2.0 * S)));
 }
 """
 
@@ -317,8 +317,8 @@ void main() {
   vec2 p = P - vec2(0.0, 0.16);
   float d = (abs(p.y - 0.5 * h) - 0.5 * abs(h)) / sqrt(1.0 + 0.25 * sl * sl);
   float inside = step(abs(P.x), w);
-  float c = max(fill(d) * hatch(1.0), stroke((p.y - h) / sqrt(1.0 + sl * sl), 3.0 * PX)) * inside;
-  float dim = stroke(p.y, 2.0 * PX) * inside;
+  float c = max(fill(d) * hatch(1.0), stroke((p.y - h) / sqrt(1.0 + sl * sl), 3.0 * S)) * inside;
+  float dim = stroke(p.y, 2.0 * S) * inside;
   // the bank: eight frames
   float cw = 2.0 * w / 8.0;
   float n = floor((P.x + w) / cw);
@@ -327,10 +327,10 @@ void main() {
     float cell = box(q, vec2(0.5 * cw - 0.02, 0.1));
     float fx = q.x / (0.5 * cw - 0.04) * PI;
     float fh = 0.07 * frame(fx, n);
-    float line = stroke(q.y - fh, 2.5 * PX) * step(abs(q.x), 0.5 * cw - 0.04);
+    float line = stroke(q.y - fh, 2.5 * S) * step(abs(q.x), 0.5 * cw - 0.04);
     float lit = 1.0 - step(0.5, abs(n - floor(pos + 0.5)));
-    c = max(c, max(stroke(cell, 2.0 * PX) * lit, line * max(lit, 0.0)));
-    dim = max(dim, max(line, stroke(cell, 2.0 * PX)) * (1.0 - lit));
+    c = max(c, max(stroke(cell, 2.0 * S) * lit, line * max(lit, 0.0)));
+    dim = max(dim, max(line, stroke(cell, 2.0 * S)) * (1.0 - lit));
   }
   color = paint(c, dim * (1.0 - c));
 }
@@ -349,7 +349,7 @@ void main() {
   float R = 0.3 * (0.95 + 0.1 * level());
   float rr = R * (1.0 + depth * sin(n * a + time * 0.5));
   float d = (r - rr) / sqrt(1.0 + pow(R * depth * n / max(r, 0.05), 2.0));
-  float orbit = stroke(circle(P, 0.43), 2.0 * PX);
+  float orbit = stroke(circle(P, 0.43), 2.0 * S);
   float b = time * 0.5 * ratio;
   float moon = solid(circle(P - 0.43 * vec2(cos(b), sin(b)), 0.035));
   color = paint(max(max(shape(d), solid(circle(P, 0.03))), moon), orbit);
@@ -369,7 +369,7 @@ void main() {
   float c = max(max(shape(kick), shape(snare)), shape(tom));
   c = max(c, solid(hats - 0.004 * l));
   c = max(c, solid(circle(P - vec2(0.0, -0.04), 0.05)));
-  float ripple = stroke(circle(P - vec2(0.0, -0.04), 0.36 + fract(time * 1.5) * 0.12), 2.0 * PX) * (1.0 - fract(time * 1.5));
+  float ripple = stroke(circle(P - vec2(0.0, -0.04), 0.36 + fract(time * 1.5) * 0.12), 2.0 * S) * (1.0 - fract(time * 1.5));
   color = paint(c, max(solid(stands), ripple * l * 2.0) * (1.0 - fill(kick)));
 }
 """

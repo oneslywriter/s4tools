@@ -17,7 +17,7 @@ They are free, under the MIT licence, like s4tools. Experimental mode is not doc
 
 ### With s4tools
 
-1. Open [s4tools](https://slywriter.net/s4tools/) in Chrome or Edge and go to **Plugins**. It shows the pack, each plugin with its picture as the S-4 draws it.
+1. Open [s4tools](https://slywriter.net/s4tools/) in Chrome or Edge and go to **Plugins**. It shows the pack, each plugin with its picture as the S-4 draws it and a demo to listen to.
 2. Put the S-4 in **USB storage mode**.
 3. Press **Install**. The first time, choose the S-4's drive itself (the one with PROJECTS and SAMPLES) and let the browser edit it. s4tools writes each plugin into the drive's `PLUGINS` folder and switches on experimental mode: an empty file, `__torso_experimental_mode__`, at the top of the drive. Each plugin then shows as installed, update (the drive has another version) or not installed.
 4. Eject the drive, leave storage mode, and **switch the S-4 off and on**. It reads the plugins and the mode only when it starts.

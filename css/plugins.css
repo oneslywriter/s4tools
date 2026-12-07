@@ -48,6 +48,17 @@ body[data-view="plugins"] :is(.only-live, .only-build) { display: none !importan
 .pg-screen { position: relative; aspect-ratio: 3 / 1; border-radius: 2px; background: #000; overflow: hidden; }
 .pg-screen canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .pg-card.no-pic .pg-screen { display: none; }
+/* Listen: on the picture's corner (always black, as the S-4's screen); the line along its foot runs with the demo */
+.pg-screen.has-demo { cursor: pointer; }
+.pg-listen { position: absolute; right: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 12px 0 9px; overflow: hidden; border: 1px solid rgba(255, 255, 255, .32); border-radius: 13px; background: rgba(0, 0, 0, .6); color: #fff; font: 400 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; cursor: pointer; opacity: .78; transition: opacity .15s, border-color .15s; }
+.pg-listen .ico svg { height: 11px; }
+.pg-card:hover .pg-listen, .pg-listen:focus-visible, .pg-listen.on { opacity: 1; border-color: #fff; }
+.pg-listen.wait { cursor: progress; opacity: .5; }
+.pg-listen-p { position: absolute; left: 0; bottom: 0; width: 100%; height: 2px; background: #fff; transform: scaleX(0); transform-origin: left; }
+.pg-listen.on .pg-listen-p { animation: pg-listen var(--dur, 8s) linear forwards; }
+@keyframes pg-listen { to { transform: scaleX(1); } }
+.pg-chead .pg-listen { position: relative; right: auto; bottom: auto; border-color: var(--rule); background: none; color: var(--ink); }
+.pg-card.playing:not(.ticked) { box-shadow: inset 0 0 0 1px var(--ink2); }
 .pg-chead { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 2px 2px 0; }
 .pg-name { display: inline-flex; align-items: center; gap: 0; min-width: 0; font: 400 15px var(--mono); letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; cursor: pointer; }
 .pg-tick { flex: none; width: 14px; height: 14px; margin: 0 9px 0 0; accent-color: var(--ink); cursor: pointer; }

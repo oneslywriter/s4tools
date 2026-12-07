@@ -50,7 +50,8 @@
     }
    ],
    "actions": [],
-   "hash": "2293b0a551661a6e"
+   "hash": "85ec8f31180e4a91",
+   "demo": "demos/S4T_TREMOLO.ogg"
   },
   {
    "id": "S4T_CRUSH",
@@ -98,7 +99,8 @@
     }
    ],
    "actions": [],
-   "hash": "f830e06e526b61e0"
+   "hash": "1a305f9454f9674e",
+   "demo": "demos/S4T_CRUSH.ogg"
   },
   {
    "id": "S4T_COMB",
@@ -143,7 +145,8 @@
     }
    ],
    "actions": [],
-   "hash": "5d8a35129e6a20ed"
+   "hash": "f84698a99c083300",
+   "demo": "demos/S4T_COMB.ogg"
   },
   {
    "id": "S4T_FREEZE",
@@ -191,7 +194,8 @@
      "default": 0
     }
    ],
-   "hash": "717e0722b57c28e8"
+   "hash": "be99562e38086acc",
+   "demo": "demos/S4T_FREEZE.ogg"
   },
   {
    "id": "S4T_TAPE",
@@ -242,7 +246,8 @@
     }
    ],
    "actions": [],
-   "hash": "a94a631bbfa1247a"
+   "hash": "b8e0d6dd592f4071",
+   "demo": "demos/S4T_TAPE.ogg"
   },
   {
    "id": "S4T_RING",
@@ -290,7 +295,8 @@
     }
    ],
    "actions": [],
-   "hash": "8619e6108df4ad77"
+   "hash": "065774308a167153",
+   "demo": "demos/S4T_RING.ogg"
   },
   {
    "id": "S4T_CHORUS",
@@ -335,7 +341,8 @@
     }
    ],
    "actions": [],
-   "hash": "6d4d7a726a3e8211"
+   "hash": "31997810f1ece48f",
+   "demo": "demos/S4T_CHORUS.ogg"
   },
   {
    "id": "S4T_SHIFT",
@@ -390,7 +397,8 @@
     }
    ],
    "actions": [],
-   "hash": "ae0caca50850f22c"
+   "hash": "e20bc14ebaea1e16",
+   "demo": "demos/S4T_SHIFT.ogg"
   },
   {
    "id": "S4T_VERB",
@@ -452,7 +460,8 @@
      "default": 0
     }
    ],
-   "hash": "89b7cdf75fb6f42f"
+   "hash": "82c585399a13500f",
+   "demo": "demos/S4T_VERB.ogg"
   },
   {
    "id": "S4T_DELAY",
@@ -541,7 +550,8 @@
      "default": 0
     }
    ],
-   "hash": "6ada9b23e7067852"
+   "hash": "978016ac7dd9525b",
+   "demo": "demos/S4T_DELAY.ogg"
   },
   {
    "id": "S4T_CLOUD",
@@ -635,7 +645,8 @@
      "default": 0
     }
    ],
-   "hash": "543cb7fb3d88b296"
+   "hash": "b60bc2fb22e103ed",
+   "demo": "demos/S4T_CLOUD.ogg"
   },
   {
    "id": "S4T_SYNTH",
@@ -764,7 +775,8 @@
     }
    ],
    "actions": [],
-   "hash": "7201c3d2705ecf4a"
+   "hash": "ecfa9d966c3007b0",
+   "demo": "demos/S4T_SYNTH.ogg"
   },
   {
    "id": "S4T_WAVE",
@@ -897,7 +909,8 @@
     }
    ],
    "actions": [],
-   "hash": "5482a91222b378c1"
+   "hash": "34355e929ef54e31",
+   "demo": "demos/S4T_WAVE.ogg"
   },
   {
    "id": "S4T_FM",
@@ -1035,7 +1048,8 @@
     }
    ],
    "actions": [],
-   "hash": "5702555ddea00f37"
+   "hash": "f9fd99bc653d50d7",
+   "demo": "demos/S4T_FM.ogg"
   },
   {
    "id": "S4T_DRUM",
@@ -1172,7 +1186,8 @@
     }
    ],
    "actions": [],
-   "hash": "618e7d3bdfd0ed78"
+   "hash": "e0c3a02bee1373d2",
+   "demo": "demos/S4T_DRUM.ogg"
   },
   {
    "id": "S4T_STEPS",

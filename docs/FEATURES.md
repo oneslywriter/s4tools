@@ -29,6 +29,7 @@ Runs in Chrome or Edge with the S-4 on USB. Nothing to install.
 ### Plugins
 
 - Shows the pack, each plugin with its picture drawn live as on the S-4.
+- **Listen** to each plugin: a short demo rendered on the S-4 by the plugin itself, with its picture moving to the sound.
 - Installs the pack onto the S-4's drive in USB storage mode and switches on experimental mode.
 - Shows each plugin as installed, update or not installed.
 - Downloads the pack as a zip for browsers without folder access.

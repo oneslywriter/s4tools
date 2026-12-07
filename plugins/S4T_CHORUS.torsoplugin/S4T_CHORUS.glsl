@@ -52,27 +52,27 @@ const vec3 DIM = vec3(0.24);
 const float PI = 3.14159265;
 float A;    // width / height
 float PX;   // one pixel, in the units of P
+const float S = 1.0 / 315.0;   // one pixel of the S-4's picture (about 960 x 315), so a smaller copy looks the same
 vec2 P;     // this pixel, centred: x -A/2 to A/2, y -0.5 to 0.5 (the height is 1)
-vec2 FC;    // this pixel, in pixels
 
 void setup() {
   knobs();
   A = resolution.x / resolution.y;
   PX = 1.0 / resolution.y;
   P = (uv - 0.5) * vec2(A, 1.0);
-  FC = uv * resolution;
 }
 // how much of this pixel a shape covers, from its signed distance d (negative inside)
 float fill(float d) { return clamp(0.5 - d / PX, 0.0, 1.0); }
-// a line w wide along the edge of d
-float stroke(float d, float w) { return fill(abs(d) - 0.5 * w); }
-// the hatching: stripes at 45 degrees (dir 1 or -1), half the area
+// a line w wide along the edge of d (at least a faint pixel)
+float stroke(float d, float w) { return fill(abs(d) - 0.5 * w) * min(1.0, w / PX + 0.25); }
+// the hatching: stripes at 45 degrees (dir 1 or -1), 16 S-4 pixels apart, half the area
 float hatch(float dir) {
-  float k = (FC.x + dir * FC.y) / 16.0;
-  return clamp(0.5 - (abs(fract(k) - 0.5) - 0.25) * 16.0 * 0.7071, 0.0, 1.0);
+  float per = 16.0 * S;
+  float k = (P.x + dir * P.y) / per;
+  return clamp(0.5 - (abs(fract(k) - 0.5) - 0.25) * per * 0.7071 / PX, 0.0, 1.0);
 }
 // the family's shape: hatched inside, a solid edge
-float shape(float d) { return max(fill(d) * hatch(1.0), stroke(d, 3.0 * PX)); }
+float shape(float d) { return max(fill(d) * hatch(1.0), stroke(d, 3.0 * S)); }
 float solid(float d) { return fill(d); }
 // the sound's level, 0 to 1
 float level() { return clamp(amplitude * 3.0, 0.0, 1.0); }
@@ -97,7 +97,7 @@ void main() {
     float i = float(k);
     float y = voice(i, P.x), s = (voice(i, P.x + e) - voice(i, P.x - e)) / (2.0 * e);
     float d = (abs(P.y - y) - 0.075 * (0.85 + 0.15 * level())) / sqrt(1.0 + s * s);
-    c = max(c, max(fill(d) * hatch(k == 1 ? -1.0 : 1.0), stroke(d, 3.0 * PX)));
+    c = max(c, max(fill(d) * hatch(k == 1 ? -1.0 : 1.0), stroke(d, 3.0 * S)));
   }
   color = paint(c, 0.0);
 }

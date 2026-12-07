@@ -3,3 +3,5 @@ device/** text eol=lf
 *.sh text eol=lf
 # the plugin pack is installed byte for byte (pack.json has its hashes)
 plugins/** text eol=lf
+# the plugin demos are audio
+plugins/demos/*.ogg binary

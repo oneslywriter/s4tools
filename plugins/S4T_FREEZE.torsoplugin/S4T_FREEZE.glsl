@@ -52,27 +52,27 @@ const vec3 DIM = vec3(0.24);
 const float PI = 3.14159265;
 float A;    // width / height
 float PX;   // one pixel, in the units of P
+const float S = 1.0 / 315.0;   // one pixel of the S-4's picture (about 960 x 315), so a smaller copy looks the same
 vec2 P;     // this pixel, centred: x -A/2 to A/2, y -0.5 to 0.5 (the height is 1)
-vec2 FC;    // this pixel, in pixels
 
 void setup() {
   knobs();
   A = resolution.x / resolution.y;
   PX = 1.0 / resolution.y;
   P = (uv - 0.5) * vec2(A, 1.0);
-  FC = uv * resolution;
 }
 // how much of this pixel a shape covers, from its signed distance d (negative inside)
 float fill(float d) { return clamp(0.5 - d / PX, 0.0, 1.0); }
-// a line w wide along the edge of d
-float stroke(float d, float w) { return fill(abs(d) - 0.5 * w); }
-// the hatching: stripes at 45 degrees (dir 1 or -1), half the area
+// a line w wide along the edge of d (at least a faint pixel)
+float stroke(float d, float w) { return fill(abs(d) - 0.5 * w) * min(1.0, w / PX + 0.25); }
+// the hatching: stripes at 45 degrees (dir 1 or -1), 16 S-4 pixels apart, half the area
 float hatch(float dir) {
-  float k = (FC.x + dir * FC.y) / 16.0;
-  return clamp(0.5 - (abs(fract(k) - 0.5) - 0.25) * 16.0 * 0.7071, 0.0, 1.0);
+  float per = 16.0 * S;
+  float k = (P.x + dir * P.y) / per;
+  return clamp(0.5 - (abs(fract(k) - 0.5) - 0.25) * per * 0.7071 / PX, 0.0, 1.0);
 }
 // the family's shape: hatched inside, a solid edge
-float shape(float d) { return max(fill(d) * hatch(1.0), stroke(d, 3.0 * PX)); }
+float shape(float d) { return max(fill(d) * hatch(1.0), stroke(d, 3.0 * S)); }
 float solid(float d) { return fill(d); }
 // the sound's level, 0 to 1
 float level() { return clamp(amplitude * 3.0, 0.0, 1.0); }
@@ -96,7 +96,7 @@ void main() {
   float h = 0.38 * pow(dec, max(n, 0.0)) * (0.85 + 0.15 * level());
   float d = box(vec2(lx, P.y), vec2(0.36 * s, h) - 0.03) - 0.03;
   float play = fract(time * 1000.0 / (20.0 + 980.0 * k1) / 4.0);
-  float head = stroke(lx - (play - 0.5) * 0.72 * s, 4.0 * PX) * step(abs(P.y), h) * step(n, 0.5);
+  float head = stroke(lx - (play - 0.5) * 0.72 * s, 4.0 * S) * step(abs(P.y), h) * step(n, 0.5);
   float c = n < 0.0 ? 0.0 : n < 0.5 ? solid(d) * (1.0 - head) : shape(d);
-  color = paint(c, stroke(P.y, 2.0 * PX) * (1.0 - fill(d)));
+  color = paint(c, stroke(P.y, 2.0 * S) * (1.0 - fill(d)));
 }

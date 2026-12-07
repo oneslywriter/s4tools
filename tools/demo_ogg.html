@@ -1,0 +1,124 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>demo_ogg: WAV to Ogg Opus</title>
+<!--
+  Turns the plugin demos (WAVs from device/user-plugins/make_demos.sh) into small Ogg Opus files for the Plugins view,
+  in the browser with WebCodecs (Chrome or Edge), so no encoder needs installing. Serve the repo with
+  tools/devserver.py, put the WAVs in tools/uploads/demos/, open /tools/demo_ogg.html?names=drums,synth,... and each
+  <name>.ogg is PUT back to tools/uploads/ (copy them to plugins/demos/).
+-->
+<pre id="log"></pre>
+<script>
+const log = s => { document.getElementById('log').textContent += s + '\n'; };
+
+// Ogg pages (RFC 3533): CRC-32 with polynomial 0x04c11db7, no reflection, over the page with its CRC field zero.
+const CRC = new Uint32Array(256);
+for (let i = 0; i < 256; i++) {
+  let r = i << 24;
+  for (let k = 0; k < 8; k++) r = r & 0x80000000 ? (r << 1) ^ 0x04c11db7 : r << 1;
+  CRC[i] = r >>> 0;
+}
+function crc(bytes) {
+  let c = 0;
+  for (const b of bytes) c = ((c << 8) ^ CRC[((c >>> 24) ^ b) & 255]) >>> 0;
+  return c;
+}
+function page(packets, granule, seq, flags) {
+  const lacing = [];
+  for (const p of packets) {
+    let n = p.length;
+    while (n >= 255) { lacing.push(255); n -= 255; }
+    lacing.push(n);
+  }
+  const body = packets.reduce((n, p) => n + p.length, 0);
+  const out = new Uint8Array(27 + lacing.length + body);
+  const dv = new DataView(out.buffer);
+  out.set([79, 103, 103, 83], 0); // OggS
+  out[5] = flags;
+  dv.setBigInt64(6, BigInt(granule), true);
+  dv.setUint32(14, 0x53345420, true); // serial
+  dv.setUint32(18, seq, true);
+  out[26] = lacing.length;
+  out.set(lacing, 27);
+  let o = 27 + lacing.length;
+  for (const p of packets) { out.set(p, o); o += p.length; }
+  dv.setUint32(22, crc(out), true);
+  return out;
+}
+
+function parseWav(buf) {
+  const dv = new DataView(buf);
+  let o = 12, fmt = null, data = null;
+  while (o + 8 <= buf.byteLength) {
+    const id = String.fromCharCode(...new Uint8Array(buf, o, 4)), n = dv.getUint32(o + 4, true);
+    if (id === 'fmt ') fmt = { ch: dv.getUint16(o + 10, true), sr: dv.getUint32(o + 12, true), bits: dv.getUint16(o + 22, true) };
+    if (id === 'data') data = [o + 8, n];
+    o += 8 + n + (n & 1);
+  }
+  if (!fmt || fmt.bits !== 16 || !data) throw new Error('needs a 16-bit WAV');
+  const frames = data[1] / 2 / fmt.ch, chans = [];
+  for (let c = 0; c < 2; c++) {
+    const a = new Float32Array(frames);
+    for (let i = 0; i < frames; i++) a[i] = dv.getInt16(data[0] + 2 * (i * fmt.ch + Math.min(c, fmt.ch - 1)), true) / 32768;
+    chans.push(a);
+  }
+  return { sr: fmt.sr, frames, chans };
+}
+
+async function encode(wav, bitrate) {
+  const packets = [];
+  let head = null;
+  const enc = new AudioEncoder({
+    output: (chunk, meta) => {
+      const b = new Uint8Array(chunk.byteLength);
+      chunk.copyTo(b);
+      packets.push(b);
+      if (meta && meta.decoderConfig && meta.decoderConfig.description && !head) head = new Uint8Array(meta.decoderConfig.description);
+    },
+    error: e => log('encoder: ' + e.message),
+  });
+  enc.configure({ codec: 'opus', sampleRate: 48000, numberOfChannels: 2, bitrate });
+  const planar = new Float32Array(wav.frames * 2);
+  planar.set(wav.chans[0], 0);
+  planar.set(wav.chans[1], wav.frames);
+  enc.encode(new AudioData({ format: 'f32-planar', sampleRate: 48000, numberOfFrames: wav.frames, numberOfChannels: 2, timestamp: 0, data: planar }));
+  await enc.flush();
+  enc.close();
+  // OpusHead: the encoder's own if it gave one (it has the pre-skip), else the usual 312 samples of look-ahead
+  if (!head || String.fromCharCode(...head.slice(0, 8)) !== 'OpusHead') {
+    head = new Uint8Array(19);
+    const dv = new DataView(head.buffer);
+    head.set([...'OpusHead'].map(c => c.charCodeAt(0)), 0);
+    head[8] = 1; head[9] = 2; dv.setUint16(10, 312, true); dv.setUint32(12, 48000, true);
+  }
+  const preskip = new DataView(head.buffer, head.byteOffset).getUint16(10, true);
+  const vendor = new TextEncoder().encode('s4tools');
+  const tags = new Uint8Array(8 + 4 + vendor.length + 4);
+  tags.set([...'OpusTags'].map(c => c.charCodeAt(0)), 0);
+  new DataView(tags.buffer).setUint32(8, vendor.length, true);
+  tags.set(vendor, 12);
+  const pages = [page([head], 0, 0, 2), page([tags], 0, 1, 0)];
+  let seq = 2, done = 0;
+  for (let i = 0; i < packets.length; i += 50) {
+    const group = packets.slice(i, i + 50);
+    done += group.length * 960; // 20 ms packets
+    const last = i + 50 >= packets.length;
+    pages.push(page(group, last ? preskip + wav.frames : preskip + done, seq++, last ? 4 : 0));
+  }
+  return new Blob(pages, { type: 'audio/ogg' });
+}
+
+(async () => {
+  const q = new URLSearchParams(location.search);
+  const names = (q.get('names') || '').split(',').filter(Boolean), bitrate = +(q.get('kbps') || 64) * 1000;
+  for (const n of names) {
+    try {
+      const wav = parseWav(await (await fetch(`/tools/uploads/demos/${n}.wav`, { cache: 'no-cache' })).arrayBuffer());
+      const ogg = await encode(wav, bitrate);
+      const r = await fetch(`/upload/${n}.ogg`, { method: 'PUT', body: ogg });
+      log(`${n}: ${(wav.frames / 48000).toFixed(1)} s -> ${ogg.size} bytes (${await r.text()})`);
+    } catch (e) { log(`${n}: ${e.message}`); }
+  }
+  log('done');
+})();
+</script>

@@ -2131,8 +2131,11 @@ def write_pack(out):
         files = {f'{name}.glsl': picture(name, patch.controls)} if name in PICTURES else {}
         print(write_plugin(out, name, patch, meta, files))
         about = (INSTRUMENTS.get(name) or MODULATORS.get(name) or (None, None, None))[2]
-        pack.append(manifest_entry(name, kind, patch, dict(meta, about=about),
-                                   ['metadata.json', f'{name}.pd'] + sorted(files)))
+        entry = manifest_entry(name, kind, patch, dict(meta, about=about),
+                               ['metadata.json', f'{name}.pd'] + sorted(files))
+        if os.path.exists(os.path.join(out, 'demos', f'{name}.ogg')):  # from make_demos.sh and tools/demo_ogg.html
+            entry['demo'] = f'demos/{name}.ogg'
+        pack.append(entry)
     with open(os.path.join(out, 'pack.json'), 'w', encoding='utf-8', newline='\n') as f:
         json.dump({'name': 's4tools plugin pack', 'creator': 's4tools', 'license': 'MIT',
                    'experimental_file': '__torso_experimental_mode__', 'plugins': pack}, f, indent=1)

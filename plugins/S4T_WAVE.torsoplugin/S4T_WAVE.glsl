@@ -52,27 +52,27 @@ const vec3 DIM = vec3(0.24);
 const float PI = 3.14159265;
 float A;    // width / height
 float PX;   // one pixel, in the units of P
+const float S = 1.0 / 315.0;   // one pixel of the S-4's picture (about 960 x 315), so a smaller copy looks the same
 vec2 P;     // this pixel, centred: x -A/2 to A/2, y -0.5 to 0.5 (the height is 1)
-vec2 FC;    // this pixel, in pixels
 
 void setup() {
   knobs();
   A = resolution.x / resolution.y;
   PX = 1.0 / resolution.y;
   P = (uv - 0.5) * vec2(A, 1.0);
-  FC = uv * resolution;
 }
 // how much of this pixel a shape covers, from its signed distance d (negative inside)
 float fill(float d) { return clamp(0.5 - d / PX, 0.0, 1.0); }
-// a line w wide along the edge of d
-float stroke(float d, float w) { return fill(abs(d) - 0.5 * w); }
-// the hatching: stripes at 45 degrees (dir 1 or -1), half the area
+// a line w wide along the edge of d (at least a faint pixel)
+float stroke(float d, float w) { return fill(abs(d) - 0.5 * w) * min(1.0, w / PX + 0.25); }
+// the hatching: stripes at 45 degrees (dir 1 or -1), 16 S-4 pixels apart, half the area
 float hatch(float dir) {
-  float k = (FC.x + dir * FC.y) / 16.0;
-  return clamp(0.5 - (abs(fract(k) - 0.5) - 0.25) * 16.0 * 0.7071, 0.0, 1.0);
+  float per = 16.0 * S;
+  float k = (P.x + dir * P.y) / per;
+  return clamp(0.5 - (abs(fract(k) - 0.5) - 0.25) * per * 0.7071 / PX, 0.0, 1.0);
 }
 // the family's shape: hatched inside, a solid edge
-float shape(float d) { return max(fill(d) * hatch(1.0), stroke(d, 3.0 * PX)); }
+float shape(float d) { return max(fill(d) * hatch(1.0), stroke(d, 3.0 * S)); }
 float solid(float d) { return fill(d); }
 // the sound's level, 0 to 1
 float level() { return clamp(amplitude * 3.0, 0.0, 1.0); }
@@ -109,8 +109,8 @@ void main() {
   vec2 p = P - vec2(0.0, 0.16);
   float d = (abs(p.y - 0.5 * h) - 0.5 * abs(h)) / sqrt(1.0 + 0.25 * sl * sl);
   float inside = step(abs(P.x), w);
-  float c = max(fill(d) * hatch(1.0), stroke((p.y - h) / sqrt(1.0 + sl * sl), 3.0 * PX)) * inside;
-  float dim = stroke(p.y, 2.0 * PX) * inside;
+  float c = max(fill(d) * hatch(1.0), stroke((p.y - h) / sqrt(1.0 + sl * sl), 3.0 * S)) * inside;
+  float dim = stroke(p.y, 2.0 * S) * inside;
   // the bank: eight frames
   float cw = 2.0 * w / 8.0;
   float n = floor((P.x + w) / cw);
@@ -119,10 +119,10 @@ void main() {
     float cell = box(q, vec2(0.5 * cw - 0.02, 0.1));
     float fx = q.x / (0.5 * cw - 0.04) * PI;
     float fh = 0.07 * frame(fx, n);
-    float line = stroke(q.y - fh, 2.5 * PX) * step(abs(q.x), 0.5 * cw - 0.04);
+    float line = stroke(q.y - fh, 2.5 * S) * step(abs(q.x), 0.5 * cw - 0.04);
     float lit = 1.0 - step(0.5, abs(n - floor(pos + 0.5)));
-    c = max(c, max(stroke(cell, 2.0 * PX) * lit, line * max(lit, 0.0)));
-    dim = max(dim, max(line, stroke(cell, 2.0 * PX)) * (1.0 - lit));
+    c = max(c, max(stroke(cell, 2.0 * S) * lit, line * max(lit, 0.0)));
+    dim = max(dim, max(line, stroke(cell, 2.0 * S)) * (1.0 - lit));
   }
   color = paint(c, dim * (1.0 - c));
 }

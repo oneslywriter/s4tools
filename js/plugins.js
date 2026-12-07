@@ -1,8 +1,8 @@
 'use strict';
 // Plugins: the s4tools plugin pack (js/pack.js) for the S-4. How to get it on there, Install (it writes the plugins to
 // the S-4's drive in USB storage mode, Chrome and Edge) or the pack as a zip, what the drive already has, and a card
-// per plugin: its knobs, and its own screen picture, the plugin's .glsl drawn live as the S-4 draws it. The pack's
-// list and the pictures load the first time the view opens.
+// per plugin: its knobs, its own screen picture (the plugin's .glsl drawn live as the S-4 draws it) and a few seconds
+// of it to listen to. The pack's list and the pictures load the first time the view opens.
 (function (S4) {
   const h = S4.h;
   const P = S4.pack;
@@ -34,6 +34,7 @@
     },
     show(on) {
       shown = on;
+      if (!on) demo.stop();
       if (on) {
         load();
         renderBar();
@@ -266,12 +267,22 @@
     c.state = h('span', { class: 'pg-state', hidden: true });
     const [maker, ...rest] = p.name.split(' ');
     const knobs = p.params.slice().sort((a, b) => a.index - b.index);
+    if (p.demo) {
+      c.listen = h('button', {
+        class: 'pg-listen', type: 'button', 'aria-pressed': 'false', onclick: e => { e.stopPropagation(); demo.toggle(c); },
+        title: p.kind === 'effect' ? `Listen: a loop played dry for 4 seconds, then through ${p.name}. Rendered on the S-4 by the plugin itself.`
+          : `Listen: ${p.name} playing a short phrase. Rendered on the S-4 by the plugin itself.`,
+      }, c.listenIcon = S4.icon('play'), c.listenLbl = h('span', null, 'Listen'), h('i', { class: 'pg-listen-p' }));
+    }
     c.el = h('article', { class: 'pg-card', 'data-id': p.id },
-      glsl ? h('div', { class: 'pg-screen', title: 'The plugin\'s own picture, as the S-4 shows it. Move its knobs below.' }, c.canvas = h('canvas')) : null,
+      glsl ? h('div', {
+        class: 'pg-screen' + (c.listen ? ' has-demo' : ''), onclick: c.listen ? () => demo.toggle(c) : null,
+        title: 'The plugin\'s own picture, as the S-4 shows it. Move its knobs below.' + (c.listen ? ' Click to listen.' : ''),
+      }, c.canvas = h('canvas'), c.listen) : null,
       h('div', { class: 'pg-chead' },
         h('label', { class: 'pg-name', title: `Tick to install or download only the ticked plugins. On the drive: PLUGINS/${p.id}.torsoplugin` },
           c.tick, rest.length ? [h('span', { class: 'pg-maker' }, maker), ' ', rest.join(' ')] : maker),
-        h('span', { class: 'sp' }), c.state),
+        h('span', { class: 'sp' }), glsl ? null : c.listen, c.state),
       h('p', { class: 'pg-about' }, p.about),
       knobs.length ? h('div', { class: 'pg-knobs' }, knobs.map(k => knob(c, k))) : null,
       p.actions.length ? h('div', { class: 'pg-acts' }, p.actions.map(a => h('span', { class: 'pg-act' },
@@ -388,6 +399,87 @@
     upd();
     return el;
   }
+
+  // ---------- the demos ----------
+  // A few seconds of each plugin (pack.json's demo: plugins/demos/<id>.ogg), rendered on the S-4 through its own Pure
+  // Data by device/user-plugins/make_demos.sh. One plays at a time, and its card's picture moves with it.
+  const demo = (() => {
+    const DRY = 4; // an effect's demo is dry for 4 s, then wet
+    let ac = null, gain = null, an = null, data = null, cur = null, seq = 0, en = 0;
+    const bufs = new Map();
+    function mark(c, on, wet) {
+      c.listen.classList.toggle('on', on);
+      c.listen.setAttribute('aria-pressed', String(on));
+      const icon = S4.icon(on ? 'stop' : 'play');
+      c.listenIcon.replaceWith(icon);
+      c.listenIcon = icon;
+      c.listenLbl.textContent = !on ? 'Listen' : c.p.kind !== 'effect' ? 'Stop' : wet ? 'Wet' : 'Dry';
+      c.el.classList.toggle('playing', on);
+    }
+    function stop() {
+      seq++;
+      if (!cur) return;
+      const { c, src, timer } = cur;
+      cur = null;
+      clearTimeout(timer);
+      try { src.stop(); } catch (e) { /* never started */ }
+      src.disconnect();
+      mark(c, false);
+    }
+    async function toggle(c) {
+      const again = cur && cur.c === c;
+      stop();
+      if (again) return;
+      const my = seq;
+      c.listen.classList.add('wait');
+      try {
+        if (!ac) {
+          ac = new AudioContext();
+          gain = ac.createGain();
+          gain.gain.value = 0.8;
+          an = ac.createAnalyser();
+          an.fftSize = 1024;
+          data = new Float32Array(an.fftSize);
+          gain.connect(an);
+          an.connect(ac.destination);
+        }
+        if (ac.state === 'suspended') await ac.resume();
+        let b = bufs.get(c.p.id);
+        if (!b) {
+          const r = await fetch(P.BASE + c.p.demo);
+          if (!r.ok) throw new Error(`${c.p.demo}: ${r.status}`);
+          b = await ac.decodeAudioData(await r.arrayBuffer());
+          bufs.set(c.p.id, b);
+        }
+        if (my !== seq) return; // stopped, or another one started, while it loaded
+        const src = ac.createBufferSource();
+        src.buffer = b;
+        src.connect(gain);
+        src.onended = () => { if (cur && cur.src === src) stop(); };
+        src.start();
+        const timer = c.p.kind === 'effect' ? setTimeout(() => { if (cur && cur.c === c) mark(c, true, true); }, DRY * 1000) : 0;
+        cur = { c, src, timer };
+        c.listen.style.setProperty('--dur', b.duration.toFixed(2) + 's');
+        mark(c, true, false);
+        screens.wake();
+      } catch (e) {
+        if (my === seq) S4.toast(e && e.name === 'EncodingError' ? 'This browser can\'t play the demo (Ogg Opus). Chrome, Edge and Firefox can.' : `The demo didn't play: ${(e && e.message) || e}`, 'err');
+      } finally {
+        c.listen.classList.remove('wait');
+      }
+    }
+    // the playing card's amplitude and energy, as the S-4 would give them to its shader for this sound
+    function levels(dt) {
+      an.getFloatTimeDomainData(data);
+      let s = 0;
+      for (let i = 0; i < data.length; i++) s += data[i] * data[i];
+      const a = S4.clamp(Math.sqrt(s / data.length) * 1.5, 0, 1);
+      en += (a - en) * Math.min(1, dt * 2.5);
+      return [a, en];
+    }
+    return { toggle, stop, levels, get card() { return cur && cur.c; } };
+  })();
+  S4.plugins.demo = demo;
 
   // ---------- the pictures ----------
   // Every plugin's .glsl, drawn with one WebGL2 context (a page gets about 16) into each card's own 2D canvas, only for
@@ -551,7 +643,8 @@
       dirty = false;
       const t = still.matches ? 2 : ((now - t0) / 1000) % 3600;
       const [amp, en] = levels(t, dt);
-      for (const c of on) draw(c, t, amp, en);
+      const dc = demo.card, [damp, den] = dc ? demo.levels(dt) : [0, 0];
+      for (const c of on) draw(c, t, c === dc ? damp : amp, c === dc ? den : en);
     }
 
     function draw(c, t, amp, en) {
