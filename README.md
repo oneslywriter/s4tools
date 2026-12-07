@@ -4,14 +4,18 @@ s4tools is free. If it helps you, [buy me a coffee on Ko-fi](https://ko-fi.com/s
 
 Browser tools for the Torso S-4, and a pack of 16 plugins that run inside it. **Use it at [slywriter.net/s4tools](https://slywriter.net/s4tools/)**: nothing to install. Open it in Chrome or Edge, plug the S-4 in over USB, and:
 
-- **Plugins:** put the s4tools plugin pack onto the S-4: three synths, a drum synth, eleven effects and a modulator, which the S-4 runs as USER devices in any slot. s4tools writes them to the S-4's drive in USB storage mode and switches on its hidden experimental mode. Restart the S-4 and they are there. No SSH needed.
+- **Plugins:** put the s4tools plugin pack onto the S-4: three synths, a drum synth, eleven effects and a modulator, which the S-4 runs as USER devices in any slot. s4tools writes them to the S-4's drive in USB storage mode and switches on its hidden experimental mode. Restart the S-4 and they are there. No SSH needed. Each one's picture and a demo to hear are in the view first.
 - **Live:** play the S-4 from your computer: scenes, start and stop, every device's knobs (a plugin's by name), the mixer and the macros, in the S-4's own units. Teach it any MIDI controller with a right-click (**Learn**) and keep a control map per controller.
 - **Record** the S-4's main out to WAV files, or start a take on a threshold or after a pre-click, on the computer or on the S-4.
 - **Build:** make S-4 projects from your own samples: 128 scene pads, a Library, tempo and key handling, effects, sends and modulators in the S-4's own units, and the plugins as USER devices with every knob set. Preview it in the browser or play it through the S-4 itself, then write it straight onto the S-4's drive, with the plugins it uses. Projects from the S-4 open back up for editing.
 
+![The Plugins view in s4tools: the four install steps, Install all 16 on the S-4, and the instrument cards with their live pictures, knobs and Listen buttons](docs/img/plugins-view.jpg)
+
 It is drawn like the S-4's own screen, in Black or White (or System, to follow your computer) or six other colour themes, with the four tracks in the shapes of its track keys. The [guide](docs/GUIDE.md) explains setup, each view, recording, building, plugins, and what to do when something goes wrong. [docs/FEATURES.md](docs/FEATURES.md) lists everything this project adds.
 
 ## The plugin pack
+
+![The S-4's own screen showing each of the 15 plugins' pages: its picture above its knobs, named](docs/img/s4-screens.jpg)
 
 Sixteen Pure Data patches, made for the S-4 and tested on it (OS 2.2.0). Each has up to 16 knobs, named on the S-4's screen, and all but STEPS draw their own picture there. The S-4's modulators move their knobs like any other device's. The synths play from MIDI notes on the track's channel, and so do a few of the effects. They are light: a project with a drum synth, an FM synth, two delays, two granular clouds and a reverb across its four tracks played 90 s on the S-4 without a click.
 

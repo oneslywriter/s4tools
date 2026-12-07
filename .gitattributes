@@ -5,3 +5,6 @@ device/** text eol=lf
 plugins/** text eol=lf
 # the plugin demos are audio
 plugins/demos/*.ogg binary
+# images
+*.jpg binary
+*.png binary
