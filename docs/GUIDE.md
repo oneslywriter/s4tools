@@ -181,7 +181,7 @@ The pads show the 128 scenes; marks show which tracks have something in them.
 
 Each lane is one track of the selected scene.
 
-- The **material** under the track number: DISC, TAPE, POLY, or BYPASS for live input.
+- The **material** under the track number: DISC, TAPE, POLY, BYPASS for live input, or one of the [plugin](#9-plugins) synths (USER), which plays the track from MIDI notes on its channel.
 - **Drop** audio on the lane, drag it from the [Library](#6-the-library), or click the empty lane to pick a file. Drop several files or a folder and the first one loads; the rest go to the Library.
 - Under the waveform, the **tempo** tag: ● from the file name or set by you, ≈ detected from the audio, ~ guessed from its length. Click it to double, halve, detect again or type a tempo.
 - The **key** tag: the sample's key (≈ when detected), or **No key** for drums and other unpitched sounds, which are never shifted. Click it to detect a key, set one, or tune the sample to A440.
@@ -199,15 +199,15 @@ Click a lane, then use the tabs on the right.
 - The material's knobs and switches (REVERSE, FREEZE, LOOP, MONITOR), with **Reset** and **Randomize**.
 - **Trim and fades:** drag **IN** and **OUT** on the waveform, set the fades, and **Audition** the track by itself. The expand button opens the editor in place of the lanes.
 
-**Effects:** MOSAIC, RING, DEFORM and VAST, each **On** or **Bypass**. The values are in the S-4's own units; where a name has a dotted line, click it to change the S-4's mode for that knob. Moving a knob switches the effect on.
+**Effects:** MOSAIC, RING, DEFORM and VAST, each **On** or **Bypass**. The values are in the S-4's own units; where a name has a dotted line, click it to change the S-4's mode for that knob. Moving a knob switches the effect on. The device's name in the heading is a menu: choose a plugin effect there to use it in that slot instead, with its own knobs and buttons.
 
 **Sends:** how much of this track feeds tracks 1–4, per scene.
 
-**Mods:** the track's four modulators in this scene: type, values, and where each one goes (**Add a target**).
+**Mods:** the track's four modulators in this scene: type (or USER, for STEPS), values, and where each one goes (**Add a target**). A plugin's knobs can be targets too.
 
 ### Previewing
 
-**Space** plays the selected scene here. With **Loop** on it repeats; off, the next scene follows. The preview plays samples, tempo, key, trims, fades and the mixer. It doesn't imitate the S-4's effects, sends or modulators; for those, [play it on the S-4](#7-hearing-it-on-the-s-4).
+**Space** plays the selected scene here. With **Loop** on it repeats; off, the next scene follows. The preview plays samples, tempo, key, trims, fades and the mixer. It doesn't imitate the S-4's effects, sends, modulators or plugins (a plugin synth is silent here, and a plugin effect passes the sound through); for those, [play it on the S-4](#7-hearing-it-on-the-s-4).
 
 ### The Project menu
 
