@@ -9,7 +9,10 @@
  * Commands, one per line, to the FIFO /tmp/s4shim/cmd (s4panel.py writes them):
  *   f MS AND OR   add a frame: for at least MS ms (and at least one read), each panel byte i is shown as
  *                 (byte & AND[i]) | OR[i]; AND and OR are hex, byte 0 first (missing bytes: unchanged)
- *   x             drop the frames not yet shown
+ *   h MS AND OR   hold: lay these masks over every read for MS ms (under the frames), e.g. CTRL held while
+ *                 other buttons are pressed; a new h replaces it, and it lets go by itself when MS runs out
+ *   h             let go of the hold
+ *   x             drop the frames not yet shown, and let go of the hold
  *   s             screenshot: the next frame the app draws is written to /tmp/s4shim/screen.ppm
  * Frames are shown in order; when none are left the real panel shows again. The log is /tmp/s4shim/shim.log
  * (times as in the app's torso.log), up to 2 MB.
@@ -55,6 +58,9 @@ struct frame { long ms; unsigned char andm[NB], orm[NB]; };
 static struct frame q[QMAX];
 static int qhead, qlen, qshown;
 static struct timespec qstart;
+static unsigned char hand[NB], hor[NB];
+static int holding;
+static struct timespec hold_until;
 static char cmd[1024];
 static size_t cmdlen;
 
@@ -115,9 +121,24 @@ static void command(char *line)
     long ms;
     if (line[0] == 's') {
         __atomic_store_n(&shot_req, 1, __ATOMIC_RELEASE);
+    } else if (line[0] == 'h') {
+        if (sscanf(line, "h %ld %63s %63s", &ms, a, o) == 3) {
+            if (hexbytes(a, hand, 0xff) || hexbytes(o, hor, 0x00)) { holding = 0; say("bad hold: %s\n", line); return; }
+            if (ms < 0) ms = 0;
+            if (ms > 60000) ms = 60000;
+            clock_gettime(CLOCK_MONOTONIC, &hold_until);
+            hold_until.tv_sec += ms / 1000;
+            hold_until.tv_nsec += (ms % 1000) * 1000000L;
+            if (hold_until.tv_nsec >= 1000000000L) { hold_until.tv_sec++; hold_until.tv_nsec -= 1000000000L; }
+            holding = 1;
+        } else {
+            holding = 0;
+            say("hold let go\n");
+        }
     } else if (line[0] == 'x') {
         qlen = 0;
         qshown = 0;
+        holding = 0;
         say("cleared\n");
     } else if (sscanf(line, "f %ld %63s %63s", &ms, a, o) == 3) {
         if (qlen >= QMAX) { say("queue full, frame dropped\n"); return; }
@@ -154,19 +175,29 @@ static long ms_since(const struct timespec *a, const struct timespec *b)
     return (b->tv_sec - a->tv_sec) * 1000 + (b->tv_nsec - a->tv_nsec) / 1000000;
 }
 
-/* Lay the current frame over the bytes just read. Each frame is shown on at least one read, so a quick
- * sequence (an encoder's steps) is never skipped even if the app reads late. */
+/* Lay the hold, then the current frame, over the bytes just read. Each frame is shown on at least one read, so
+ * a quick sequence (an encoder's steps) is never skipped even if the app reads late. */
 static int overlay(unsigned char *rx, size_t len)
 {
-    if (!qlen) return 0;
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
+    int forced = 0;
+    if (holding) {
+        if (ms_since(&hold_until, &now) >= 0) {
+            holding = 0;
+            say("hold ran out\n");
+        } else {
+            for (size_t i = 0; i < NB && i < len; i++) rx[i] = (rx[i] & hand[i]) | hor[i];
+            forced = 1;
+        }
+    }
+    if (!qlen) return forced;
     if (!qshown) { qstart = now; qshown = 1; }
     else if (ms_since(&qstart, &now) >= q[qhead].ms) {
         qhead = (qhead + 1) % QMAX;
         qlen--;
         qstart = now;
-        if (!qlen) { qshown = 0; return 0; }
+        if (!qlen) { qshown = 0; return forced; }
     }
     struct frame *f = &q[qhead];
     for (size_t i = 0; i < NB && i < len; i++) rx[i] = (rx[i] & f->andm[i]) | f->orm[i];
