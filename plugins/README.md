@@ -133,6 +133,7 @@ The S-4 computes its audio in cycles of 5.33 ms. A cycle that runs late drops ou
 
 - **No clock reaches a plugin.** The S-4 doesn't pass its tempo to plugins, so DELAY and STEPS have a BPM knob: set it to your tempo.
 - **Knobs picked by hand show their minimum** until turned, and STEPS really starts there: every knob at its minimum, Amount 0 included, so it moves nothing until you turn Amount up and set its BPM, Div and Length. The other plugins keep their own starting values ([above](#knobs-when-you-pick-a-plugin-by-hand)).
+- **Stored values that look like a fresh pick are ignored:** the plugins tell a fresh pick from a project by its values. If every stored knob is at its minimum, 0 or its default, they keep their own starting values, so Mix stored at 0 with every other knob at its default still plays at the default Mix. Move any other knob off its default, or set Mix just above 0.
 - **A swap keeps the old knob values:** a plugin swapped in with CLEAR + triangle gets the previous one's. CLEAR + turn sets a knob to the plugin's default.
 - **A changed plugin needs a restart.** The S-4 keeps a loaded plugin until it restarts or the project is loaded again.
 - **Without experimental mode,** a project that uses plugins still loads, but those slots pass the sound through dry and their page stays blank.
