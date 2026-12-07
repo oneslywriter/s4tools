@@ -1,0 +1,16 @@
+#!/bin/sh
+# Stands in for /usr/bin/S4 on S4-service's PATH (shimctl.sh start): runs the real app with s4shim.so preloaded.
+# Without the shim if /tmp/s4shim/off exists, or if the last start with it lasted under 30 s (a crash, most
+# likely), so a broken shim can't keep the app from coming up.
+D=/tmp/s4shim
+if [ -f $D/s4shim.so ] && [ ! -e $D/off ]; then
+    now=$(cut -d. -f1 /proc/uptime)
+    if [ -f $D/started ] && [ $((now - $(cat $D/started))) -lt 30 ]; then
+        touch $D/off
+        echo "s4shim: the last run with the shim was short; starting without it ($D/off)" >&2
+        exec /usr/bin/S4 "$@"
+    fi
+    echo "$now" > $D/started
+    LD_PRELOAD=$D/s4shim.so exec /usr/bin/S4 "$@"
+fi
+exec /usr/bin/S4 "$@"

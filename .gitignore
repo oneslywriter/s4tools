@@ -8,3 +8,5 @@ __pycache__/
 device/user-plugins/clap/clapcheck
 # built from device/thresh/s4thresh.c
 device/thresh/s4-thresh
+# built from device/panel-shim/s4shim.c
+device/panel-shim/s4shim.so
