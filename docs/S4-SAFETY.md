@@ -14,8 +14,8 @@ What could break, what is backed up, and how to get back to a working S-4. Detai
 | What | Files | Off switch (then reboot) | Remove |
 |---|---|---|---|
 | SSH key | `/root/.ssh/authorized_keys`, `/persistent/authorized_keys` | delete the key line | â€“ |
-| MIDI bridge (`device/midi-bridge`), Launcher package `s4-midi-bridge` | `/opt/launcher/apps/s4-midi-bridge/`, `/bin/amidi`, `/etc/init.d/S29midi-bridge` | `/persistent/s4-midi-bridge.off` | Launcher › Options › Installed libraries, or `/opt/launcher/bin/launcher-pkg remove s4-midi-bridge` |
-| USB-stick auto-backup (`device/autobackup`), Launcher package `s4-autobackup` | `/opt/launcher/apps/s4-autobackup/`, `/etc/init.d/S35s4-autobackup` | `/persistent/s4-autobackup.off` | Launcher › Options › Installed libraries, or `/opt/launcher/bin/launcher-pkg remove s4-autobackup` |
+| MIDI bridge (`device/midi-bridge`), Launcher package `s4-midi-bridge` | `/opt/launcher/apps/s4-midi-bridge/`, `/bin/amidi`, `/etc/init.d/S29midi-bridge` | `/persistent/s4-midi-bridge.off` | Launcher â€º Options â€º Installed libraries, or `/opt/launcher/bin/launcher-pkg remove s4-midi-bridge` |
+| USB-stick auto-backup (`device/autobackup`), Launcher package `s4-autobackup` | `/opt/launcher/apps/s4-autobackup/`, `/etc/init.d/S35s4-autobackup` | `/persistent/s4-autobackup.off` | Launcher â€º Options â€º Installed libraries, or `/opt/launcher/bin/launcher-pkg remove s4-autobackup` |
 | The Launcher (third-party, installed from its USB stick) | `/opt/launcher/`, its own `S30s4`, `S29zaudio-routing` | â€“ | `/opt/launcher/uninstall.sh` (Launcher > Options > Restore factory boot) |
 
 All of these live on the root filesystem. **An S-4 OS update removes them all**, apart from the SSH key in `/persistent` and the off-switch files.
