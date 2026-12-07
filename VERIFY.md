@@ -196,9 +196,9 @@ Imported, the S-4's own SAMPLE END / TRACK 2 save shows as such and exports unch
 
 ## Threshold REC from inside the S-4 (2026-12-06)
 
-- **Takes start 10-26 ms into the sound, against about 45 ms from the PC.** `device/thresh/s4-thresh.py` ran on the S-4. A test hit was played into T1 inside JACK (`jackhit.py`, no cable), and the REC went to T1 through the MIDI bridge's virtual port. The project wasn't saved, so the two takes were read back from T1's output while the tape played them (`thresh_check.py --find`).
-- REC was sent 3.1 and 3.4 ms after the period that crossed the threshold began. The takes started 10.3 and 26.3 ms into the sound: 2 and 5 periods after that period, each about 20 frames before a period boundary, fading in over about 2 ms. The hit's peak, in its first ms, was lost both times.
-- The S-4 starts recording 1-4 periods after the note arrives. Two takes are too few to show how that spreads. s4-thresh has a pre-roll option for it (`--delay`), not tried yet. Details: [device/thresh](device/thresh/README.md).
+- **Without pre-roll, takes start 3-26 ms into the sound, against about 45 ms from the PC. With an 8-period pre-roll (`--delay 42`), all 14 takes had the whole sound, starting 11-39 ms before it.** `device/thresh/s4-thresh` ran on the S-4. Test hits were played into a track inside JACK (`jackhit.py`, no cable), and the REC went to that track through the MIDI bridge's virtual port. The projects weren't saved, so the takes were read back from the track's output while the tape played them (`thresh_check.py --find`). 24 takes on S4T THRESH and S4T THRESH4 (a TAPE on every track), both builds.
+- The S-4 starts recording 1-6 periods after the period in which the sound crossed the threshold, always about 20 frames before a period boundary, fading in over 1-2 ms. That delay is the app's: timed from its log (`reclat.py`), it acts on a REC note 1.2-24.6 ms after it's sent (40 taps, median 12.4 ms). The C build sends REC about 2 ms sooner, which doesn't change that, but its callback costs about 20 µs against Python's 0.5 ms; Python caused 26-98 xruns per run. Details: [device/thresh](device/thresh/README.md).
+- A take plays back as its input through a fixed linear filter: about -1 dB below 1 kHz, 5-7 dB down from 1.5 to 15 kHz, and a steep low-pass above 16 kHz (-20 dB at 19 kHz).
 
 ## Calibration round 4: the CC curves Live lacked (2026-10-22)
 

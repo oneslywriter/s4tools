@@ -117,10 +117,12 @@ def db(x):
 def write_keep(path, ring, post, kp, ring_n, sr):
     """The ring from its oldest frame, then the take, as a 32-bit float WAV with one channel per port."""
     import array
-    chans = []
-    for r, q in zip(ring, post):
-        a = array.array('f', r[kp['ring_at']:] + r[:kp['ring_at']])
-        a.extend(q[:kp['post']])
+    chans, n_post = [], kp['post']  # read once: the callback goes on adding to the take while this writes
+    for r, q in zip(ring, post):  # as bytes: slicing a ctypes array makes a list of Python floats (32 bytes each)
+        rb, at = C.string_at(C.addressof(r), ring_n * 4), kp['ring_at'] * 4
+        a = array.array('f')
+        a.frombytes(rb[at:] + rb[:at])
+        a.frombytes(C.string_at(C.addressof(q), n_post * 4))
         chans.append(a)
     n, nch = len(chans[0]), len(chans)
     frames = array.array('f', [0.0]) * (n * nch)

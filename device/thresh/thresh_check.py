@@ -3,7 +3,7 @@
 --keep wrote, and measure from the sound's start to the take's first sample. Plain Python (no numpy), so it runs
 on the S-4 or a computer.
 
-    python3 thresh_check.py KEPT.wav TAKE.wav [--onset -50] [--match 0.1] [--find]
+    python3 thresh_check.py KEPT.wav TAKE.wav [--onset -50] [--match 0.1] [--find [--near S]]
 
 KEPT.wav starts 1 s (one ring, a whole number of periods) before the period that crossed --thresh. TAKE.wav is
 the S-4's recording: a TAPE (tapes/scene1_track1_tape.wav once the project is saved; a DISC clip works too)
@@ -16,9 +16,12 @@ after it, then its first --match seconds at the 20 best places.
 the tape plays, maybe over older takes (the S-4 overdubs a TAPE that already has a length). Each loud event in
 it is tried against the input 60-160 ms after the sound's start; the best fit gives the offset. The take's first
 sample is then the point where the recording stops being "not this input" and starts being "this input through
-the track's path" (least squares on both sides). That needs input before the take starts: if the take may begin
+the track's path" (least squares on both sides). The path is a 65-tap filter fitted to the take: the TAPE path
+has a steep low-pass above about 16 kHz, which a shorter filter can't follow. That needs input before the take starts: if the take may begin
 before the sound, play a steady noise under it (jackhit.py --bed). Where the recording is quiet just before the
 take, its first sample above that quiet is used instead: a poor fit pulls the least-squares point late.
+An event counts only after 300 ms under a tenth of the loudest; when an older take's tail covers that, give
+--near, the sound's time in TAKE.wav to within 200 ms.
 """
 import argparse
 import math
@@ -113,8 +116,9 @@ def lstsq(rows, want):
     return [A[i][m] / A[i][i] if abs(A[i][i]) > 1e-30 else 0.0 for i in range(m)]
 
 
-def find_take(x, y, onset, ms, L=6):
-    """--find: the offset from x to y (y index = x index + offset) and the take's first sample, in x's frames."""
+def find_take(x, y, onset, ms, L=32, near=None):
+    """--find: the offset from x to y (y index = x index + offset) and the take's first sample, in x's frames.
+    near: about where in y (seconds) the take's sound is, when other sounds keep it from being found as an event."""
     sr = 1000 * ms
     ref, n = onset + 60 * ms, 100 * ms
     if ref + n > len(x):
@@ -122,10 +126,13 @@ def find_take(x, y, onset, ms, L=6):
     env = [max(map(abs, y[j:j + ms])) for j in range(0, len(y) - ms, ms)]
     thr = max(env) * 0.1                                     # 20 dB under the loudest
     events = [j * ms for j in range(len(env)) if env[j] >= thr and all(v < thr for v in env[max(0, j - 300):j])]
+    span = 80 * ms
+    if near is not None:  # search 200 ms either side instead
+        events, span = [max(0, round(near * sr) - 200 * ms)], 400 * ms
     dx = d2(x[ref - 2:ref + n])[2:]
     best = (-2, 0, 0)
     for e in events:
-        seg = d2(y[max(0, e - 2):e + 80 * ms + n])[2:] if e >= 2 else d2(y[:e + 80 * ms + n])
+        seg = d2(y[max(0, e - 2):e + span + n])[2:] if e >= 2 else d2(y[:e + span + n])
         base = max(0, e)
         coarse = sorted(((ncc(dx[:10 * ms], seg[p:p + 10 * ms]), p) for p in range(0, len(seg) - n)), reverse=True)[:5]
         for _, p in coarse:
@@ -133,7 +140,8 @@ def find_take(x, y, onset, ms, L=6):
             if sc > best[0]:
                 best = (sc, base + p - ref, e)
     score, off, e = best
-    print(f'{len(events)} events in the recording; the take is the one at {e / sr:.4f} s (fit {score:.3f})')
+    print(f'the take is near {near:.3f} s of the recording (fit {score:.3f})' if near is not None else
+          f'{len(events)} events in the recording; the take is the one at {e / sr:.4f} s (fit {score:.3f})')
     if score < 0.3:
         print('  (a weak fit: this take may not be in the recording)')
     # The track's path from input to recording, as a short filter (the tape plays back through interpolation,
@@ -195,6 +203,8 @@ def main():
     ap.add_argument('--onset', type=float, default=-50, help='dBFS that counts as the sound starting')
     ap.add_argument('--match', type=float, default=0.1, help='seconds of the take to match (default 0.1)')
     ap.add_argument('--find', action='store_true', help='TAKE.wav is a longer recording with the take somewhere in it')
+    ap.add_argument('--near', type=float, help='with --find: the sound of the take is within 200 ms of this many seconds into'
+                    ' TAKE.wav (when an older sound on the tape keeps it from being found by itself)')
     ap.add_argument('--period', type=int, default=256, help='JACK period in frames, for the report (default 256)')
     o = ap.parse_args()
     x, sr = read_wav(o.kept)
@@ -204,7 +214,7 @@ def main():
     ms = sr // 1000
     cross = round(o.ring * sr)
     onset, thr = sound_start(x, cross, o.onset, ms)
-    start = find_take(x, y, onset, ms) if o.find else match_start(x, y, onset, ms, int(o.match * sr))
+    start = find_take(x, y, onset, ms, near=o.near) if o.find else match_start(x, y, onset, ms, int(o.match * sr))
     after = start - cross
     print(f'sound starts at {onset / sr:.4f} s (first sample above {20 * math.log10(thr):.1f} dBFS); crossing period at {cross / sr:.4f} s')
     rel = f'{1000 * abs(after) / sr:.2f} ms ' + (f'({after // o.period} periods {after % o.period:+d} frames) after'
