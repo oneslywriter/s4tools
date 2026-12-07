@@ -1340,6 +1340,12 @@
     const tile = (t, k) => $$('.lane')[t].querySelectorAll('.tile')[k];
     ok(tile(0, 0).querySelector('.tile-dev').textContent.startsWith('S4T SYNTH') && tile(1, 1).querySelector('.tile-dev').textContent.startsWith('MYTHING'), 'the tiles show the plugins');
     ok(t0.vals['USER.60'] === U.toCC({ min: -2, max: 2 }, 2) && S4.ctl.format('p.0.material.60', t0.vals['USER.60']) === '+2', 'the project\'s Octave +2 on CC 60', [t0.vals['USER.60'], S4.ctl.format('p.0.material.60', t0.vals['USER.60'])]);
+    // a CC onto a plugin knob as measured on the S-4 (VERIFY.md, 2026-12-07): linear, a choice the nearest state, `curve` exponential
+    const rate = { min: 1, max: 20 }, shape = { states: ['SINE', 'SQUARE', 'SAW'] }, level = { min: 0, max: 1, curve: 2 };
+    ok(Math.abs(U.fromCC(rate, 64) - 10.575) < 0.001 && U.fromCC(shape, 64) === 1 && U.fromCC(shape, 42) === 1 && U.fromCC(shape, 21) === 0
+      && Math.abs(U.fromCC(level, 64) - 0.2723) < 0.0005 && Math.abs(U.fromCC(level, 96) - 0.5533) < 0.0005
+      && U.toCC(level, U.fromCC(level, 96)) === 96 && U.toCC(shape, 1) === 64 && U.toCC(rate, 20) === 127,
+    'a CC onto a plugin knob maps as the S-4 does', [U.fromCC(rate, 64), U.fromCC(shape, 64), U.fromCC(level, 64), U.toCC(level, U.fromCC(level, 96))]);
     // each knob of a USER slot sends the slot's CC: first CC + n - 1, on the track's channel
     const sends = (t, ids, ccOf, what) => {
       take();

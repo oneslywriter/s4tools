@@ -90,25 +90,27 @@
     return m ? U.snap(c, parseFloat(m[0])) : null;
   };
 
-  // MIDI. How the S-4 maps CC 0-127 onto a plugin knob wasn't measured: taken as linear over min..max, and a stepped
-  // choice's positions evenly spaced over the CCs (the nearest one).
-  U.toCC = (c, v) => {
+  // MIDI. How the S-4 maps CC 0-127 onto a plugin knob (measured with S4T PROBE, 2026-12-07): linear over min..max,
+  // x = CC / 127, with no rounding to the knob's step; a stepped choice too, so CC 64 on a choice of three gives
+  // 1.008 and the plugin rounds it (the pack's all do: make_plugins.py, FX._snap); a knob declared with `curve` k
+  // takes (e^(k·x) - 1) / (e^k - 1) of its range instead.
+  const shape = (c, x) => (c.curve ? Math.expm1(c.curve * x) / Math.expm1(c.curve) : x);
+  const unshape = (c, y) => (c.curve ? Math.log1p(y * Math.expm1(c.curve)) / c.curve : y);
+  const toX = (c, v) => {
     const [a, b] = U.range(c);
-    return b === a ? 0 : Math.round(S4.clamp(((v - a) / (b - a)) * 127, 0, 127));
+    return b === a ? 0 : unshape(c, S4.clamp((v - a) / (b - a), 0, 1));
   };
+  U.toCC = (c, v) => Math.round(toX(c, v) * 127);
   U.fromCC = (c, cc) => {
     const [a, b] = U.range(c);
-    return U.snap(c, a + ((b - a) * S4.clamp(cc, 0, 127)) / 127);
+    return U.snap(c, a + (b - a) * shape(c, S4.clamp(cc, 0, 127) / 127));
   };
   // the knob as an S4.params spec (Live's units, state.js): its curve turns a CC into the value
-  U.spec = c => {
-    const [a, b] = U.range(c);
-    return {
-      key: 'param' + c.n, label: c.label, unit: '', def: U.def(c), int: !!(c.states || c.step),
-      curve: { to: cc => U.fromCC(c, cc), from: v => (b === a ? 0 : ((v - a) / (b - a)) * 127) },
-      fmt: v => U.fmt(c, v), parse: t => U.parse(c, t),
-    };
-  };
+  U.spec = c => ({
+    key: 'param' + c.n, label: c.label, unit: '', def: U.def(c), int: !!(c.states || c.step),
+    curve: { to: cc => U.fromCC(c, cc), from: v => toX(c, v) * 127 },
+    fmt: v => U.fmt(c, v), parse: t => U.parse(c, t),
+  });
   // the knob as a model for S4.knob (Build): get / set the value in its own units
   U.model = (c, get, set, o = {}) => {
     const [a, b] = U.range(c);

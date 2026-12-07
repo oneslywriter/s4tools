@@ -59,7 +59,7 @@ The patch declares each control when it loads, as lists sent to `_torso_param`: 
 - **`min`, `max`, `default`, `unit`** (text, for example `Hz`): the knob's range, starting value and the unit the screen shows.
 - **`step`** makes the knob move in steps (a Level with step 0.1 moved 0, 0.1, … 1).
 - **`states`** (a list of names) makes a stepped choice: the screen shows the names, and the patch gets the position, 0 for the first. **The names can't be numbers:** `states 0.5 1 2` is refused ("Invalid parameter states value"), so S4T FM says `x0.5 x1 x2`. Declare `states` without `min` and `max`, as S4T STEPS and DELAY do.
-- `curve` and `value` are accepted; what `curve` does on screen wasn't seen, and `value` doesn't set the knob. **`mode`** and **`modes`** are refused ("Invalid parameter field"). A text `default` gives 0.
+- **`curve`** k bends the knob: it gives (e^(k·x) - 1) / (e^k - 1) of the range at a position x from 0 to 1 (Level, 0 to 1 with curve 2, read 0.27 at the middle; measured over MIDI, 2026-12-07). `value` is accepted but doesn't set the knob. **`mode`** and **`modes`** are refused ("Invalid parameter field"). A text `default` gives 0.
 - A message that starts with the label itself (no `list`) is ignored.
 
 ### Starting values
@@ -74,6 +74,8 @@ The patch declares each control when it loads, as lists sent to `_torso_param`: 
 ### MIDI CCs
 
 **MIDI CCs move a USER device's knobs,** on the track's channel, with the same CC numbers as the slot's own device: **knob n is the slot's first CC + n - 1.** Measured on the S-4: MATERIAL (from CC 46), COLOR (from CC 94) and SPACE (from CC 110). The slots' first CCs are MATERIAL 46, GRANULAR 62, FILTER 78, COLOR 94 and SPACE 110, 16 apart, so all 16 knobs fit. **A USER modulator's knob k** in modulator slot n is CC 14 + (n - 1) × 8 + k - 1, as for the built-in modulators (measured for modulator 1). s4tools' Live drives plugin knobs as it drives the built-in devices.
+
+**How a CC sets the value** (S4T PROBE on T2's COLOR, its log, 2026-12-07): CC 0-127 is spread straight over the knob's range, CC / 127 of the way from `min` to `max` (Rate, 1 to 20 Hz: CC 32 gave 5.787, CC 64 gave 10.575). **The value isn't rounded to the knob's `step` or `states`:** CC 64 on a choice of three gave 1.00787, not 1, and no CC value lands exactly on a middle state. An S-4 modulator on the knob most likely does the same (not measured). So a patch has to round a stepped knob itself before it picks with `[sel]` or reads a table; the pack's plugins all do (`FX._snap` in `make_plugins.py`). A `curve` knob follows its curve (above).
 
 ### What the patch gets when a knob turns
 

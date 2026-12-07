@@ -50,7 +50,7 @@
     }
    ],
    "actions": [],
-   "hash": "85ec8f31180e4a91",
+   "hash": "95a97c91efb2866c",
    "demo": "demos/S4T_TREMOLO.ogg"
   },
   {
@@ -99,7 +99,7 @@
     }
    ],
    "actions": [],
-   "hash": "1a305f9454f9674e",
+   "hash": "2e270b5a4a51c5e9",
    "demo": "demos/S4T_CRUSH.ogg"
   },
   {
@@ -145,7 +145,7 @@
     }
    ],
    "actions": [],
-   "hash": "f84698a99c083300",
+   "hash": "b9864f310d54bf17",
    "demo": "demos/S4T_COMB.ogg"
   },
   {
@@ -295,7 +295,7 @@
     }
    ],
    "actions": [],
-   "hash": "065774308a167153",
+   "hash": "9a37b483e85b4451",
    "demo": "demos/S4T_RING.ogg"
   },
   {
@@ -397,7 +397,7 @@
     }
    ],
    "actions": [],
-   "hash": "e20bc14ebaea1e16",
+   "hash": "0dcd15474ba8b208",
    "demo": "demos/S4T_SHIFT.ogg"
   },
   {
@@ -550,7 +550,7 @@
      "default": 0
     }
    ],
-   "hash": "978016ac7dd9525b",
+   "hash": "6f23c3b2723c79e3",
    "demo": "demos/S4T_DELAY.ogg"
   },
   {
@@ -645,7 +645,7 @@
      "default": 0
     }
    ],
-   "hash": "b60bc2fb22e103ed",
+   "hash": "8db7a89192b741db",
    "demo": "demos/S4T_CLOUD.ogg"
   },
   {
@@ -775,7 +775,7 @@
     }
    ],
    "actions": [],
-   "hash": "ecfa9d966c3007b0",
+   "hash": "3994c4a6fda88f77",
    "demo": "demos/S4T_SYNTH.ogg"
   },
   {
@@ -909,7 +909,7 @@
     }
    ],
    "actions": [],
-   "hash": "34355e929ef54e31",
+   "hash": "c666472208eed6b2",
    "demo": "demos/S4T_WAVE.ogg"
   },
   {
@@ -1048,7 +1048,7 @@
     }
    ],
    "actions": [],
-   "hash": "f9fd99bc653d50d7",
+   "hash": "c77e1b0872ef965c",
    "demo": "demos/S4T_FM.ogg"
   },
   {
@@ -1186,7 +1186,7 @@
     }
    ],
    "actions": [],
-   "hash": "e0c3a02bee1373d2",
+   "hash": "11559322d4984109",
    "demo": "demos/S4T_DRUM.ogg"
   },
   {
@@ -1265,7 +1265,7 @@
     }
    ],
    "actions": [],
-   "hash": "98373edfc65a7475"
+   "hash": "2b13b34b95d9bf00"
   }
  ]
 }

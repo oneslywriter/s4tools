@@ -232,6 +232,14 @@ Fed back into Live (`S4.follow.apply` on the imported save), every followed CC g
 - **TAPE LENGTH follows the tempo.** At 90 BPM it goes from 1 to 11 bars (4–44 beats), not 15. The knob runs from 1 bar to the 30 s a TAPE holds, here 11.25 bars, and rounds to whole bars: round(1 + x · (B − 1)) bars, B = 30 s in bars at the project tempo. That fits all 36 points at 90 BPM and the 8 of round 4 at 120 BPM (B = 15). A range of whole bars only (1 + round(10x)) misses 4 of the step edges.
 - **Macros map the same with routings.** UNIPOLAR, BIPOLAR or none, CC 0–127 sets −1 to +1 (CC 0, 32, 64, 96 gave −1, −0.496, 0.008, 0.512 on the UNIPOLAR ones). The routings were still there in the saved file.
 
+## A CC on a plugin's knob (2026-12-07)
+
+S4T PROBE on T2's COLOR slot (channel 2, knobs on CC 94-96), sent CCs from inside the S-4 through the MIDI bridge's virtual port as if over USB; the patch printed each value it got to the app's log.
+
+- **Linear over the range:** Rate (1-20 Hz) read 5.787 at CC 32, 10.575 at CC 64 and 20 at CC 127, min + (max - min) · CC / 127.
+- **Not rounded to a stepped choice:** Shape (three states) read 0.3307, 0.6614, 1.00787 and 2 at CC 21, 42, 64 and 127, (CC / 127) · 2. No CC lands exactly on the middle state, so a plugin must round; the pack's plugins do ([device/user-plugins](device/user-plugins/README.md#midi-ccs)).
+- **`curve` k is exponential, `step` is ignored:** Level (0-1, step 0.1, curve 2) read 0.2723 at CC 64 and 0.5533 at CC 96, (e^(2x) - 1) / (e^2 - 1) with x = CC / 127.
+
 ## Not verified on the S-4
 
 Nothing is left open from the sanity check (VERIFY to VERIFY6, 2026-10-16 to 2026-10-20).

@@ -231,16 +231,41 @@ class FX:
         p.connect(chainobj(p, flag, 0, 'sel 1'), 0, p.obj('s $0-release'), 0)
         p.connect(dec, 0, go, 0)
 
-    def _gated(self, receiver, init, minimum, maximum, stereo):
-        """The S-4's messages to `receiver` through the gate to inner(receiver); returns [r inner(receiver)]. A
-        value counts as set only if it is above the minimum, not the default and not 0: after a restart the S-4
-        restored a fresh pick's knobs as 0, Octave (minimum -2) included (2026-12-06)."""
+    @staticmethod
+    def _snap(fields):
+        """An [expr] that rounds a stepped knob to its steps, a stepped choice to one of its states; None for a
+        smooth knob. A CC or one of the S-4's modulators gives a plugin any value in between: CC 64 on a choice of
+        three arrived as 1.00787, CC 6 on a 0-1 knob with step 0.1 as 0.047 (measured 2026-12-07)."""
+        if 'states' in fields:
+            e = f'min(max(floor($f1 + 0.5), 0), {len(fields["states"]) - 1})'
+        elif fields.get('step'):
+            lo, hi, st = fields.get('min', 0), fields.get('max', 1), fields['step']
+            e = f'min(max({lo:g} + floor(($f1 - {lo:g}) / {st:g} + 0.5) * {st:g}, {lo:g}), {hi:g})'
+        else:
+            return None
+        return 'expr ' + e.replace(',', ' \\,')
+
+    def _gated(self, receiver, init, minimum, maximum, stereo, fields=None):
+        """The S-4's messages to `receiver` (rounded to the knob's steps, if it has any) through the gate to
+        inner(receiver); returns [r inner(receiver)]. A value counts as set only if it is above the minimum, not
+        the default and not 0: after a restart the S-4 restored a fresh pick's knobs as 0, Octave (minimum -2)
+        included (2026-12-06)."""
         p = self.p
         init_text = f'{init} {init}' if stereo else str(init)
         self._gate()
         inner = self.inner(receiver)
         eps = (maximum - minimum) * 1e-4 if maximum > minimum else 1e-4
-        t = chainobj(p, p.obj(f'r {receiver}'), 0, 't a a a b')
+        src = p.obj(f'r {receiver}')
+        snap = self._snap(fields or {})
+        if snap and stereo:  # "left right": each side rounded, then the pair again
+            u0, pk = p.obj('unpack f f'), p.obj('pack f f')
+            p.connect(src, 0, u0, 0)
+            p.connect(chainobj(p, u0, 1, snap), 0, pk, 1)
+            p.connect(chainobj(p, u0, 0, snap), 0, pk, 0)
+            src = pk
+        elif snap:
+            src = chainobj(p, src, 0, snap)
+        t = chainobj(p, src, 0, 't a a a b')
         p.connect(t, 3, p.obj('s $0-any'), 0)
         u = p.obj('unpack f f')
         p.connect(t, 2, u, 0)
@@ -273,14 +298,14 @@ class FX:
 
     def param(self, label, init, **fields):
         self.params += self.p.control('param', label, **fields)
-        r, u = self._gated(f'{label}_values', init, *self._range(fields), True), self.p.obj('unpack f f')
+        r, u = self._gated(f'{label}_values', init, *self._range(fields), True, fields), self.p.obj('unpack f f')
         self.p.connect(r, 0, u, 0)
         return u
 
     def scalar(self, label, init, **fields):
         """A control used as one value for both channels (a stepped choice, a phase): its [r] (after the gate)."""
         self.params += self.p.control('param', label, **fields)
-        return self._gated(label, init, *self._range(fields), False)
+        return self._gated(label, init, *self._range(fields), False, fields)
 
     def action(self, label, **fields):
         self.actions += self.p.control('action', label, **fields)
@@ -1795,7 +1820,7 @@ def steps():
     p.connect(swp, 0, beat, 0)
     per = p.obj('/ 4')
     p.connect(beat, 0, per, 0)
-    divs = chainobj(p, r['Div'], 0, 'sel 0 1 2 3')
+    divs = chainobj(p, r['Div'], 0, FX._snap({'states': [0] * 4}), 'sel 0 1 2 3')
     tdiv = p.obj('t b f')
     for i, d in enumerate((1, 2, 4, 8)):
         m = p.msg(str(d))
@@ -1835,7 +1860,7 @@ def steps():
     pos, nxt, md = p.obj('f 0'), p.obj('+ 1'), p.obj('mod 8')
     p.connect(met, 0, pos, 0)
     p.connect(pos, 0, nxt, 0)
-    p.connect(r['Length'], 0, md, 1)
+    p.connect(chainobj(p, r['Length'], 0, FX._snap({'min': 2, 'max': 16, 'step': 1})), 0, md, 1)
     p.connect(nxt, 0, md, 0)
     p.connect(md, 0, pos, 1)
     step = p.obj('t f f')
