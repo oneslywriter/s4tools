@@ -109,12 +109,12 @@
     let first = -1;
     for (let i = 0; i < 128; i++) {
       const sc = proj.scenes[i];
-      // a scene counts when a track has audio, came from the S-4, or uses TAPE / POLY / BYPASS (e.g. an
-      // empty TAPE to record on, live input through the effects)
-      if (!sc || !sc.tracks.some(t => t.sample || t.libRef || t.s4raw || (t.device && t.device !== 'DISC'))) continue;
+      // a scene counts when a track has audio, came from the S-4, or uses TAPE / POLY / BYPASS / a plugin (e.g.
+      // an empty TAPE to record on, live input through the effects)
+      if (!sc || !sc.tracks.some(t => t.sample || t.libRef || t.s4raw || (t.device && t.device !== 'DISC') || S4.s4p.users(t).length)) continue;
       if (first < 0) first = i;
       const tracks = [];
-      for (let t = 0; t < 4; t++) tracks.push(applyEx(await exportTrack(proj, sc.tracks[t], i, t, dir, files, warnings), sc.tracks[t]));
+      for (let t = 0; t < 4; t++) tracks.push(applyUser(applyEx(await exportTrack(proj, sc.tracks[t], i, t, dir, files, warnings), sc.tracks[t]), sc.tracks[t]));
       scenes[String(i)] = { tracks };
     }
     if (first < 0) throw new Error('Nothing to export yet: put a sample in a scene first');
@@ -183,6 +183,18 @@
     for (const [k, v] of Object.entries(tr.ex)) if (k !== 'mat') out[k] = clone(v);
     const mt = tr.ex.mat, m = out.material;
     if (mt && m) for (const dev of ['disc', 'tape']) if (mt[dev] && m[dev]) for (const [k, v] of Object.entries(mt[dev])) m[dev][k] = T(v ? 1 : 0);
+    return out;
+  }
+  // USER devices (user.js): tr.user = { slot: its `user` block } for each slot set to a plugin (the material's while
+  // tr.device is USER). The slot's own device keeps its block beside it, as the S-4 does. A modulator's is in tr.ex.
+  const USER_SEL = S4.user.SEL;
+  S4.s4p.users = tr => Object.entries(tr.user || {}).filter(([slot, b]) => b && (slot !== 'material' || tr.device === 'USER'));
+  function applyUser(out, tr) {
+    for (const [slot, b] of S4.s4p.users(tr || {})) {
+      const o = out[slot] && typeof out[slot] === 'object' ? out[slot] : (out[slot] = {});
+      o.selected = USER_SEL[slot];
+      if (Object.keys(b).length || o.user) o.user = clone(b); // (a USER slot without a plugin stays without a block)
+    }
     return out;
   }
   const POOL_MAX = 36;
@@ -272,11 +284,13 @@
 
   async function exportTrack(proj, tr, s, t, dir, files, warnings) {
     const out = tr.s4raw ? clone(tr.s4raw) : emptyTrack(s, t);
-    const unchanged = tr.s4raw && tr.s4in === mapped(tr);
+    // (a plugin taken out of an effect slot here changes the track too: the slot gets its device back)
+    const userGone = tr.s4raw && S4.user.SLOTS.some(slot => slot !== 'material' && tr.s4raw[slot] && tr.s4raw[slot].selected === USER_SEL[slot] && !(tr.user && tr.user[slot]));
+    const unchanged = tr.s4raw && tr.s4in === mapped(tr) && !userGone;
     const where = `scene ${S4.pad3(s + 1)} T${t + 1}`;
     const m = out.material || (out.material = { selected: 0, disc: disc(s, t) });
 
-    const usesSample = tr.sample && tr.device !== 'BYPASS';
+    const usesSample = tr.sample && tr.device !== 'BYPASS' && tr.device !== 'USER';
     if (usesSample && !(await S4.idb.get(tr.sample.id))) {
       warnings.push(`${where}: sample "${tr.sample.file}" is missing from this browser, the track was left as it was`);
       return out;
@@ -301,9 +315,9 @@
       if (!m.disc) m.disc = disc(s, t);
       if (m[key]) { delete m[key].sample_title; delete m[key].sample_path; }
     };
-    if (tr.device === 'BYPASS') {
-      // live input through the track's effects; any sample stays in Build only
-      m.selected = BYPASS.material;
+    if (tr.device === 'BYPASS' || tr.device === 'USER') {
+      // live input through the track's effects, or a plugin (its block: applyUser); any sample stays in Build only
+      m.selected = tr.device === 'USER' ? USER_SEL.material : BYPASS.material;
       if (!m.disc) m.disc = disc(s, t);
     } else if (tr.device === 'TAPE' && !tr.sample) noSample('tape', 1);
     else if (tr.device === 'POLY' && !tr.sample) noSample('poly', 2);
@@ -379,6 +393,8 @@
       await writeAudio(tr, `${dir}discs/scene${s + 1}_track${t + 1}.wav`, files, true, 0, false, warp ? await renderWarp(proj, tr) : null);
     } else if (tr.libRef && tr.s4raw) {
       // Sample lives in the S-4's library and was not available here: keep the reference as it was.
+    } else if (m.selected !== 0) {
+      m.selected = 0; // DISC again (from BYPASS or USER), still without a sample
     }
     // (a new track without a sample keeps the empty DISC it was made with)
 
@@ -386,16 +402,21 @@
     // a track made here gets the S-4's defaults written out, because an empty slot ({}) keeps the on / bypass
     // state of whatever scene played before it (measured, VERIFY2), so a scene would sound different
     // depending on the order scenes are played in. The defaults written out are transparent (VERIFY2).
+    // A slot keeps what else the S-4 stored in it (a plugin's block beside the device).
     for (const dev of Object.keys(DEVS)) {
       const e = tr.fx && tr.fx[dev], slot = DEVS[dev].slot;
       const warn = msg => warnings.push(`${where} ${S4.SLOT_LABEL[slot]}: ${msg}`);
+      const keep = o => Object.assign(out[slot] && typeof out[slot] === 'object' ? out[slot] : {}, o);
+      // a plugin there on the S-4, taken out here: the device again
+      const wasUser = tr.s4raw && tr.s4raw[slot] && tr.s4raw[slot].selected === USER_SEL[slot] && !(tr.user && tr.user[slot]);
       if (!e) {
         if (!tr.s4raw) out[slot] = fxOut(dev, { on: true, n: S4.params.defaults(DEVS[dev].params) }, null, warn);
+        else if (wasUser) out[slot] = keep(fxOut(dev, fxIn(dev, out[slot]) || { on: true, n: S4.params.defaults(DEVS[dev].params) }, out[slot], warn));
         continue;
       }
-      if (e.inN && !fxChanged(e)) continue;
+      if (e.inN && !fxChanged(e) && !wasUser) continue;
       const prev = out[slot] && out[slot][DEVS[dev].key] ? out[slot] : null;
-      out[slot] = fxOut(dev, e, prev, warn);
+      out[slot] = keep(fxOut(dev, e, prev, warn));
     }
     // Modulator slots likewise: an empty one takes over the previous scene's modulator (measured, VERIFY2),
     // so a track made here gets each slot's default modulator written out (Build's own, tr.ex, go on top).
@@ -460,7 +481,8 @@
   const DEVS = S4.params.DEV, MAT = S4.params.MAT;
   function fxIn(dev, block) {
     const m = DEVS[dev], d = block && block[m.key];
-    const bypassed = !!(block && block.selected);
+    // (a plugin in the slot isn't a bypass: the device is there beside it, as it was)
+    const bypassed = !!(block && block.selected) && block.selected !== USER_SEL[m.slot];
     if (!d && !bypassed) return null;
     const n = {}, md = {};
     for (const sp of m.params) {
@@ -591,10 +613,11 @@
   // Corrected from the stored S-4 entry, leaving alone what was changed here since. Returns true if it ran.
   S4.s4p.repair = function (tr, projKey) {
     const raw = tr && tr.s4raw;
-    if (!raw || tr.s4fix >= 3) return false;
+    if (!raw || tr.s4fix >= 4) return false;
     ctxKey = projKey || 'NONE';
     const wasSame = tr.s4in === mapped(tr);
     if (!(tr.s4fix >= 1)) repair1(tr, raw);
+    if (!(tr.s4fix >= 4)) repair4(tr, raw);
     // SPEED / PITCH as imported (only knowable while the track is unchanged)
     if (!tr.spIn && wasSame) tr.spIn = spKey(tr);
     // parameter modes, from the stored entry; a value changed here back then was in the default mode's units
@@ -609,10 +632,31 @@
         if (e.md[sp.key] && (!mode || mode.curve) && e.inN && e.n[sp.key] !== e.inN[sp.key]) delete e.md[sp.key];
       }
     }
-    tr.s4fix = 3;
+    tr.s4fix = 4;
     if (wasSame) tr.s4in = mapped(tr);
     return true;
   };
+  // Tracks imported before plugins were read: a plugin's slot came in as its device bypassed, a USER material as
+  // an empty DISC. Where that's still so, the plugin again.
+  function repair4(tr, raw) {
+    const m = raw.material || {};
+    if (m.selected === USER_SEL.material && tr.device === 'DISC' && !tr.sample && !tr.libRef) tr.device = 'USER';
+    for (const dev of Object.keys(DEVS)) {
+      const slot = DEVS[dev].slot, e = tr.fx && tr.fx[dev];
+      if (!raw[slot] || raw[slot].selected !== USER_SEL[slot] || !e || e.on || e.inOn) continue;
+      e.on = e.inOn = true;
+    }
+    userIn(tr, raw);
+  }
+  // the plugins a stored track has (user.js): its `user` blocks as they are
+  function userIn(tr, raw) {
+    for (const slot of S4.user.SLOTS) {
+      const b = raw[slot];
+      if (!b || b.selected !== USER_SEL[slot] || (tr.user && tr.user[slot])) continue;
+      if (slot === 'material' && tr.device !== 'USER') continue;
+      (tr.user = tr.user || {})[slot] = clone(b.user || {});
+    }
+  }
   function repair1(tr, raw) {
     for (const dev of Object.keys(DEVS)) {
       const blk = raw[DEVS[dev].slot], e = tr.fx && tr.fx[dev];
@@ -785,6 +829,8 @@
           }
         } else if (sel === BYPASS.material) {
           tr.device = 'BYPASS';
+        } else if (sel === USER_SEL.material) {
+          tr.device = 'USER';
         } else if (sel !== 1 && sel !== 2) {
           warnings.push(`${where}: material device #${sel} is not supported yet; it is kept as-is on export`);
         }
@@ -793,11 +839,12 @@
           const e = fxIn(dev, rt[DEVS[dev].slot]);
           if (e) (tr.fx = tr.fx || {})[dev] = e;
         }
+        userIn(tr, rt);
         for (const device of Object.keys(MAT)) {
           const o = mxIn(device, m[device.toLowerCase()]);
           if (o) { (tr.mx = tr.mx || {})[device] = o; (tr.mxIn = tr.mxIn || {})[device] = Object.assign({}, o); }
         }
-        tr.s4fix = 3;
+        tr.s4fix = 4;
         tr.spIn = spKey(tr);
         S4.s4p.snapshot(tr);
       }

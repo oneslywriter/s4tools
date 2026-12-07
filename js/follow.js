@@ -1,7 +1,7 @@
 'use strict';
 // Live follows Build's project: launching scene N from Live shows scene N's values as
 // the project stores them, converted to the CCs Live works in. Nothing is sent: the S-4 loads the scene
-// itself. Covered: the devices per slot (BYPASS material too), every effect value in its mode, effect bypass,
+// itself. Covered: the devices per slot (BYPASS material and USER devices too), every effect value in its mode, effect bypass,
 // the four modulators (type and values), the material values with measured curves (DISC SPEED / TEMPO /
 // START / LENGTH / OFFSET / GLIDE / SOS / DENSITY, TAPE SPEED / LENGTH / ROTATE / SOS, POLY PITCH / START /
 // LENGTH and envelope, LOOP, CURVE, VELOCITY, filter, LEVEL, XFADE), and the project's mutes and track play
@@ -34,6 +34,12 @@
     };
     // the modes the project sets, for Live's units (S4.ctl.spec): 'DEV.cc' and 'mod.TYPE.cc' -> mode
     cs.modes = {};
+    // USER devices: the plugin and each knob it stores, on the slot's CCs (user.js)
+    const U = S4.user, plugins = cs.plugins = cs.plugins || {};
+    const plug = (slot, block) => {
+      const id = plugins[slot] = U.idOf(block);
+      U.knobs(id, slot).forEach(c => { const x = U.value(block, c); put('USER', U.CC0[slot] + c.n - 1, U.toCC(c, x), x); });
+    };
     // material, on the curves its knobs show it with (S4.ctl.spec), so the CC and the shown value agree
     const dev = tr.device || 'DISC';
     cs.devices.material = dev;
@@ -42,12 +48,15 @@
     const at = (n, x) => { const sp = typeof x === 'number' && S4.ctl.spec(`p.${t}.material.${n}`); if (sp) put(dev, n, sp.curve.from(x), x); };
     const mx = (tr.mx && tr.mx[dev]) || {};
     (P.MAT[dev] || []).forEach(sp => at(sp.cc, mx[sp.key] != null ? mx[sp.key] : sp.def));
-    if (dev !== 'BYPASS') { at(LEVEL_CC[dev], S4.clamp(tr.lvl || 0, -100, 12)); at(53, (tr.xfade || 0) / 127); }
+    if (dev === 'USER') plug('material', (tr.user && tr.user.material) || {});
+    else if (dev !== 'BYPASS') { at(LEVEL_CC[dev], S4.clamp(tr.lvl || 0, -100, 12)); at(53, (tr.xfade || 0) / 127); }
     if (dev === 'DISC') { at(46, sv.speed); at(47, sv.tempo); at(48, sv.start); at(49, sv.length); }
     else if (dev === 'TAPE') { at(46, sv.speed); at(49, sv.length); }
     else if (dev === 'POLY') { at(46, sv.pitch); at(48, sv.start); at(49, sv.length); }
     // effects, as the hardware preview reads them (hwpreview.js wanted())
     for (const [name, d] of Object.entries(P.DEV)) {
+      const ub = tr.user && tr.user[d.slot];
+      if (ub) { cs.devices[d.slot] = 'USER'; plug(d.slot, ub); delete cs.bypass[d.slot]; continue; }
       const e = tr.fx && tr.fx[name];
       if (!e && tr.s4raw && tr.s4raw[d.slot] && Object.keys(tr.s4raw[d.slot]).length) continue; // imported before exact values
       cs.devices[d.slot] = name;
@@ -69,8 +78,18 @@
     // modulators
     for (let m = 0; m < 4; m++) {
       const blk = S4.s4p.peek(tr, 'modulator' + (m + 1)) || {};
-      const type = S4.mods.typeOf(blk, m), spec = P.MOD[type], vb = blk[spec.key] || {};
+      const type = S4.mods.typeOf(blk, m);
       cs.modTypes[m] = type;
+      if (type === 'USER') {
+        const ub = blk.user || {}, id = plugins['modulator' + (m + 1)] = U.idOf(ub);
+        U.knobs(id, 'mod').forEach(c => {
+          const n = S4.modCC(m, c.n - 1), x = U.value(ub, c);
+          cs.mods[n] = U.toCC(c, x);
+          exact[`mod.USER.${n}`] = x;
+        });
+        continue;
+      }
+      const spec = P.MOD[type], vb = blk[spec.key] || {};
       spec.params.forEach(sp => {
         const x = vb[sp.key], ms = P.inMode(sp, x && x.mode), n = S4.modCC(m, sp.cc);
         if (x && x.mode) cs.modes[`mod.${type}.${n}`] = x.mode;

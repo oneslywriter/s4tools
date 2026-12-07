@@ -315,7 +315,7 @@
   const barDur = () => (4 * 60) / proj().bpm;
 
   function startVoice(i, tr, when, offset) {
-    if (tr.device === 'BYPASS') return null; // live input on the S-4: nothing to play here
+    if (tr.device === 'BYPASS' || tr.device === 'USER') return null; // live input or a plugin on the S-4: nothing to play here
     const tm = A.timing(tr, proj().bpm);
     if (!tm) return null;
     if (tr.device === 'POLY') return { poly: true, tr, tm, next: when, hits: [] };
@@ -369,7 +369,7 @@
     if (!sc) return barDur();
     let bars = 1;
     sc.tracks.forEach(tr => {
-      if (!tr.sample || !A.bufs.has(tr.sample.id) || tr.device === 'POLY' || tr.device === 'BYPASS') return;
+      if (!tr.sample || !A.bufs.has(tr.sample.id) || tr.device === 'POLY' || tr.device === 'BYPASS' || tr.device === 'USER') return;
       const tm = A.timing(tr, proj().bpm);
       if (tm) bars = Math.max(bars, Math.ceil(tm.real / barDur() - 0.02));
     });
@@ -512,7 +512,7 @@
     if (A.playing) A.stop();
     A.stopHear();
     const sc = sceneAt(S4.cr.sel.scene), tr = sc && sc.tracks[i];
-    if (!tr || !tr.sample || tr.device === 'BYPASS') return;
+    if (!tr || !tr.sample || tr.device === 'BYPASS' || tr.device === 'USER') return;
     A.resume();
     S4.emit('audio-hear', S4.cr.sel.scene, i);
     A.need(tr.sample.id).then(() => {

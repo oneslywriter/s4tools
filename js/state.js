@@ -3,7 +3,7 @@
 // Every controllable thing has a string id; knobs, buttons, learned controls
 // and MIDI all go through S4.ctl.get / set / press.
 //
-//   p.<t>.<slot>.<cc>    device parameter on track t (0-3), channel t+1
+//   p.<t>.<slot>.<cc>    device parameter on track t (0-3), channel t+1 (a USER device's knob n: the slot's first CC + n - 1)
 //   mod.<t>.<cc>         modulator parameter (CC 14-45), channel t+1
 //   mix.<lvl|pan|fltr>.<t>, master.<main|comp>   channel 16
 //   macro.<1-8>          PERFORM macro, channel 15
@@ -19,6 +19,7 @@
         devices: { material: 'DISC', granular: 'MOSAIC', filter: 'RING', color: 'DEFORM', space: 'VAST' },
         // the S-4's default modulator per slot (manual)
         vals: {}, mods: {}, modTypes: ['RANDOM', 'RANDOM', 'WAVE', 'WAVE'], bypass: {},
+        plugins: {}, // a USER device's or modulator's plugin, by slot (see ctl.setUser)
         lvl: 96, pan: 64, fltr: 64, // LVL 96 = 0 dB
         mute: false, solo: false, s4muted: false, tplay: true, trec: false, mon: false,
       })),
@@ -44,18 +45,41 @@
 
   const ctl = S4.ctl = {};
 
+  // USER devices (user.js): the plugin Live takes to be in a slot, tr.plugins[slot or 'modulator1'-'modulator4'] = its
+  // id ('' for one s4tools doesn't know: plain CC knobs). Its knobs sit on the slot's own CCs.
+  const plugOf = (tr, key) => (tr.plugins && tr.plugins[key]) || '';
+  ctl.plugin = (t, key) => plugOf(st.tracks[t], key);
+  function userKnob(tr, slot, cc) {
+    const n = cc - S4.user.CC0[slot] + 1;
+    return n >= 1 && n <= 16 ? S4.user.liveKnobs(plugOf(tr, slot), slot).find(c => c.n === n) || null : null;
+  }
+  const userModKnob = (tr, m, cc) => S4.user.liveKnobs(plugOf(tr, 'modulator' + (m + 1)), 'mod').find(c => c.n === (cc - 14) % 8 + 1) || null;
+  // a knob as S4.DEVICES lists them; a generic one starts at 0, as the S-4 starts a knob it has no value for
+  const userParam = (c, cc) => ({ name: c.label, cc, bi: false, def: c.generic ? 0 : S4.user.toCC(c, S4.user.def(c)), level: /^level$/i.test(c.label), user: c });
+  // the parameter on a CC of a track's slot, whatever device it has (null: none there)
+  ctl.slotParam = function (t, slot, cc) {
+    const tr = st.tracks[t], dev = tr.devices[slot];
+    if (dev !== 'USER') return S4.param(dev, cc);
+    const c = userKnob(tr, slot, cc);
+    return c ? userParam(c, cc) : null;
+  };
+
   ctl.info = function (id) {
     const a = id.split('.');
     switch (a[0]) {
       case 'p': {
         const t = +a[1], slot = a[2], cc = +a[3];
-        const dev = st.tracks[t].devices[slot];
-        const p = S4.param(dev, cc) || { name: 'CC ' + cc, cc, bi: false, def: 0 };
+        const p = ctl.slotParam(t, slot, cc) || { name: 'CC ' + cc, cc, bi: false, def: 0 };
         return { kind: 'cont', ch: t + 1, cc, bi: p.bi, def: p.def, fmt: p.fmt, short: p.name, label: `T${t + 1} · ${S4.SLOT_LABEL[slot]} CC ${cc}`, p };
       }
       case 'mod': {
         const t = +a[1], cc = +a[2], m = Math.floor((cc - 14) / 8), i = (cc - 14) % 8;
-        const type = st.tracks[t].modTypes[m], name = S4.MOD_TYPES[type][i];
+        const type = st.tracks[t].modTypes[m];
+        if (type === 'USER') {
+          const c = userModKnob(st.tracks[t], m, cc), p = c ? userParam(c, cc) : { name: 'KNOB ' + (i + 1), def: 0 };
+          return { kind: 'cont', ch: t + 1, cc, bi: false, def: p.def, short: p.name, label: `T${t + 1} · MOD ${m + 1} ${p.name}`, p };
+        }
+        const name = S4.MOD_TYPES[type][i];
         const bi = S4.MOD_BI.has(name), sp = S4.params.MOD[type] && S4.params.MOD[type].params.find(x => x.cc === i);
         // the S-4's default for this modulator type (s4params.js), as the nearest CC
         return { kind: 'cont', ch: t + 1, cc, bi, def: sp ? S4.params.cc(sp, sp.def) : bi ? 64 : 0, short: name, label: `T${t + 1} · MOD ${m + 1} ${name}` };
@@ -94,7 +118,7 @@
       case 'p': {
         const tr = st.tracks[+a[1]], dev = tr.devices[a[2]], v = tr.vals[dev + '.' + a[3]];
         if (v != null) return v;
-        const p = S4.param(dev, +a[3]);
+        const p = ctl.slotParam(+a[1], a[2], +a[3]);
         return p ? p.def : 0;
       }
       case 'mod': {
@@ -153,12 +177,14 @@
     switch (a[0]) {
       case 'p': {
         const tr = st.tracks[+a[1]], dev = tr.devices[a[2]], cc = +a[3];
+        if (dev === 'USER') { const c = userKnob(tr, a[2], cc); return c && !c.generic ? S4.user.spec(c) : null; }
         if (a[2] === 'material') return dev === 'BYPASS' ? null : matSpec(tr, dev, cc);
         const sp = P.DEV[dev] && P.DEV[dev].params.find(s => s.cc === cc);
         return sp ? P.inMode(sp, (tr.modes || {})[dev + '.' + cc] || '') : null;
       }
       case 'mod': {
         const tr = st.tracks[+a[1]], cc = +a[2], m = Math.floor((cc - 14) / 8), type = tr.modTypes[m];
+        if (type === 'USER') { const c = userModKnob(tr, m, cc); return c && !c.generic ? S4.user.spec(c) : null; }
         const sp = P.MOD[type] && P.MOD[type].params.find(s => s.cc === (cc - 14) % 8);
         return sp ? P.inMode(sp, (tr.modes || {})[`mod.${type}.${cc}`] || '') : null;
       }
@@ -199,7 +225,7 @@
 
   ctl.format = function (id, v) {
     const sp = ctl.spec(id);
-    if (sp) { const x = ctl.exact(id, v); return S4.params.fmt(sp, x != null ? x : sp.curve.to(v)); }
+    if (sp) { const x = ctl.exact(id, v), y = x != null ? x : sp.curve.to(v); return sp.fmt ? sp.fmt(y) : S4.params.fmt(sp, y); }
     const i = ctl.info(id);
     return S4.fmtCC(v, i.bi, i.fmt);
   };
@@ -207,7 +233,7 @@
   ctl.parse = function (id, text) {
     const sp = ctl.spec(id);
     if (!sp) { const n = parseFloat(text); return Number.isFinite(n) ? S4.clamp(Math.round(n), 0, 127) : null; }
-    const v = S4.params.parse(sp, text);
+    const v = sp.parse ? sp.parse(text) : S4.params.parse(sp, text);
     return v == null ? null : S4.clamp(Math.round(sp.curve.from(v)), 0, 127);
   };
 
@@ -239,7 +265,7 @@
     if (ch >= 1 && ch <= 4) {
       const t = ch - 1, tr = st.tracks[t];
       if (cc >= 14 && cc <= 45) return `mod.${t}.${cc}`;
-      const slot = S4.SLOTS.find(s => S4.param(tr.devices[s.id], cc));
+      const slot = S4.SLOTS.find(s => ctl.slotParam(t, s.id, cc));
       return slot ? `p.${t}.${slot.id}.${cc}` : null;
     }
     if (ch === S4.CH_MIX) {
@@ -254,8 +280,9 @@
   // A CC that came back from the S-4 (sent by a controller on its TRS jacks, through the MIDI bridge): the S-4
   // has the value already, so Live only shows it.
   // The bridge also says which material each track has loaded (channel 14, CC 102-105 for tracks 1-4: 0 DISC,
-  // 1 TAPE, 2 POLY, 4 BYPASS; device/midi-bridge), ahead of that material's values.
-  const BRIDGE_MATERIAL = { 0: 'DISC', 1: 'TAPE', 2: 'POLY', 4: 'BYPASS' };
+  // 1 TAPE, 2 POLY, 4 BYPASS; device/midi-bridge), ahead of that material's values. 3 is USER (a plugin): Live keeps
+  // the plugin it last had there.
+  const BRIDGE_MATERIAL = { 0: 'DISC', 1: 'TAPE', 2: 'POLY', 3: 'USER', 4: 'BYPASS' };
   S4.on('s4-cc', (ch, cc, v) => {
     if (ch === 14 && cc >= 102 && cc <= 105) {
       if (BRIDGE_MATERIAL[v]) ctl.setDevice(cc - 102, 'material', BRIDGE_MATERIAL[v]);
@@ -354,7 +381,8 @@
 
   // ---------- device helpers ----------
   ctl.paramIds = function (t, slot) {
-    const dev = st.tracks[t].devices[slot];
+    const tr = st.tracks[t], dev = tr.devices[slot];
+    if (dev === 'USER') return S4.user.liveKnobs(plugOf(tr, slot), slot).map(c => `p.${t}.${slot}.${S4.user.CC0[slot] + c.n - 1}`);
     return S4.DEVICES[dev] ? S4.DEVICES[dev].params.map(p => `p.${t}.${slot}.${p.cc}`) : [];
   };
   ctl.modIds = (t, m) => [0, 1, 2, 3, 4, 5, 6, 7].map(i => `mod.${t}.${S4.modCC(m, i)}`);
@@ -367,6 +395,43 @@
     save();
     S4.emit('device', t, slot);
   };
+  // A plugin in a slot (Live's menu, the hardware preview): its knobs start at the plugin's own defaults, which is
+  // what an S4T plugin plays with when it is picked fresh. id: the pack's id, or '' for one s4tools doesn't know.
+  ctl.setUser = function (t, slot, id) {
+    const tr = st.tracks[t];
+    if (tr.devices[slot] === 'USER' && plugOf(tr, slot) === (id || '')) return;
+    delete tr.bypass[slot];
+    tr.devices[slot] = 'USER';
+    (tr.plugins = tr.plugins || {})[slot] = id || '';
+    for (let n = 1; n <= 16; n++) { const key = 'USER.' + (S4.user.CC0[slot] + n - 1); delete tr.vals[key]; forget(tr, key); }
+    save();
+    S4.emit('device', t, slot);
+  };
+  // a USER modulator in modulator slot m (0-3)
+  ctl.setModUser = function (t, m, id) {
+    const tr = st.tracks[t];
+    if (tr.modTypes[m] === 'USER' && plugOf(tr, 'modulator' + (m + 1)) === (id || '')) return;
+    tr.modTypes[m] = 'USER';
+    (tr.plugins = tr.plugins || {})['modulator' + (m + 1)] = id || '';
+    for (let k = 0; k < 8; k++) { const cc = S4.modCC(m, k); delete tr.mods[cc]; forget(tr, `mod.USER.${cc}`); }
+    save();
+    S4.emit('device', t);
+  };
+  // the exact value a knob had is gone: it shows its default (the plugin's own) exactly again
+  function forget(tr, key) {
+    if (!tr.exact) return;
+    if (tr.exactOnly) tr.exact[key] = exactDefault(tr, key);
+    else delete tr.exact[key];
+  }
+  // the default a key's knob shows exactly (a plugin's own), or undefined
+  function exactDefault(tr, key) {
+    const m = /^(?:mod\.)?USER\.(\d+)$/.exec(key);
+    if (!m) return undefined;
+    const cc = +m[1];
+    if (key.startsWith('mod.')) { const c = userModKnob(tr, Math.floor((cc - 14) / 8), cc); return c && !c.generic ? S4.user.def(c) : undefined; }
+    const slot = S4.user.SLOTS.find(s => cc >= S4.user.CC0[s] && cc < S4.user.CC0[s] + 16), c = slot && userKnob(tr, slot, cc);
+    return c && !c.generic ? S4.user.def(c) : undefined;
+  }
 
   ctl.reset = function (ids) {
     ids.forEach(id => ctl.set(id, ctl.info(id).def, { src: 'reset', force: true }));
@@ -384,18 +449,24 @@
   // BYPASS: the S-4 has no bypass CC, so zero the device's WET/LEVEL
   // parameter(s) and restore the previous values when switched back.
   ctl.isBypassed = (t, slot) => !!st.tracks[t].bypass[slot];
+  // the CCs switching a slot off zeroes: its device's WET / LEVEL, a plugin's Mix or Level knob
+  ctl.wetOf = function (t, slot) {
+    const tr = st.tracks[t], dev = tr.devices[slot];
+    if (dev !== 'USER') return S4.DEVICES[dev] ? S4.DEVICES[dev].wet : [];
+    return S4.user.knobs(plugOf(tr, slot), slot).filter(c => /^(mix|level)$/i.test(c.label)).map(c => S4.user.CC0[slot] + c.n - 1);
+  };
   ctl.toggleBypass = function (t, slot) {
-    const tr = st.tracks[t], dev = S4.DEVICES[tr.devices[slot]];
-    if (!dev) return;
+    const tr = st.tracks[t], wet = ctl.wetOf(t, slot);
+    if (!wet.length) return;
     if (tr.bypass[slot]) {
       const saved = tr.bypass[slot];
       delete tr.bypass[slot];
-      dev.wet.forEach(cc => ctl.set(`p.${t}.${slot}.${cc}`, saved[cc], { src: 'bypass', force: true }));
+      wet.forEach(cc => ctl.set(`p.${t}.${slot}.${cc}`, saved[cc], { src: 'bypass', force: true }));
     } else {
       const saved = {};
-      dev.wet.forEach(cc => { saved[cc] = ctl.get(`p.${t}.${slot}.${cc}`); });
+      wet.forEach(cc => { saved[cc] = ctl.get(`p.${t}.${slot}.${cc}`); });
       tr.bypass[slot] = saved;
-      dev.wet.forEach(cc => ctl.set(`p.${t}.${slot}.${cc}`, 0, { src: 'bypass', force: true }));
+      wet.forEach(cc => ctl.set(`p.${t}.${slot}.${cc}`, 0, { src: 'bypass', force: true }));
     }
     save();
     S4.emit('bypass', t, slot);
