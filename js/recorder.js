@@ -14,6 +14,7 @@
   const h = S4.h;
   const R = S4.rec = {
     on: false, armed: false, device: '',
+    level: 0, // the meter's level (peak, 0-1, falling 24 dB/s) while listening; Plugins' screens move with it
     settings: Object.assign({
       inId: null, thresh: -30, target: 'pc', hold: 2,
       mode: 'thresh', bars: 1, click: 'local', localOut: '', takeBars: 0,
@@ -89,6 +90,7 @@
     if (stream) stream.getTracks().forEach(t => t.stop());
     stream = null;
     ring = [];
+    R.level = 0;
     S4.emit('rec');
   };
 
@@ -305,7 +307,7 @@
   let last = 0;
   const pos = x => S4.clamp((20 * Math.log10(x || 1e-9) + 60) / 60, 0, 1); // -60..0 dBFS across the meter
   function draw(now) {
-    if (!R.on) { els.fills.forEach(f => { f.style.width = '0'; }); return; }
+    if (!R.on) { R.level = 0; els.fills.forEach(f => { f.style.width = '0'; }); return; }
     const dt = last ? (now - last) / 1000 : 0;
     last = now;
     for (let c = 0; c < 2; c++) {
@@ -315,6 +317,7 @@
       els.fills[c].classList.toggle('over', R.settings.mode === 'thresh' && shown[c] >= lin(R.settings.thresh));
       els.fills[c].classList.toggle('clip', shown[c] >= 0.999);
     }
+    R.level = Math.max(shown[0], shown[1]);
     if (take && !count) setStatus();
     requestAnimationFrame(draw);
   }

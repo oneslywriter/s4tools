@@ -1,10 +1,11 @@
 'use strict';
-// App shell: the header, the two views (Live: play the S-4; Build: make projects for it), keys, theme, startup.
+// App shell: the header, the three views (Live: play the S-4; Build: make projects for it; Plugins: put the plugin
+// pack on it), keys, theme, startup.
 (function (S4) {
   const h = S4.h;
-  const VIEWS = { live: 'Live', build: 'Build' };
+  const VIEWS = { live: 'Live', build: 'Build', plugins: 'Plugins' };
   const saved = S4.store.get('view', 'live');
-  const app = S4.app = { view: saved === 'build' || saved === 'creator' ? 'build' : 'live' };
+  const app = S4.app = { view: saved === 'creator' ? 'build' : Object.hasOwn(VIEWS, saved) ? saved : 'live' };
   const els = {};
 
   // Colour themes (css/themes.css): Black and White, the S-4's screen, and six more. The stored choice may be
@@ -56,7 +57,7 @@
     els.gear = h('button', { class: 'btn icon-only gear', onclick: () => S4.settings.open() }, S4.icon('gear'), els.conn);
     hdr.append(
       h('div', { class: 'brand', title: 's4tools for the Torso S-4' }, S4.icon('logo'), h('span', { class: 'wordmark' }, 's4tools')),
-      h('nav', { class: 'vtabs' }, tab('live'), tab('build')),
+      h('nav', { class: 'vtabs' }, Object.keys(VIEWS).map(tab)),
       els.liveTop = h('div', { class: 'lv-top only-live' }), // Live's scene and master (live.js)
       h('span', { class: 'sp' }),
       els.learn, els.maps,
@@ -80,22 +81,26 @@
   const renderMapCount = () => { els.mapCount.textContent = S4.listen.maps.length || ''; };
 
   function setView(v) {
+    if (!Object.hasOwn(VIEWS, v)) v = 'live';
     app.view = v;
     S4.store.set('view', v);
     document.body.dataset.view = v;
     document.querySelectorAll('.vtab').forEach(t => t.classList.toggle('on', t.dataset.view === v));
     document.getElementById('view-live').hidden = v !== 'live';
     document.getElementById('view-build').hidden = v !== 'build';
+    document.getElementById('view-plugins').hidden = v !== 'plugins';
     document.getElementById('subbar').hidden = v !== 'build';
     if (v !== 'live' && S4.listen.active) S4.listen.toggle(false);
     S4.closeMenu();
     S4.build.show(v === 'build');
+    S4.plugins.show(v === 'plugins');
   }
+  app.setView = setView;
 
   document.addEventListener('keydown', e => {
     const tag = document.activeElement && document.activeElement.tagName;
     if (/INPUT|TEXTAREA|SELECT/.test(tag) || document.querySelector('.modal-back') || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === ' ' && tag !== 'BUTTON') {
+    if (e.key === ' ' && tag !== 'BUTTON' && app.view !== 'plugins') {
       e.preventDefault();
       if (app.view === 'live') { S4.ctl.press('btn.play', true); S4.ctl.press('btn.play', false); }
       else S4.build.togglePlay();
@@ -110,6 +115,7 @@
     buildHeader();
     S4.live.mount(document.getElementById('view-live'), els.liveTop);
     S4.build.mount(document.getElementById('view-build'), document.getElementById('subbar'));
+    S4.plugins.mount(document.getElementById('view-plugins'));
     S4.on('listen', on => els.learn.classList.toggle('on', on));
     S4.on('mappings', renderMapCount);
     S4.on('midi-ports', renderConn);

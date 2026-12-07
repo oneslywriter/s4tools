@@ -91,6 +91,15 @@
     return dir;
   };
 
+  // The remembered drive top folder, only when this page may already edit it and it's there: no prompt, no picker,
+  // so it needs no click (Plugins checks the drive with it when the view opens). Null otherwise.
+  D.known = async function () {
+    if (!D.supported) return null;
+    const h = await stored('root');
+    try { if (!h || (await h.queryPermission({ mode: 'readwrite' })) !== 'granted') return null; } catch (e) { return null; }
+    return (await reachable(h)) ? h : null;
+  };
+
   // Write a built project (S4.s4p.build result) as <NAME>.s4project. Never overwrites: on a name
   // clash, onConflict(name) is asked for another name (default: a prompt); null cancels.
   D.write = async function (built, projectsDir, onConflict) {
