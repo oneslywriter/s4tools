@@ -17,7 +17,7 @@
   const els = {};
   const cards = new Map(); // id -> card: { p, el, tick, state, values, params (Float32Array: param1-16 for the picture), screen... }
   const ticked = new Set();
-  let shown = false, loaded = false, loading = null, failed = false;
+  let shown = false, loaded = false, loading = null;
   let busy = '';        // what is under way: '' | 'check' | 'install' | 'zip'
   let progress = '';    // "3 / 16" while installing
   let drive = null;     // the drive as S4.pack.status saw it last: { experimental, plugins, others }
@@ -36,11 +36,12 @@
       shown = on;
       if (on) {
         load();
+        renderBar();
         quietCheck();
       }
       screens.wake();
     },
-    // bring a plugin's card into view (the Plugins view open)
+    // bring a plugin's card into view, after S4.app.setView('plugins')
     reveal(id) {
       reveal = id;
       if (loaded) showCard();
@@ -59,7 +60,7 @@
     return h('section', { class: 'pg-top' },
       h('div', { class: 'pg-lead' },
         h('h1', { class: 'pg-title' }, 'Plugins for the S-4'),
-        els.lead = h('p', { class: 'pg-text' }, 'Instruments, effects and a modulator for the S-4, free (MIT licence). They run in its experimental mode, which Install turns on.')),
+        els.lead = h('p', { class: 'pg-text' }, 'Instruments, effects and a modulator for the S-4, free (MIT licence). They run in its experimental mode; the pack turns it on.')),
       h('ol', { class: 'pg-steps' },
         step('1', 'USB storage mode', 'Put the S-4 in USB storage mode and connect it to this computer.'),
         els.step2 = step('2', 'Install', ''),
@@ -85,7 +86,7 @@
     els.untick.hidden = !n;
     els.step2.querySelector('.pg-step-t').textContent = fs ? 'Install' : 'Download';
     els.step2.querySelector('.pg-step-d').textContent = fs ? 'Install below copies the plugins to the S-4\'s drive and turns on experimental mode.'
-      : 'Download the pack below. Copy what\'s in the zip to the top of the S-4\'s drive.';
+      : 'Download the pack below and copy it onto the S-4\'s drive.';
     renderStatus();
     renderDone();
   }
@@ -222,14 +223,12 @@
     els.groups.replaceChildren(h('p', { class: 'pg-wait' }, 'Loading the plugins…'));
     loading = P.load().then(() => {
       loaded = true;
-      failed = false;
       renderGroups();
       renderBar();
       renderStates();
       if (reveal) showCard();
     }).catch(e => {
       console.warn('Plugins:', e);
-      failed = true;
       els.groups.replaceChildren(h('p', { class: 'pg-wait' }, 'The plugin list didn\'t load. Check the connection, then ',
         h('button', { class: 'btn sm', onclick: () => load() }, 'Try again')));
     }).finally(() => { loading = null; });
@@ -241,7 +240,7 @@
     const by = k => P.list.filter(p => p.kind === k);
     const counts = GROUPS.map(g => by(g.kind).length);
     els.lead.textContent = `${counts.reduce((a, b) => a + b, 0)} plugins for the S-4, free (MIT licence): ${counts[0]} instrument${counts[0] === 1 ? '' : 's'}, `
-      + `${counts[1]} effect${counts[1] === 1 ? '' : 's'} and ${counts[2] === 1 ? 'a modulator' : counts[2] + ' modulators'}. They run in the S-4's experimental mode, which Install turns on.`;
+      + `${counts[1]} effect${counts[1] === 1 ? '' : 's'} and ${counts[2] === 1 ? 'a modulator' : counts[2] + ' modulators'}. They run in its experimental mode; the pack turns it on.`;
     for (const g of GROUPS) {
       const list = by(g.kind);
       if (!list.length) continue;
@@ -445,8 +444,13 @@
       try {
         if (!vs) vs = shader(gl.VERTEX_SHADER, VS);
         const body = c.src.replace(/^\s*#version[^\n]*\n/, '');
-        const missing = DECL.filter(([q, , n]) => !new RegExp(`\\b${q}\\s+\\w+\\s+${n}\\s*;`).test(body)).map(d => d.join(' ') + ';\n').join('');
-        const fs = shader(gl.FRAGMENT_SHADER, HEAD + missing + body);
+        // as written first; if that fails, again with what the S-4 provides and the shader doesn't declare
+        let fs;
+        try { fs = shader(gl.FRAGMENT_SHADER, HEAD + body); } catch (e) {
+          const missing = DECL.filter(([q, , n]) => !new RegExp(`\\b${q}\\s+\\w+\\s+${n}\\s*;`).test(body)).map(d => d.join(' ') + ';\n').join('');
+          if (!missing) throw e;
+          try { fs = shader(gl.FRAGMENT_SHADER, HEAD + missing + body); } catch (e2) { throw e; }
+        }
         const prog = gl.createProgram();
         gl.attachShader(prog, vs);
         gl.attachShader(prog, fs);
