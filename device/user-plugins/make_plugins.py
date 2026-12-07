@@ -1691,7 +1691,7 @@ def wave(voices=6):
         q.connect(osc(q, f2, base2, frac), 0, mix, 0)
         return mix
 
-    poly_synth(fx, k, voices, source)
+    poly_synth(fx, k, voices, source, gain=0.7)  # a three-note chord reached full scale at 1 (pdtest.py, 2026-12-06)
     return fx.finish()
 
 
@@ -1739,7 +1739,12 @@ def shift():
             p.connect(pos, 0, dl, 0)
             p.connect(win, 0, dl, 1)
             tap = chainobj(p, dl, 0, '+~ 1.5', f'delread4~ {line}')  # 1.5 ms: more than a 64-sample block
-            wnd = chainobj(p, pos, 0, '-~ 0.5', '*~ 0.5', 'cos~')
+            # a Hann window (the half-sine squared): the two taps' windows add up to exactly 1, so the shifter
+            # has no gain of its own and Feedback below 1 can't build up (the half-sine alone summed to 1.41)
+            half = chainobj(p, pos, 0, '-~ 0.5', '*~ 0.5', 'cos~')
+            wnd = p.obj('*~')
+            p.connect(half, 0, wnd, 0)
+            p.connect(half, 0, wnd, 1)
             g = p.obj('*~')
             p.connect(tap, 0, g, 0)
             p.connect(wnd, 0, g, 1)
