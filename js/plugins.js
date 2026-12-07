@@ -278,11 +278,11 @@
       glsl ? h('div', {
         class: 'pg-screen' + (c.listen ? ' has-demo' : ''), onclick: c.listen ? () => demo.toggle(c) : null,
         title: 'The plugin\'s own picture, as the S-4 shows it. Move its knobs below.' + (c.listen ? ' Click to listen.' : ''),
-      }, c.canvas = h('canvas'), c.listen) : null,
+      }, c.canvas = h('canvas')) : null,
       h('div', { class: 'pg-chead' },
         h('label', { class: 'pg-name', title: `Tick to install or download only the ticked plugins. On the drive: PLUGINS/${p.id}.torsoplugin` },
           c.tick, rest.length ? [h('span', { class: 'pg-maker' }, maker), ' ', rest.join(' ')] : maker),
-        h('span', { class: 'sp' }), glsl ? null : c.listen, c.state),
+        h('span', { class: 'sp' }), c.state, c.listen),
       h('p', { class: 'pg-about' }, p.about),
       knobs.length ? h('div', { class: 'pg-knobs' }, knobs.map(k => knob(c, k))) : null,
       p.actions.length ? h('div', { class: 'pg-acts' }, p.actions.map(a => h('span', { class: 'pg-act' },
