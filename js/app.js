@@ -52,7 +52,7 @@
     els.play._update();
     els.rec = S4.tbutton('btn.rec', [h('i', { class: 'dot rec' }), 'Rec'], { title: "The S-4's own recording of its main out (MAIN REC)" });
     els.tempo = h('span', { class: 'tempo', title: "The S-4's tempo, read from its MIDI clock while it plays" });
-    // the dot on the gear: green with the S-4 found and answering, yellow when something in Settings wants a look
+    // the dot on the gear: lit with the S-4 found and answering, a ring when something in Settings wants a look
     els.conn = h('i', { class: 'dot set-dot' });
     els.gear = h('button', { class: 'btn icon-only gear', onclick: () => S4.settings.open() }, S4.icon('gear'), els.conn);
     hdr.append(

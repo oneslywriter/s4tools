@@ -94,7 +94,7 @@
             e.currentTarget.parentElement.querySelectorAll('.swatch').forEach(b => b.classList.toggle('on', b === e.currentTarget));
           },
         }, h('span', { class: 'sw-in', 'data-theme': S4.theme.resolve(t.id) },
-          h('span', { class: 'sw-dots' }, [1, 2, 3, 4].map(n => h('i', { style: { background: `var(--t${n})` } }))),
+          h('span', { class: 'sw-mini' }, h('i', { class: 'sw-bar' }), h('i', { class: 'sw-acc' })), // a cell, its bar and the accent
           h('span', { class: 'sw-name' }, t.label)))));
       };
       const row = (title, desc, ctl) => h('div', { class: 'set-row' },

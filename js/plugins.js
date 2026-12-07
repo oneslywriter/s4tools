@@ -51,7 +51,10 @@
 
   // ---------- the top: what it is, the steps, Install ----------
   function top() {
-    const step = (n, title, text) => h('li', { class: 'pg-step' }, h('span', { class: 'pg-step-no' }, n), h('span', { class: 'pg-step-t' }, title), h('span', { class: 'pg-step-d' }, text));
+    // a step: its number and name in an outlined box, joined to the next by a line (Torso's device chain), what to do under it
+    const step = (n, title, text) => h('li', { class: 'pg-step' },
+      h('span', { class: 'pg-step-k' }, h('span', { class: 'pg-step-no' }, n), h('span', { class: 'pg-step-t' }, title)),
+      h('i', { class: 'pg-step-line' }), h('span', { class: 'pg-step-d' }, text));
     els.install = h('button', { class: 'btn primary', onclick: install }, S4.icon('export'), els.installLbl = h('span'));
     els.check = h('button', { class: 'btn', onclick: check, title: 'Read what the S-4\'s drive has: which plugins, and whether experimental mode is on' }, 'Check the S-4');
     els.zip = h('button', { class: 'btn', onclick: zip, title: 'The plugins and the experimental-mode file in a zip, to copy onto the S-4\'s drive by hand' }, S4.icon('export'), els.zipLbl = h('span'));

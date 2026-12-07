@@ -1468,7 +1468,9 @@
       const ink = tok('--ink'), bg = tok('--bg'), card = tok('--card'), mute = tok('--mute'), oa = tok('--on-accent'), ot = tok('--on-t');
       const c = {
         ink: ratio(ink, bg), mute: ratio(mute, card),
-        accent: Math.min(...['--learn', '--ok', '--err', '--rec', '--warn'].map(n => ratio(oa, tok(n)))),
+        // one accent per theme, and red for errors (css/themes.css): text sits on both as fills, and red is a text colour too
+        accent: Math.min(...['--accent', '--learn', '--ok', '--err'].map(n => ratio(oa, tok(n)))),
+        err: ratio(tok('--err'), card),
         onTrack: Math.min(...['--t1', '--t2', '--t3', '--t4'].map(n => ratio(ot, tok(n)))),
         trackOnCard: Math.min(...['--t1', '--t2', '--t3', '--t4'].map(n => ratio(tok(n), card))),
       };
@@ -1476,6 +1478,7 @@
       ok(c.ink >= 7, `${th}: text on the page`, c.ink);
       ok(c.mute >= 3, `${th}: muted labels`, c.mute);
       ok(c.accent >= 3, `${th}: text on accent fills`, c.accent);
+      ok(c.err >= 3, `${th}: red text on panels`, c.err);
       ok(c.onTrack >= 2.4, `${th}: numbers on track colours`, c.onTrack);
       ok(c.trackOnCard >= 2.2, `${th}: track colours on panels`, c.trackOnCard);
       ok(overflow().length === 0, `${th}: nothing overflows`, overflow());

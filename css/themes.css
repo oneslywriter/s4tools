@@ -1,26 +1,31 @@
 /* s4tools colours. Every colour in the app and the guide comes from these tokens. The page gets data-theme="<id>"
    before it is drawn (index.html, docs/guide.html); "system" picks Black or White from the OS. A theme also
    applies to any element carrying the attribute, so Settings can preview each one in place.
-   --t1..--t4 are the tracks, all in the ink colour (the tracks differ by the shapes of the S-4's track keys);
-   --on-t is text on a track colour, --on-accent text on --learn / --ok / --warn / --err / --rec fills; --scrim is
-   behind dialogs. */
+   Like the S-4's screen, a theme is greys and one colour: --accent marks what is live or chosen for MIDI (a
+   connected S-4, the scene playing, Learn, an armed recorder), as the S-4 marks its live scene in blue. --err is
+   only for errors. --track is the empty part of a value bar. --t1..--t4 are the tracks, all in the ink colour (the
+   tracks differ by the shapes of the S-4's track keys); --on-t is text on a track colour, --on-accent text on
+   --accent or --err; --scrim is behind dialogs. --ok, --learn and --warn are older names, kept for the rules that use
+   them. */
+:root, [data-theme] { --track: var(--rule2); --ok: var(--accent); --learn: var(--accent); --warn: var(--ink2); }
 
-/* Black: the S-4's screen. Its greys, its record red */
+/* Black: the S-4's screen, its colours measured from its own screenshots: black, #1a1a1a cells, #262626 rules,
+   #4b4b4b bar tracks, #d0d0d0 ink and the blue of its live scene */
 :root, [data-theme="black"] {
-  --bg: #121212; --card: #1a1a1a; --card2: #161616; --field: #222222; --sel: #2a2a2a;
-  --ink: #d0d0d0; --ink2: #b0b0b0; --mute: #8a8a8a; --faint: #555555; --rule: #262626; --rule2: #333333;
+  --bg: #000000; --card: #1a1a1a; --card2: #141414; --field: #222222; --sel: #262626;
+  --ink: #d0d0d0; --ink2: #b0b0b0; --mute: #8c8c8c; --faint: #4b4b4b; --rule: #262626; --rule2: #333333; --track: #4b4b4b;
   --t1: var(--ink); --t2: var(--ink); --t3: var(--ink); --t4: var(--ink); --on-t: var(--bg);
-  --ok: #26ae64; --warn: #d39621; --err: #e0553f; --rec: #c73a28; --learn: #3b8fd2; --on-accent: #121212;
-  --shadow: 0 14px 40px rgba(0, 0, 0, .6); --scrim: rgba(0, 0, 0, .6);
+  --accent: #2a8cd2; --err: #d9594c; --on-accent: #000000;
+  --shadow: 0 14px 40px rgba(0, 0, 0, .7); --scrim: rgba(0, 0, 0, .66);
   color-scheme: dark;
 }
 
-/* White: the screen's white theme (the white edition), its greys deepened enough to read */
+/* White: the screen's white theme (the white edition), its greys deepened enough to read, its blue too */
 [data-theme="white"] {
   --bg: #f0f0f0; --card: #f7f7f7; --card2: #f3f3f3; --field: #fcfcfc; --sel: #e1e1e1;
-  --ink: #383838; --ink2: #575757; --mute: #747474; --faint: #b4b4b4; --rule: #dddddd; --rule2: #ababab;
+  --ink: #383838; --ink2: #575757; --mute: #747474; --faint: #b4b4b4; --rule: #dddddd; --rule2: #ababab; --track: var(--rule2);
   --t1: var(--ink); --t2: var(--ink); --t3: var(--ink); --t4: var(--ink); --on-t: var(--bg);
-  --ok: #1c8a4e; --warn: #a8730f; --err: #c13826; --rec: #c73a28; --learn: #1f72b3; --on-accent: #ffffff;
+  --accent: #1f72b3; --err: #c13826; --on-accent: #ffffff;
   --shadow: 0 14px 40px rgba(0, 0, 0, .16); --scrim: rgba(0, 0, 0, .3);
   color-scheme: light;
 }
@@ -28,9 +33,9 @@
 /* Paper: warm off-white, ink lines */
 [data-theme="light"] {
   --bg: #f3efe6; --card: #fbf8f2; --card2: #f6f2e9; --field: #ffffff; --sel: #ebe4d4;
-  --ink: #1d1b18; --ink2: #4b463e; --mute: #857e72; --faint: #b3ab9c; --rule: #e0d9ca; --rule2: #cdc4b1;
+  --ink: #1d1b18; --ink2: #4b463e; --mute: #857e72; --faint: #b3ab9c; --rule: #e0d9ca; --rule2: #cdc4b1; --track: var(--rule2);
   --t1: var(--ink); --t2: var(--ink); --t3: var(--ink); --t4: var(--ink); --on-t: var(--bg);
-  --ok: #2c9a58; --warn: #b87d0f; --err: #d24a32; --rec: #e0452a; --learn: #3a64d8; --on-accent: #ffffff;
+  --accent: #3a64d8; --err: #d24a32; --on-accent: #ffffff;
   --shadow: 0 14px 40px rgba(60, 48, 30, .18); --scrim: rgba(40, 32, 20, .35);
   color-scheme: light;
 }
@@ -38,9 +43,9 @@
 /* Night: the paper theme after dark */
 [data-theme="dark"] {
   --bg: #191815; --card: #211f1b; --card2: #262420; --field: #1c1a17; --sel: #2f2c26;
-  --ink: #ece6da; --ink2: #c9c1b2; --mute: #8f887b; --faint: #5d574d; --rule: #322f29; --rule2: #443f37;
+  --ink: #ece6da; --ink2: #c9c1b2; --mute: #8f887b; --faint: #5d574d; --rule: #322f29; --rule2: #443f37; --track: var(--rule2);
   --t1: var(--ink); --t2: var(--ink); --t3: var(--ink); --t4: var(--ink); --on-t: var(--bg);
-  --ok: #4cc07c; --warn: #e2a73a; --err: #ee6a52; --rec: #f0553c; --learn: #7a9cff; --on-accent: #14120f;
+  --accent: #7a9cff; --err: #ee6a52; --on-accent: #14120f;
   --shadow: 0 14px 40px rgba(0, 0, 0, .5); --scrim: rgba(0, 0, 0, .55);
   color-scheme: dark;
 }
@@ -48,9 +53,9 @@
 /* Mono: shades of grey on near-black; colour only where it means something (record, errors, connected) */
 [data-theme="mono"] {
   --bg: #111111; --card: #191919; --card2: #1e1e1e; --field: #0c0c0c; --sel: #292929;
-  --ink: #ededed; --ink2: #c2c2c2; --mute: #8e8e8e; --faint: #5e5e5e; --rule: #282828; --rule2: #3a3a3a;
+  --ink: #ededed; --ink2: #c2c2c2; --mute: #8e8e8e; --faint: #5e5e5e; --rule: #282828; --rule2: #3a3a3a; --track: var(--rule2);
   --t1: var(--ink); --t2: var(--ink); --t3: var(--ink); --t4: var(--ink); --on-t: var(--bg);
-  --ok: #7cc99a; --warn: #d4c08e; --err: #ff6b5e; --rec: #ff5146; --learn: #dcdcdc; --on-accent: #111111;
+  --accent: #4a9fe0; --err: #ff6b5e; --on-accent: #111111;
   --shadow: 0 14px 40px rgba(0, 0, 0, .6); --scrim: rgba(0, 0, 0, .6);
   color-scheme: dark;
 }
@@ -58,9 +63,9 @@
 /* Chalk: shades of grey on white */
 [data-theme="chalk"] {
   --bg: #eeeeee; --card: #f8f8f8; --card2: #f2f2f2; --field: #ffffff; --sel: #e1e1e1;
-  --ink: #141414; --ink2: #424242; --mute: #767676; --faint: #a9a9a9; --rule: #dcdcdc; --rule2: #c4c4c4;
+  --ink: #141414; --ink2: #424242; --mute: #767676; --faint: #a9a9a9; --rule: #dcdcdc; --rule2: #c4c4c4; --track: var(--rule2);
   --t1: var(--ink); --t2: var(--ink); --t3: var(--ink); --t4: var(--ink); --on-t: var(--bg);
-  --ok: #2e8b57; --warn: #9a7414; --err: #c4392b; --rec: #d63a2b; --learn: #262626; --on-accent: #ffffff;
+  --accent: #1f72b3; --err: #c4392b; --on-accent: #ffffff;
   --shadow: 0 14px 40px rgba(0, 0, 0, .14); --scrim: rgba(0, 0, 0, .3);
   color-scheme: light;
 }
@@ -68,9 +73,9 @@
 /* Slate: cool blue-grey */
 [data-theme="slate"] {
   --bg: #12161c; --card: #19202a; --card2: #1d2531; --field: #0f141a; --sel: #243041;
-  --ink: #e6edf5; --ink2: #b7c3d1; --mute: #7d8a9a; --faint: #4c5868; --rule: #233040; --rule2: #314157;
+  --ink: #e6edf5; --ink2: #b7c3d1; --mute: #7d8a9a; --faint: #4c5868; --rule: #233040; --rule2: #314157; --track: var(--rule2);
   --t1: var(--ink); --t2: var(--ink); --t3: var(--ink); --t4: var(--ink); --on-t: var(--bg);
-  --ok: #5ad18b; --warn: #ffc857; --err: #ff6b6b; --rec: #ff5a5a; --learn: #6ea8fe; --on-accent: #0b1220;
+  --accent: #6ea8fe; --err: #ff6b6b; --on-accent: #0b1220;
   --shadow: 0 14px 40px rgba(0, 0, 0, .55); --scrim: rgba(4, 8, 14, .6);
   color-scheme: dark;
 }
@@ -78,9 +83,9 @@
 /* Meadow: soft green-white */
 [data-theme="meadow"] {
   --bg: #eef2ea; --card: #f8faf5; --card2: #f2f5ee; --field: #ffffff; --sel: #e0e8d8;
-  --ink: #18201a; --ink2: #3f4a41; --mute: #727e72; --faint: #a6b0a3; --rule: #d9e1d2; --rule2: #c2cdb9;
+  --ink: #18201a; --ink2: #3f4a41; --mute: #727e72; --faint: #a6b0a3; --rule: #d9e1d2; --rule2: #c2cdb9; --track: var(--rule2);
   --t1: var(--ink); --t2: var(--ink); --t3: var(--ink); --t4: var(--ink); --on-t: var(--bg);
-  --ok: #2f8f4e; --warn: #a16207; --err: #c2410c; --rec: #d4361f; --learn: #2563eb; --on-accent: #ffffff;
+  --accent: #2563eb; --err: #c2410c; --on-accent: #ffffff;
   --shadow: 0 14px 40px rgba(30, 50, 30, .16); --scrim: rgba(20, 35, 20, .32);
   color-scheme: light;
 }

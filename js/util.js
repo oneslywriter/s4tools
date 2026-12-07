@@ -88,8 +88,8 @@ window.S4 = window.S4 || {};
 
   // --- icons (inline SVG, stroke = currentColor) ---
   const I = {
-    // four tracks, four colours
-    logo: '<svg viewBox="0 0 18 18"><rect x="1" y="1" width="7" height="7" rx="2" fill="var(--t1)" stroke="none"/><rect x="10" y="1" width="7" height="7" rx="3.5" fill="var(--t2)" stroke="none"/><rect x="1" y="10" width="7" height="7" rx="3.5" fill="var(--t3)" stroke="none"/><rect x="10" y="10" width="7" height="7" rx="2" fill="var(--t4)" stroke="none"/></svg>',
+    // the S-4's four track keys, as on its front panel
+    logo: '<svg viewBox="0 0 20 20"><path d="M5 1.7L8.7 8.1H1.3Z"/><rect x="11.6" y="1.6" width="6.8" height="6.8" rx=".6"/><path d="M1.2 15L3.1 11.7H6.9L8.8 15L6.9 18.3H3.1Z"/><circle cx="15" cy="15" r="3.6"/></svg>',
     chev: '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
     play: '<svg viewBox="0 0 24 24"><path d="M8 5.5l11 6.5-11 6.5z" fill="currentColor" stroke="none"/></svg>',
     stop: '<svg viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5" fill="currentColor" stroke="none"/></svg>',

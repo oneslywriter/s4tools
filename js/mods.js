@@ -122,7 +122,7 @@
       e.stopPropagation();
       S4.menu(b, sp.modes.map(x => ({ label: x.label, value: x.id, checked: x.id === mode, hint: x.curve || x.unit ? 'other units' : null })), onPick);
     });
-    return h('span', null, b, ' ' + sp.label);
+    return h('span', null, sp.label + ' ', b);
   };
   const routeMode = [{ label: 'UNI', value: 1 }, { label: 'BI', value: 0 }];
   // One routing per row: target, amount, unipolar / bipolar, remove.

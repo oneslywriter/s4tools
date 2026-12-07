@@ -1052,7 +1052,7 @@
         renderInsp();
       });
     });
-    return h('span', null, b, ' ' + text);
+    return h('span', null, text + ' ', b);
   }
 
   // GRANULAR / FILTER / COLOR / SPACE: exact values in the S-4's own units (s4params.js). The hardware
@@ -1085,7 +1085,7 @@
     const b = h('button', { class: 'gridsel', title }, (items.find(x => x.value === cur) || { label: String(cur).toUpperCase() }).label);
     b.addEventListener('pointerdown', e => e.stopPropagation());
     b.addEventListener('click', e => { e.stopPropagation(); S4.menu(b, items.map(x => Object.assign({ checked: x.value === cur }, x)), v => { if (v !== cur) onPick(v); }); });
-    return h('span', null, b, ' ' + text);
+    return h('span', null, text + ' ', b);
   }
   const snapTo = (curve, v) => curve.to(curve.from(S4.clamp(v, -36, 36)));
   const modeChanged = () => { saveProj(); renderInsp(); };
@@ -1302,7 +1302,7 @@
         renderInsp();
       });
     });
-    return h('span', null, b, ' ' + sp.label);
+    return h('span', null, sp.label + ' ', b);
   }
   // further material parameters, tr.mx[device][key]; the S-4's default until set
   const mxGet = (tr, device, sp) => (tr.mx && tr.mx[device] && tr.mx[device][sp.key] != null ? tr.mx[device][sp.key] : sp.def);
