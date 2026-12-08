@@ -3,7 +3,7 @@
 Every push to `main` uploads the site to a web host over FTPS: [.github/workflows/deploy.yml](../.github/workflows/deploy.yml). It sends only what the site needs:
 - `index.html`, `css/` and `js/`;
 - `plugins/`, the plugin pack the Plugins view installs (its `pack.json` and each plugin's folder);
-- `docs/guide.html`, `docs/GUIDE.md` and `docs/ghost-clips.html`;
+- `docs/guide.html`, `docs/GUIDE.md`, `docs/ghost-clips.html` and `docs/privacy.html`, the privacy notice;
 - `docs/img/card.png`, the picture a shared link shows (see [The link picture](#the-link-picture));
 - `LICENSE`;
 - [htaccess](htaccess), uploaded as `.htaccess` (for Apache-style hosts);
@@ -36,7 +36,7 @@ In the repository, go to **Settings › Secrets and variables › Actions**. Und
 
 Only if the FTP account's home is **not** the site's folder: add a repository **variable** (not a secret) `FTP_DIR` with the site's folder as that account sees it, e.g. `/www/s4tools`. The safety check stops the upload if that folder holds anything that isn't part of s4tools.
 
-Optional: a secret `SITE_SNIPPET` holds HTML of your own, such as links to your website, that the deploy adds at the end of every page's body. It stays in the secret, so it never appears in the code. A script in it can place links in a page's header (`#hdr` in the app, `body > header` on the guide pages) and style them with the app's colours (`var(--ink)`, `var(--rule)`…). Without the secret, nothing is added.
+Optional: a secret `SITE_SNIPPET` holds HTML of your own, such as links to your website, that the deploy adds at the end of every page's body. It stays in the secret, so it never appears in the code. A script in it can place links in a page's header (`#hdr` in the app, `body > header` on the guide pages) and style them with the app's colours (`var(--ink)`, `var(--rule)`…). Without the secret, nothing is added. The privacy notice (`docs/privacy.html`) says the snippet only places a Ko-fi link, which loads nothing until it is clicked: keep it to plain links like that, or change the notice with it.
 
 ### 3. Run it
 
@@ -52,8 +52,8 @@ Push to `main`, or open **Actions › Deploy to the website › Run workflow**. 
 
 ## The link picture
 
-`docs/img/card.png` is the picture a shared link shows. The three pages name it, and themselves, by full `https://slywriter.net/s4tools/` addresses in their `<head>`: change those to serve the site elsewhere.
+`docs/img/card.png` is the picture a shared link shows. The four pages name it, and themselves, by full `https://slywriter.net/s4tools/` addresses in their `<head>`: change those to serve the site elsewhere.
 
-It is a screenshot of the app itself, 1200 × 630 and under 300 KB: the Plugins view in the Black theme, cut down to six cards' pictures and names (S4T SYNTH, FM, DRUM, TAPE, RING and VERB) under the app's mark, the name and one line, "Free browser tools and 16 plugins for the Torso S-4". Only s4tools' own artwork goes in it, never Torso's photos. The title and `og:title` of `index.html` and the three pages' `og:image:alt` say 16 too, so when the pack or the app's look changes, take the picture again and change those.
+It is a screenshot of the app itself, 1200 × 630 and under 300 KB: the Plugins view in the Black theme, cut down to six cards' pictures and names (S4T SYNTH, FM, DRUM, TAPE, RING and VERB) under the app's mark, the name and one line, "Free browser tools and 16 plugins for the Torso S-4". Only s4tools' own artwork goes in it, never Torso's photos. The title and `og:title` of `index.html` and the four pages' `og:image:alt` say 16 too, so when the pack or the app's look changes, take the picture again and change those.
 
 To take it, serve the repository (`python tools/devserver.py 8765 .`) and open the Plugins view in Chrome at 1200 × 630, in the Black theme. With the developer tools, hide everything but those six cards, and in each card everything but its picture and name. Set the cards in three columns, in that order, 8 px apart, with their names at 17 px. Above them, 40 px up, put the mark at 62 px square beside the name in Plex Mono Light at 50 px, and under that, 22 px down, the line in Plex Sans at 30 px in the second ink colour (`--ink2`). Keep 52 px left and right, centre it all top to bottom, and capture the page once every picture is drawing.

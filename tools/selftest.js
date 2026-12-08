@@ -1859,13 +1859,16 @@
     ok(pane && !pane.hidden && $('.modal .set-tab.on').dataset.tab === 'about', 'Settings opens on About');
     const hrefs = $$('a', pane).map(a => a.getAttribute('href'));
     for (const [what, re] of [['the source', /^https:\/\/github\.com\/oneslywriter\/s4tools$/], ['Report a problem', /^https:\/\/github\.com\/oneslywriter\/s4tools\/issues\/new$/],
-      ['the guide', /^docs\/guide\.html$/], ['the licence', /^LICENSE$/], ['Ko-fi', /^https:\/\/ko-fi\.com\/slywriter$/]]) ok(hrefs.some(x => re.test(x)), `About links ${what}`, hrefs);
+      ['the guide', /^docs\/guide\.html$/], ['the licence', /^LICENSE$/], ['Ko-fi', /^https:\/\/ko-fi\.com\/slywriter$/],
+      ['the privacy notice', /^docs\/privacy\.html$/]]) ok(hrefs.some(x => re.test(x)), `About links ${what}`, hrefs);
     ok($$('a', pane).every(a => a.target === '_blank' && /noopener/.test(a.rel)), 'each in a new tab');
     ok($$('a.btn', pane).some(a => a.textContent === 'Report a problem'), 'Report a problem, by name');
+    ok($$('a.btn', pane).some(a => a.textContent === 'Privacy' && a.getAttribute('href') === 'docs/privacy.html'), 'Privacy, by name, to docs/privacy.html');
     const txt = pane.textContent;
     ok(/not affiliated with or endorsed by Torso Electronics/.test(txt) && /no warranty \(MIT licence\)/.test(txt) && /experimental mode/.test(txt), 'unofficial, no warranty, and experimental mode', txt.slice(0, 300));
     ok($('.set-ver', pane).textContent === (S4.update.mine || 'dev'), 'the version this page runs', $('.set-ver', pane).textContent);
     ok((await fetch('LICENSE', { cache: 'no-store' })).ok, 'the licence is there to link to');
+    ok(/<h1>Privacy<\/h1>/.test(await (await fetch('docs/privacy.html', { cache: 'no-store' })).text()), 'the privacy notice is there to link to');
     ok(/^## 1\. Getting set up$/m.test(await (await fetch('docs/GUIDE.md', { cache: 'no-store' })).text()), 'the guide has the setting-up section the notice links to');
     ok(overflow().length === 0, 'About: nothing overflows', overflow());
     for (const th of THEMES) {
@@ -1913,6 +1916,7 @@
       const home = d.getElementById('view-home');
       ok(/Chrome or Edge on a computer/.test(home.textContent) && /USB/.test(home.textContent) && /listen/.test(home.textContent), 'it says what s4tools needs, and what works here');
       ok($$('a', home).some(a => a.getAttribute('href') === 'docs/guide.html'), 'it links the guide');
+      ok($$('a', home).some(a => a.getAttribute('href') === 'docs/privacy.html' && a.target === '_blank'), 'and the privacy notice, in a new tab');
       ok(w.location.hash === '' && $$('.vtab', d).length === 3, 'the views are still a tab away');
       // a phone's browser would ask to connect to MIDI devices over a page that says it needs a computer: Live asks
       await sleep(200);

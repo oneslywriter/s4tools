@@ -418,3 +418,5 @@ Torso Electronics doesn't support s4tools, so Torso's support can't help with it
 ---
 
 s4tools is free and open source under the MIT license. The source is on [GitHub](https://github.com/oneslywriter/s4tools).
+
+What s4tools keeps in this browser, and what the web server sees: the [privacy notice](https://slywriter.net/s4tools/docs/privacy.html).

@@ -11,6 +11,8 @@ Browser tools for the Torso S-4, and a pack of 16 plugins that run inside it. **
 
 **Unofficial, and without warranty.** s4tools is an independent project. It is not affiliated with Torso Electronics, which didn't make it, doesn't endorse it and doesn't support it. It comes as it is, with no warranty of any kind (MIT license): you use it, and anything it writes to your S-4, at your own risk. The plugins rely on the S-4's experimental mode, which Torso hasn't documented and may change in any OS update. Problems with s4tools go to [Help and problems](#help-and-problems), not to Torso.
 
+**Privacy.** s4tools sets no cookies, adds no analytics and needs no account: your work stays in your browser. The [privacy notice](https://slywriter.net/s4tools/docs/privacy.html) says what is kept where and what the web server sees.
+
 ![The Plugins view in s4tools: the four install steps, Install all 16 on the S-4, and the instrument cards with their live pictures, knobs and Listen buttons](docs/img/plugins-view.jpg)
 
 It is drawn like the S-4's own screen, in Black or White (or System, to follow your computer) or six other colour themes, with the four tracks in the shapes of its track keys. The [guide](docs/GUIDE.md) explains setup, each view, recording, building, plugins, and what to do when something goes wrong. [docs/FEATURES.md](docs/FEATURES.md) lists everything this project adds.

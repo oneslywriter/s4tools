@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>s4tools privacy notice: what stays in your browser</title>
+  <meta name="description" content="What s4tools keeps in your browser and what the web server receives. s4tools sets no cookies, adds no analytics or tracking, loads nothing from other sites and needs no account.">
+  <link rel="canonical" href="https://slywriter.net/s4tools/docs/privacy.html">
+  <!-- what a shared link shows -->
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="s4tools">
+  <meta property="og:title" content="s4tools privacy notice: what stays in your browser">
+  <meta property="og:description" content="What s4tools keeps in your browser and what the web server receives. s4tools sets no cookies, adds no analytics or tracking, loads nothing from other sites and needs no account.">
+  <meta property="og:url" content="https://slywriter.net/s4tools/docs/privacy.html">
+  <meta property="og:image" content="https://slywriter.net/s4tools/docs/img/card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="s4tools. Free browser tools and 16 plugins for the Torso S-4. Six plugin cards with the pictures they draw on the S-4's screen: S4T SYNTH, FM, DRUM, TAPE, RING and VERB.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Crect width=%2224%22 height=%2224%22 rx=%224%22 fill=%22%23d0d0d0%22/%3E%3Cg transform=%22translate(2 2)%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.8%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M5 1.7L8.7 8.1H1.3Z%22/%3E%3Crect x=%2211.6%22 y=%221.6%22 width=%226.8%22 height=%226.8%22 rx=%22.6%22/%3E%3Cpath d=%22M1.2 15L3.1 11.7H6.9L8.8 15L6.9 18.3H3.1Z%22/%3E%3Ccircle cx=%2215%22 cy=%2215%22 r=%223.6%22/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../css/fonts.css">
+  <link rel="stylesheet" href="../css/themes.css">
+  <script>
+    // the app's theme (Settings > Theme), before anything is drawn; "system" follows the OS: Black or White
+    (function () {
+      const apply = () => {
+        let t = 'system';
+        try { t = JSON.parse(localStorage.getItem('s4tools.theme') || '"system"'); } catch (e) { /* the default */ }
+        t = { s4black: 'black', s4white: 'white' }[t] || t; // the S-4 themes' earlier names
+        document.documentElement.dataset.theme = /^(black|white|light|dark|mono|chalk|slate|meadow)$/.test(t) ? t : matchMedia('(prefers-color-scheme: dark)').matches ? 'black' : 'white';
+      };
+      apply();
+      matchMedia('(prefers-color-scheme: dark)').addEventListener('change', apply);
+      addEventListener('storage', e => { if (e.key === 's4tools.theme') apply(); });
+    })();
+  </script>
+  <style>
+    /* The colours are the app's (css/themes.css); the type and shapes follow Torso's own pages, as in guide.html:
+       sentence-case headings at weight 500 with tight tracking, small mono labels, soft rounded panels without
+       strokes, links in the text colour. docs/DESIGN.md */
+    :root { --sans: 'IBM Plex Sans', ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif; --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink2); font: 16px/1.65 var(--sans); -webkit-font-smoothing: antialiased; }
+    header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 16px;
+      background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+    header a { color: var(--ink); text-decoration: none; white-space: nowrap; overflow-wrap: normal; } /* the published site adds a Ko-fi link here too */
+    .mark { display: inline-flex; align-items: center; gap: 10px; font: 300 19px var(--mono); letter-spacing: .02em; }
+    .mark .box { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 3px; background: var(--ink); }
+    .mark svg { height: 19px; fill: none; stroke: var(--bg); stroke-width: 1.7; stroke-linejoin: round; overflow: visible; }
+    .mark .pg { color: var(--mute); }
+    header .sp { flex: 1; }
+    header .open { padding: 7px 16px; border-radius: 8px; font-size: 14px; font-weight: 500; background: var(--accent); color: var(--on-accent); }
+    header .open:hover { opacity: .88; }
+    main { max-width: 760px; margin: 0 auto; padding: 40px 20px 96px; display: flex; flex-direction: column; gap: 40px; }
+    h1, h2 { color: var(--ink); font-weight: 500; text-wrap: balance; }
+    h1 { font-size: clamp(36px, 6vw, 52px); line-height: 1.05; letter-spacing: -.02em; margin: 24px 0 0; }
+    h2 { font-size: 26px; line-height: 1.2; letter-spacing: -.015em; margin: 0 0 10px; }
+    .lede { margin: 20px 0 0; font-size: 19px; line-height: 1.55; color: var(--ink); max-width: 62ch; }
+    p { margin: 10px 0; max-width: 68ch; }
+    a { color: var(--ink); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--ink) 35%, transparent); text-decoration-thickness: 1px; text-underline-offset: 3px; overflow-wrap: anywhere; }
+    a:hover { text-decoration-color: var(--ink); }
+    a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+    strong { font-weight: 600; color: var(--ink); }
+    code { font-family: var(--mono); font-size: .86em; padding: 1px 5px; border-radius: 4px; background: var(--card); overflow-wrap: anywhere; }
+    ul { margin: 8px 0; padding-left: 22px; }
+    li { margin: 4px 0; }
+    li::marker { color: var(--mute); }
+    /* the short version: one panel */
+    .short { margin: 0; padding: 18px 22px 18px 42px; border-radius: 20px; background: var(--card); color: var(--ink); }
+    .short li { margin: 3px 0; }
+    /* a small mono label beside each line, in a panel; stacked on a phone */
+    dl.rows { margin: 14px 0; padding: 6px 22px; border-radius: 20px; background: var(--card); }
+    dl.rows > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+    dl.rows > div:last-child { border-bottom: 0; }
+    dl.rows dt { padding-top: 3px; font: 400 12px/1.6 var(--mono); letter-spacing: .03em; text-transform: uppercase; color: var(--mute); }
+    dl.rows dd { margin: 0; min-width: 0; }
+    dl.rows dt small { display: block; font-size: 12px; text-transform: none; letter-spacing: 0; } /* the browser's own name for the store */
+    footer { border-top: 1px solid var(--rule); padding-top: 14px; color: var(--mute); font-size: 14px; }
+    footer p { margin: 4px 0; }
+    @media (max-width: 560px) {
+      main { gap: 34px; }
+      h2 { font-size: 23px; }
+      .lede { font-size: 18px; }
+      dl.rows { padding: 4px 18px; }
+      dl.rows > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+      .short { padding: 16px 18px 16px 36px; }
+      dl.rows dt small { display: inline; margin-left: 8px; }
+    }
+    /* room for the mark, the Ko-fi link and Open s4tools on one line */
+    @media (max-width: 420px) { .mark .pg { display: none; } }
+    @media (max-width: 360px) { .mark .nm { display: none; } }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="mark" href="../" title="Open s4tools" aria-label="s4tools">
+      <span class="box"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 1.7L8.7 8.1H1.3Z"/><rect x="11.6" y="1.6" width="6.8" height="6.8" rx=".6"/><path d="M1.2 15L3.1 11.7H6.9L8.8 15L6.9 18.3H3.1Z"/><circle cx="15" cy="15" r="3.6"/></svg></span>
+      <span class="nm">s4tools</span><span class="pg">privacy</span>
+    </a>
+    <span class="sp"></span>
+    <a class="open" href="../">Open s4tools</a>
+  </header>
+  <main>
+    <div>
+      <h1>Privacy</h1>
+      <p class="lede">s4tools runs in your browser. This is what it keeps, where, and what the web server sees.</p>
+    </div>
+
+    <section>
+      <h2>Who runs s4tools</h2>
+      <p>s4tools is an independent, unofficial project at slywriter.net, not made by Torso Electronics. Questions about this page go to <a href="https://github.com/oneslywriter/s4tools/issues" target="_blank" rel="noopener">GitHub issues</a>, which are public: don't put personal details in one.</p>
+    </section>
+
+    <section>
+      <h2>The short version</h2>
+      <ul class="short">
+        <li>No cookies.</li>
+        <li>s4tools adds no analytics or tracking.</li>
+        <li>Nothing loads from other sites: every file, the fonts too, comes from slywriter.net.</li>
+        <li>No account.</li>
+        <li>Everything you make stays in your browser, on your own computer and on your S-4.</li>
+        <li>Like any website, the web server logs each request, with your IP address and browser (<a href="#server">below</a>).</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>What stays in your browser</h2>
+      <p>s4tools keeps your settings and work in this browser's storage for slywriter.net. None of it goes to the web server or anyone else. It leaves the browser only when you send it: as a download, to the S-4 or to a USB stick.</p>
+      <dl class="rows">
+        <div><dt>Settings and work <small>localStorage</small></dt><dd>Settings, Live's knobs and layout, the Build project, control maps, and which view you used last (Live, Build or Plugins).</dd></div>
+        <div><dt>Samples and folders <small>IndexedDB</small></dt><dd>A whole copy of every sample you load into Build, and the folders you chose for the S-4 (a pointer to each folder, not its files). Opening the app creates this store; it stays empty until you load a sample or choose a folder.</dd></div>
+        <div><dt>This tab only <small>sessionStorage</small></dt><dd>Which connection notices you hid, until the tab closes.</dd></div>
+      </dl>
+      <p>That includes names from your computer (files, folders, devices) and the names you give projects, scenes and maps.</p>
+      <p>s4tools sets no expiry. In the app you can delete a control map. Build keeps the audio of every sample you have loaded, also ones you have since replaced or left in an earlier project, until you choose <strong>Project › Clear out unused samples</strong>. Clearing the site data for slywriter.net in your browser's settings removes all of it, and anything else slywriter.net keeps in your browser. Nothing in the app forgets the S-4 folders or resets every setting.</p>
+      <p>The browser may also clear it when the disk is nearly full, so it isn't a backup: use Build's <strong>Project › Back up for s4tools…</strong> and Live's <strong>Control maps › Save maps to a file</strong>.</p>
+    </section>
+
+    <section>
+      <h2>Permissions</h2>
+      <p>The browser asks first, and what passes through these stays between your browser, computer and S-4.</p>
+      <dl class="rows">
+        <div><dt>MIDI</dt><dd>To play the S-4 and hear your controllers. Asked when Live or Build opens, so on a computer usually as the app loads.</dd></div>
+        <div><dt>Microphone</dt><dd>For the recorder: the S-4's USB audio, or another input you pick. Choosing an audio input or output asks for it too, as the browser names them only after this permission.</dd></div>
+        <div><dt>Folders</dt><dd>Only folders you pick, usually the S-4's drive or a USB stick, with permission to change them.</dd></div>
+      </dl>
+      <p>The browser keeps your answers (for folders, Chrome asks again each visit unless you choose <strong>Allow on every visit</strong>) and remembers where you last picked a folder. Change them in its site settings for slywriter.net.</p>
+    </section>
+
+    <section id="server">
+      <h2>What the web server receives</h2>
+      <p>Like any web server, the one serving slywriter.net receives each request's IP address and time, the file asked for, your browser and operating system, your language preferences and the referrer (the page that led to it). The pages add nothing: no cookie, no identifier, nothing you made. The file asked for is the whole address up to any <code>#</code>, so tags that an ad adds to a link (after a <code>?</code>) reach the server too. The site has no ad or tracking script, so an ad network doesn't see what you do here.</p>
+      <ul>
+        <li>The app asks for <code>version.json</code> when it opens, every 5 minutes while its tab is visible and when you return to it, to check for updates. So these requests show roughly how long it stayed open.</li>
+        <li>Some requests show what you use: the Plugins view (each card's picture loads as it comes into view), a plugin demo, download or install, an Export to the S-4 with plugins, a stretch in Build, the guide or the ghost-clips page.</li>
+      </ul>
+      <!-- TODO (owner): check how long the host keeps the access logs, then put the period here in place of
+           "for as long as its settings say" (S4-TODO.md, release item 8). -->
+      <p>The web host keeps these requests in its access logs for as long as its settings say. s4tools' owner doesn't summarise or analyse the logs.</p>
+    </section>
+
+    <section>
+      <h2>Links to other sites</h2>
+      <p>Links to GitHub, Ko-fi, Torso's documentation and other sites load nothing until clicked, and from the app and the guide they open in a new tab. Those sites usually get only <code>https://slywriter.net/</code> as the referrer, and their own privacy policies apply.</p>
+    </section>
+
+    <section>
+      <h2>The Ko-fi link</h2>
+      <p>The published site adds a Ko-fi link to each page's header with a small script. It isn't on GitHub, but you can read it in the page's source. It only places the link: it stores nothing, and the link loads nothing until clicked.</p>
+    </section>
+
+    <section>
+      <h2>Changes</h2>
+      <p>Written on <time datetime="2026-12-08">2026-12-08</time>. Changes show on this page and in the <a href="https://github.com/oneslywriter/s4tools/commits/main/docs/privacy.html" target="_blank" rel="noopener">repository's history</a>.</p>
+    </section>
+
+    <footer>
+      <p>Part of <a href="../">s4tools</a>, an independent project, not affiliated with Torso Electronics.</p>
+    </footer>
+  </main>
+</body>
+</html>

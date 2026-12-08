@@ -90,7 +90,8 @@
         h('p', null, 'Look through the plugins and listen to them. The pack also downloads as a zip, to copy onto the S-4 from a computer.')),
       h('div', { class: 'home-btns' },
         h('button', { class: 'btn primary', onclick: () => setView('plugins') }, 'Plugins'),
-        h('a', { class: 'btn', href: GUIDE, target: '_blank', rel: 'noopener' }, 'Guide')),
+        h('a', { class: 'btn', href: GUIDE, target: '_blank', rel: 'noopener' }, 'Guide'),
+        h('a', { class: 'btn', href: 'docs/privacy.html', target: '_blank', rel: 'noopener' }, 'Privacy')),
       h('p', { class: 'home-small' }, 'A free, independent project. Torso Electronics didn\'t make it and doesn\'t support it.'))));
   }
 

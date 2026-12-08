@@ -90,6 +90,8 @@
               row('s4tools', 'Play the Torso S-4 from your computer, record it, build projects for it from your own samples, and put plugins on it.', null),
               row('Unofficial', 's4tools is free and unofficial. It is not affiliated with or endorsed by Torso Electronics, and it comes with no warranty (MIT licence). The plugins use the S-4\'s experimental mode, which Torso doesn\'t document.',
                 link('Licence', 'LICENSE')),
+              row('Privacy', 's4tools sets no cookies, adds no tracking and needs no account: your work stays in this browser. The notice says what the web server sees.',
+                link('Privacy', 'docs/privacy.html')),
               row('Help', 'The guide covers setting up and what to do when something goes wrong. If that doesn\'t help, report the problem on GitHub with the version below.',
                 h('div', { class: 'set-links' }, link('Guide', 'docs/guide.html'), link('Report a problem', REPO + '/issues/new'))),
               row('Version', ver === 'dev' ? 'This copy runs from the source, without a version.' : 'The version of s4tools this page runs.',

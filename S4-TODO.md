@@ -23,18 +23,21 @@ The release items of 2026-12-06 are done (see Done, 2026-12-07). It went out on 
 Found by the release audit (2026-12-08), for the owner (the Ko-fi link is now in the app's Settings › About, so the SITE_SNIPPET secret isn't needed for it; the author name in the history stays, decided 2026-12-08):
 
 3. **The repository's About:** the description predates the plugin pack. Mention the 16 plugins, and add topics (torso-s4, pure-data, web-midi, sampler, plugins).
-4. **A privacy notice** on the site: what the host logs and for how long, the version.json check every 5 minutes, no cookies, work kept in the browser's own storage. Needed before the access-log summary (To do 4).
-5. **The two Torso bug reports** (To do 1): send them now that the pack is public, with the small projects that show each.
-6. **A tagged release** of the advertised build, with the pack zip attached, so a report can name a version.
-7. **Branch protection on main:** every push to main goes straight to the site, with no checks. Require a pull request to merge into main.
-8. **Private vulnerability reporting:** turn it on in the repository's security settings. SECURITY.md sends reports there first, and asks for a contact in an issue while it is off.
+4. **The two Torso bug reports** (To do 1): send them now that the pack is public, with the small projects that show each.
+5. **A tagged release** of the advertised build, with the pack zip attached, so a report can name a version.
+6. **Branch protection on main:** every push to main goes straight to the site, with no checks. Require a pull request to merge into main.
+7. **Private vulnerability reporting:** turn it on in the repository's security settings. SECURITY.md sends reports there first, and asks for a contact in an issue while it is off.
+
+From the privacy notice (2026-12-08), for the owner:
+
+8. **How long the host keeps the access logs:** check it in the hosting account, or ask the host, then put the period into [docs/privacy.html](docs/privacy.html) in place of "for as long as its settings say" (a TODO comment marks the place). The notice doesn't say what the host itself does with the logs (statistics, security filtering): add that too if the host says. It says only that you don't summarise or analyse them, and its only contact is GitHub issues, which are public, so a visitor can't ask privately what the logs hold about them; a private contact or the host's name would give them a way.
+9. **SITE_SNIPPET:** keep it to the Ko-fi link, or remove it (Settings › About has the link now). The notice says the snippet only places that link, which loads nothing until it is clicked, so a script that fetches or stores anything would make it untrue. If you remove it, take the Ko-fi section out of the notice too.
 
 ### To do
 
 1. **The two Torso bug reports:** CLAP knobs get 0, and a pick ignores the declared defaults ([device/user-plugins](device/user-plugins/README.md)). They are what is left of the release plan of 2026-12-06 (free, since selling plugins now would earn next to nothing; in stages, newest risk last), which the merge of the whole branch on 2026-12-07 overtook (see Done).
 2. **Stored knobs that look like a fresh pick:** the pack's gate (`FX` in device/user-plugins/make_plugins.py) drops a project's stored values when every one is at its minimum, 0 or its default, so Mix stored at 0 with the rest at their defaults plays the default Mix, from Build's export too (plugins/README.md, known issues). The picks measured on 2026-12-06 gave every knob its minimum or 0, and no default that wasn't also 0. On the S-4, check a fresh pick, a pick restored after a restart and a swap; if none gives a default other than 0, drop the default test from `FX._gated` and regenerate the pack, which leaves only all-minimum-or-0 sets ambiguous.
 3. **Calibration round 6**, to finish the CC reference: the mixer's and Perform's own modulators, TAPE LENGTH on grids other than 1/1 and in FREE, and MAIN (not stored in a project: measure it from the audio with the recorder).
-4. **A summary of the site's access logs** (visitors, session lengths from the version.json checks, guide reads, Build's stretch use), once archived logs exist. Kept out of the repo.
 
 ### Keep in mind
 
@@ -46,6 +49,7 @@ Found by the release audit (2026-12-08), for the owner (the Ko-fi link is now in
 
 ## Done
 
+- **2026-12-08, a privacy notice** ([docs/privacy.html](docs/privacy.html)): what stays in the browser, the permissions, what the web server receives, links out and the Ko-fi link. Linked from Settings › About, the phone home page, the guide and the README, and deployed with the docs. The plan to summarise the access logs is dropped: they are not analysed.
 - **2026-12-07, main and the site:** `s4-experiments` went to main whole (pull request #5), not in the stages planned on 2026-12-06: the plugin pack and its guide, the format notes and the kit, the Plugins view, USER devices in Build and Live, and the tools that run on the S-4 over SSH and install nothing (threshold REC, the stick-projects test kit, the panel shim, which drives the app). The MIDI bridge and the auto-backup, which install services, were on main already. The deploy put the app with the Plugins view and the pack on the site; the device tools stay in the repository. The real-drive Install check was still open ([above](#release-what-is-left)).
 - **2026-12-07, the design pass** ([docs/DESIGN.md](docs/DESIGN.md)): the app takes the S-4 screen's measured colours (Black is its exact palette), one accent per theme plus a red for errors, lighter type, filled for on and a ring for off, and a new mark (the four track keys); the Plugins view draws its steps as a chain; the guide follows Torso's pages. The README picture and the demo video were made again from the new look. The video's stills are now 1920 x 1080 (they were 1254 x 620, stretched to fit), and the S-4's debug line no longer shows through while its screens fade in. tools/selftest.js: 1435 checks pass; the same 2 fail.
 - **2026-12-07, drum machine mode** tried on the S-4 and put back: one empty file turns it on, nothing on the system partition changes, and on OS 2.2.0 it changes nothing you can see ([docs/S4-DEVICE-MAP.md](docs/S4-DEVICE-MAP.md), §7).
