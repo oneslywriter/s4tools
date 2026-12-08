@@ -29,6 +29,7 @@ Nothing is installed. The files live in `/tmp/s4shim` (RAM), and the app is rest
 - **Screenshots.** The shim also wraps `SDL_GL_SwapWindow`. When asked, it reads the frame the app has just drawn with `glReadPixels` before the swap, and writes `/tmp/s4shim/screen.ppm`. That is 640 × 960, because the app draws the screen turned a quarter; upright it is 960 × 640. One frame is late by the time the read and write take. The app's xrun count didn't move over about 20 shots.
 - **Only the app.** The shim does nothing unless the process is `/usr/bin/S4`. It also takes `LD_PRELOAD` out of the environment at once, so the app's children start without it.
 - **Getting it into the app.** `S4-service` starts the app as `S4` through a PATH lookup and restarts it whenever it exits. `shimctl.sh start` stops S4-service and the app the way the Launcher's factory entry does. It then starts S4-service again with `/tmp/s4shim/bin` first on its PATH, where `S4` is a wrapper that preloads the shim.
+- **It needs the Launcher.** S4-service is started from the Launcher's factory entry (`/opt/launcher/apps/factory`), with its environment. Without that folder (a stock S-4, or after an OS update, which removes the Launcher) `start` and `stop` say so and stop nothing. The stock `S30s4` starts `/usr/bin/S4-service` too; with what environment, and whether it writes `/var/run/S4-service.pid`, isn't recorded. If S4-service isn't running 2 s after it's started again, `shimctl.sh` says so; a reboot brings the stock app back.
 - **Falling back.** If the last run with the shim lasted under 30 s (a crash, most likely), the wrapper writes `/tmp/s4shim/off` and starts the stock app. A broken shim therefore can't keep the app down. One kind of short run doesn't count: the app failing to get the display ("Could not set videomode on CRTC"), which happens for some seconds after a restart to the stock app too. Then the wrapper tries the shim again, up to 10 times (`retries`).
 - **Side effects of the restart.** An unsaved project is lost. `alsa_out` (USB audio to a computer) can quit during the xruns of the app's first half minute. Once the app has settled, `shimctl.sh` checks it in the background and runs the stock `S4-jack-utils start` if it's gone.
 
@@ -101,7 +102,7 @@ Tested on 2026-12-06 with S4T THRESH4 (item 40 of 43, four times) and S4T CAL4 (
 4. **SELECT knob** to the plugin, then **triangle (SELECT)**. The app logs "Loading PureData plugin /tmp/S-4/browser/PLUGINS/USER/NAME.torsoplugin/NAME.pd" (or a CLAP plugin) and shows the plugin's page.
 5. **If the slot already has a plugin,** USER stays and its page shows. **CLEAR + triangle** unloads it and opens the PATCH BROWSER for another.
 
-`plugin` checks the screen at each step. The menu's highlight bar is 56 pixels high (a browser's is 40), so a plugin's own picture can't pass for it. If the cursor doesn't move as expected, it presses on round to the type the slot had before letting go. In the browser it checks:
+`plugin` checks the screen at each step. The menu's highlight bar is 56 pixels high (a browser's is 40), so a plugin's own picture can't pass for it. If the cursor doesn't move as expected, or anything else stops it while the menu is open (no screenshot, Ctrl-C), it presses on round to the type the slot had before letting go, and says if it couldn't. Then letting go picks whatever is highlighted. In the browser it checks:
 
 - the title;
 - the path bar: its text ends at x = 200 for `PLUGINS/USER/` and further left for `PLUGINS/`;
@@ -236,6 +237,7 @@ Other `s4panel.py` commands:
 
 ## Not done yet
 
-- Projects and plugins that aren't S4T test ones (the guards in `load` and `plugin`).
+- Projects and plugins that aren't S4T test ones (the guards in `load` and `plugin`). `plugin` doesn't check which project is open: it changes the open one, whatever it is.
+- A stock S-4 without the Launcher (`shimctl.sh` refuses there, above).
 - Templates for K, Q and other characters not yet seen in a list (they read as `?`).
 - Keeping the shim across reboots. That would need an init script; not planned.
