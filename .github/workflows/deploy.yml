@@ -41,9 +41,10 @@ jobs:
       - name: Collect the site's files
         if: env.FTP_HOST != '' && env.FTP_USER != '' && env.LFTP_PASSWORD != ''
         run: |
-          mkdir -p site/docs
+          mkdir -p site/docs/img
           cp -r index.html css js plugins LICENSE site/
           cp docs/guide.html docs/GUIDE.md docs/ghost-clips.html site/docs/
+          cp docs/img/card.png site/docs/img/
           cp deploy/htaccess site/.htaccess
           # the version: in index.html (what a page is) and version.json (what the site has now; uploaded last)
           v="${GITHUB_SHA::12}"
