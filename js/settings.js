@@ -5,9 +5,9 @@
   const M = S4.midi;
 
   function statusText() {
-    if (M.status === 'unsupported') return ['This browser has no Web MIDI. Chrome, Edge or Opera on a computer have it.', 'err'];
-    if (M.status === 'denied') return ['This page may not use MIDI. Allow it in the browser\'s site settings, then press Try again.', 'err'];
-    if (M.status === 'init') return ['Asking for MIDI…', ''];
+    if (M.status === 'unsupported') return ['This browser has no Web MIDI. s4tools needs Chrome or Edge on a computer.', 'err'];
+    if (M.status === 'denied') return ['This page may not use MIDI. Allow it in the browser\'s site settings, then press Try again. In Firefox, use Chrome or Edge on a computer instead.', 'err'];
+    if (M.status === 'init') return [S4.app.midiLater ? 'MIDI starts when you open Live or Build.' : 'Asking for MIDI…', ''];
     if (M.connected() && M.answer === 'none') return ['The S-4 didn\'t reply to the last start / stop, so MIDI isn\'t getting through. Reloading the page reconnects. If that doesn\'t do it, make sure the S-4 isn\'t in USB storage mode, plug it in again, or restart the browser.', 'err'];
     const outs = M.outputs().filter(p => p.state === 'connected').length, ins = M.inputs().filter(p => p.state === 'connected').length;
     const ports = `${outs} MIDI output${outs === 1 ? '' : 's'} and ${ins} input${ins === 1 ? '' : 's'} here.`;
@@ -26,12 +26,16 @@
     { id: 'play', label: 'Scenes and transport' },
     { id: 'look', label: 'Theme' },
     { id: 'monitor', label: 'MIDI monitor' },
+    { id: 'about', label: 'About' },
   ];
+  const REPO = 'https://github.com/oneslywriter/s4tools';
+  const link = (label, href) => h('a', { class: 'btn sm', href, target: '_blank', rel: 'noopener' }, label);
 
   S4.settings = {
-    open() {
+    // want: the category to open on; the one last open when left out
+    open(want) {
       const body = h('div', { class: 'settings' });
-      let tab = S4.store.get('settingsTab', 'ports');
+      let tab = want || S4.store.get('settingsTab', 'ports');
       if (!TABS.some(t => t.id === tab)) tab = 'ports';
       const logEl = h('div', { class: 'mon-list' });
       const renderLog = () => {
@@ -81,9 +85,21 @@
             pane('monitor',
               h('div', { class: 'set-mon' },
                 h('div', { class: 'map-opts-head' }, h('span', { class: 'lbl' }, 'Every MIDI message s4tools sends and receives, newest first.'), h('span', { class: 'sp' }), S4.btn('Clear', () => { M.log.length = 0; renderLog(); }, 'sm')),
-                logEl)))));
+                logEl)),
+            pane('about',
+              row('s4tools', 'Play the Torso S-4 from your computer, record it, build projects for it from your own samples, and put plugins on it.', null),
+              row('Unofficial', 's4tools is free and unofficial. It is not affiliated with or endorsed by Torso Electronics, and it comes with no warranty (MIT licence). The plugins use the S-4\'s experimental mode, which Torso doesn\'t document.',
+                link('Licence', 'LICENSE')),
+              row('Help', 'The guide covers setting up and what to do when something goes wrong. If that doesn\'t help, report the problem on GitHub with the version below.',
+                h('div', { class: 'set-links' }, link('Guide', 'docs/guide.html'), link('Report a problem', REPO + '/issues/new'))),
+              row('Version', ver === 'dev' ? 'This copy runs from the source, without a version.' : 'The version of s4tools this page runs.',
+                h('span', { class: 'set-ver', title: 'Give this when you report a problem' }, ver)),
+              row('Source', 'The app, the plugins and the tools, on GitHub.', link('Source', REPO)),
+              row('Ko-fi', 'If it helps you.', link('Ko-fi', 'https://ko-fi.com/slywriter'))))));
         renderLog();
       };
+      // the version the deploy wrote into the page (js/update.js); "dev" in a copy run from the repo
+      const ver = (S4.update && S4.update.mine) || 'dev';
       // the inside of each swatch wears its own theme (data-theme), so it shows that theme's real colours
       const themePicker = () => {
         const cur = S4.theme.get();
