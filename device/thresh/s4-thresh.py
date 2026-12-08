@@ -31,6 +31,7 @@ import time
 REC_CH = 16                     # the S-4's transport channel (js/ccmap.js)
 NOTE = {'main': 36, 't1': 37, 't2': 38, 't3': 39, 't4': 40}
 APP_IN = (32, 0)                # VirMIDI 4-0: what the app opens as "f_midi" while the bridge runs
+STOP_SIGS = {signal.SIGINT, signal.SIGTERM, signal.SIGHUP}  # each ends the run through the cleanup
 
 # ---------- JACK ----------
 jack = C.CDLL('libjack.so.0')
@@ -139,7 +140,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--thresh', type=float, default=-30, help='dBFS (default -30)')
     ap.add_argument('--target', choices=sorted(NOTE), default='t1')
-    ap.add_argument('--hold', type=float, default=2, help='seconds of quiet that end the take (0: by hand)')
+    ap.add_argument('--hold', type=float, default=2,
+                    help="seconds of quiet that end the take (0: one take, ended at exit; don't stop it on the S-4)")
     ap.add_argument('--in', dest='ports', default='system:capture_1,system:capture_2')
     ap.add_argument('--dry-run', action='store_true', help="listen and log, don't press REC")
     ap.add_argument('--seconds', type=float, default=0, help='stop after this long (0: run until killed)')
@@ -254,19 +256,22 @@ def main():
     track = f'track{o.target[1:]}:'.encode()
     swaps = [(f's4-thresh:out_{i + 1}'.encode(), s, d) for i, s in enumerate(srcs) if dp
              for d in connections(client, s) if d.startswith(track)]
-    for out, s, d in swaps:
-        jack.jack_disconnect(client, s, d)
-        jack.jack_connect(client, out, d)
-        print(f'pre-roll: {d.decode()} now hears {s.decode()} {dp} periods ({dp * bs / sr * 1000:.1f} ms) late;'
-              f' if this is killed hard, reconnect them with jack_connect {s.decode()} {d.decode()}', flush=True)
-    if dp and not swaps:
-        print(f'pre-roll: none of {o.ports} feeds {track.decode()[:-1]}, so nothing is delayed', file=sys.stderr)
-
-    print(f'listening to {o.ports} at {sr} Hz, {bs} frames; threshold {o.thresh} dB -> REC {o.target}'
-          f'{" (dry run)" if o.dry_run else ""}', flush=True)
-
-    t_end = time.monotonic() + o.seconds if o.seconds else None
+    rec_on = False  # a REC tap went out and its second tap hasn't
+    # The finally puts the swaps back and ends a running take whatever stops the run, a print's BrokenPipeError
+    # included: when ssh without a terminal drops, nothing sends SIGHUP, and the next print fails.
     try:
+        for out, s, d in swaps:
+            jack.jack_disconnect(client, s, d)
+            jack.jack_connect(client, out, d)
+            print(f'pre-roll: {d.decode()} now hears {s.decode()} {dp} periods ({dp * bs / sr * 1000:.1f} ms) late;'
+                  f' if this is killed hard, reconnect them with jack_connect {s.decode()} {d.decode()}', flush=True)
+        if dp and not swaps:
+            print(f'pre-roll: none of {o.ports} feeds {track.decode()[:-1]}, so nothing is delayed', file=sys.stderr)
+
+        print(f'listening to {o.ports} at {sr} Hz, {bs} frames; threshold {o.thresh} dB -> REC {o.target}'
+              f'{" (dry run)" if o.dry_run else ""}', flush=True)
+
+        t_end = time.monotonic() + o.seconds if o.seconds else None
         while t_end is None or time.monotonic() < t_end:
             if not select.select([rfd], [], [], 0.5)[0]:
                 continue
@@ -274,7 +279,14 @@ def main():
                 lag = (jack.jack_frame_time(client) - st['fired_at']) / sr * 1000
                 what = 'start' if b == ord('F') else 'stop'
                 if seq:
-                    seq.tap(REC_CH, NOTE[o.target])
+                    # held until the tap and rec_on are both done: a signal between them would leave a note
+                    # without its note-off, or a started take that the exit doesn't end
+                    signal.pthread_sigmask(signal.SIG_BLOCK, STOP_SIGS)
+                    try:
+                        seq.tap(REC_CH, NOTE[o.target])
+                        rec_on = what == 'start'
+                    finally:
+                        signal.pthread_sigmask(signal.SIG_UNBLOCK, STOP_SIGS)
                 print(f'{what}: REC {o.target}{" (not sent: dry run)" if not seq else ""}, '
                       f'{lag:.1f} ms after the period that crossed', flush=True)
                 if what == 'stop':
@@ -290,14 +302,16 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        for sig in STOP_SIGS:  # a second Ctrl-C or kill can't cut this short
+            signal.signal(sig, signal.SIG_IGN)
         for out, s, d in swaps:       # put the track's own input back first
             jack.jack_disconnect(client, out, d)
             jack.jack_connect(client, s, d)
-    jack.jack_deactivate(client)
-    jack.jack_client_close(client)
-    if st['taking'] and seq:  # don't leave the S-4 recording
-        seq.tap(REC_CH, NOTE[o.target])
-        print(f'stop: REC {o.target}, at exit')
+        jack.jack_deactivate(client)
+        jack.jack_client_close(client)
+        if rec_on:  # don't leave the S-4 recording
+            seq.tap(REC_CH, NOTE[o.target])
+            print(f'stop: REC {o.target}, at exit')
     if o.keep and kp['on']:  # still taking when time ran out
         write_keep(kept(), ring, post, kp, ring_n, sr)
         print(f'kept the input so far in {kept()}: the crossing period starts at {ring_n / sr:.4f} s')
