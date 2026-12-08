@@ -983,12 +983,17 @@
     const bk = downloads.pop();
     ok(bk && /\.zip$/.test(bk.name), 'backup zip', bk && bk.name);
     if (bk) {
-      const used = S4.cr.proj.scenes.filter(Boolean).length, name = S4.cr.proj.name;
+      // a backup holds the scenes with something in them, as build.js's isEmpty sees it: not the empty ones that
+      // selecting a pad, New or Clear leave behind
+      const inUse = sc => sc && sc.tracks.some(t => t.sample || t.libRef || (t.device && t.device !== 'DISC') || S4.s4p.users(t).length);
+      const scenesOf = f => S4.cr.proj.scenes.map((sc, k) => (f(sc) ? k : -1)).filter(k => k >= 0).join();
+      const used = scenesOf(inUse), name = S4.cr.proj.name, before = S4.cr.proj;
       pickQueue.push([new File([bk.blob], bk.name)]);
       $$('#subbar .btn')[0].click(); pick('Import a project zip');
-      for (let k = 0; k < 100 && S4.cr.proj.name !== name; k++) await sleep(100);
+      // the name comes back the same, so wait for the imported project itself
+      for (let k = 0; k < 100 && S4.cr.proj === before; k++) await sleep(100);
       await sleep(300);
-      ok(S4.cr.proj.name === name && S4.cr.proj.scenes.filter(Boolean).length === used, 'backup imports back', [S4.cr.proj.name, S4.cr.proj.scenes.filter(Boolean).length, used]);
+      ok(S4.cr.proj !== before && S4.cr.proj.name === name && scenesOf(Boolean) === used, 'backup imports back', [S4.cr.proj.name, scenesOf(Boolean), used]);
     }
   });
 
@@ -1346,6 +1351,11 @@
       && Math.abs(U.fromCC(level, 64) - 0.2723) < 0.0005 && Math.abs(U.fromCC(level, 96) - 0.5533) < 0.0005
       && U.toCC(level, U.fromCC(level, 96)) === 96 && U.toCC(shape, 1) === 64 && U.toCC(rate, 20) === 127,
     'a CC onto a plugin knob maps as the S-4 does', [U.fromCC(rate, 64), U.fromCC(shape, 64), U.fromCC(level, 64), U.toCC(level, U.fromCC(level, 96))]);
+    // a synth in SPACE (an imported project can have one): knobs 11-16 would be CC 120-125, MIDI's channel-mode
+    // messages, so nothing sends them; Build still edits all 16
+    const synthCCs = U.knobs('S4T_SYNTH', 'space').map(c => U.CC0.space + c.n - 1);
+    ok(synthCCs.length === 10 && Math.max(...synthCCs) === 119 && U.liveKnobs('S4T_SYNTH', 'space').length === 10 && U.allKnobs('S4T_SYNTH', 'space').length === 16,
+      'a synth in SPACE: no knob on CC 120 or above', [synthCCs, U.allKnobs('S4T_SYNTH', 'space').length]);
     // each knob of a USER slot sends the slot's CC: first CC + n - 1, on the track's channel
     const sends = (t, ids, ccOf, what) => {
       take();

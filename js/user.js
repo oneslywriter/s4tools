@@ -15,6 +15,10 @@
   const isMod = slot => slot === 'mod' || /^modulator/.test(slot);
   U.nKnobs = slot => (isMod(slot) ? 8 : 16);
   U.nActions = slot => (isMod(slot) ? 3 : 8);
+  // the knobs s4tools sends: CC 120-127 are MIDI's channel-mode messages (All Sound Off, Reset All Controllers,
+  // Local Control, All Notes Off...), so SPACE keeps knobs 1-10 (CC 110-119). What the S-4 does with CC 120-125 is
+  // not measured.
+  U.nLive = slot => (isMod(slot) ? 8 : Math.min(16, 120 - U.CC0[slot]));
   const r6 = x => Math.round(x * 1e6) / 1e6;
 
   // the plugin a block names: its pack id, or the folder name of one the pack doesn't have ('' for none)
@@ -35,22 +39,22 @@
   U.isItem = v => typeof v === 'string' && v.startsWith('USER:');
 
   // A plugin's knobs, knob 1 first: { n, label, min, max, default, unit, step, states } (the pack's control with n,
-  // its knob number). [] for a plugin the pack doesn't know.
-  U.knobs = (id, slot) => {
+  // its knob number). [] for a plugin the pack doesn't know. U.allKnobs: every one, for Build's editor (the project
+  // stores them all). U.knobs: the ones on a CC s4tools sends (U.nLive of them), for the preview, Live and the rest.
+  U.allKnobs = (id, slot) => {
     const p = U.plugin(id);
     if (!p) return [];
     return p.params.filter(c => c.index < U.nKnobs(slot)).map(c => Object.assign({ n: c.index + 1 }, c)).sort((a, b) => a.n - b.n);
   };
+  U.knobs = (id, slot) => U.allKnobs(id, slot).filter(c => c.n <= U.nLive(slot));
   U.actions = (id, slot) => {
     const p = U.plugin(id);
     if (!p) return [];
     return (p.actions || []).filter(a => a.index < U.nActions(slot)).map(a => Object.assign({ n: a.index + 1 }, a)).sort((a, b) => a.n - b.n);
   };
-  // Live's knobs for a slot: the plugin's, or for one s4tools doesn't know, all of them as plain CC values
-  U.liveKnobs = (id, slot) => {
-    const k = U.knobs(id, slot);
-    return k.length ? k : Array.from({ length: U.nKnobs(slot) }, (_, i) => ({ n: i + 1, label: 'KNOB ' + (i + 1), generic: true }));
-  };
+  // Live's knobs for a slot: the plugin's, or for one s4tools doesn't know, U.nLive of them as plain CC values
+  U.liveKnobs = (id, slot) => (U.allKnobs(id, slot).length ? U.knobs(id, slot)
+    : Array.from({ length: U.nLive(slot) }, (_, i) => ({ n: i + 1, label: 'KNOB ' + (i + 1), generic: true })));
 
   // ---- a knob's values ----
   U.range = c => S4.pack.range(c);
@@ -150,7 +154,7 @@
   // ---- Build's editor for a USER device or modulator ----
   // o: { slot, peek() -> the block (read fresh: editing may copy it), edit() -> the block to change, changed() }.
   // The plugin's knobs as S4.knob models ([] for a plugin the pack doesn't know):
-  U.models = o => U.knobs(U.idOf(o.peek()), o.slot).map(c => U.model(c, () => U.value(o.peek(), c), v => { U.setValue(o.edit(), c, v); o.changed(); }));
+  U.models = o => U.allKnobs(U.idOf(o.peek()), o.slot).map(c => U.model(c, () => U.value(o.peek(), c), v => { U.setValue(o.edit(), c, v); o.changed(); }));
   // The plugin's knobs and buttons (actions), editable; for a plugin the pack doesn't know, the values its block
   // stores, which go back unchanged. o.models: the knobs' models, if made already. Returns the elements to show.
   U.editor = function (o) {

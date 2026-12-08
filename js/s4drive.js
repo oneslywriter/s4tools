@@ -73,14 +73,22 @@
   };
 
   // The S-4 drive's top folder (it holds PROJECTS, SAMPLES and PLUGINS), for installing plugins: the remembered one
-  // (asking for permission if needed) or a new pick, which must look like the drive. Null if cancelled.
+  // (asking for permission if needed) or a new pick, which must look like the drive. Null if cancelled. Never the
+  // PROJECTS folder: plugins and the experimental-mode file written there don't reach the S-4.
+  const isProjects = dir => /^projects$/i.test(dir.name);
   D.root = async function () {
     let h = await stored('root');
+    if (h && isProjects(h)) h = null; // remembered before PROJECTS was refused here
     if (h && !(await allowed(h, 'readwrite'))) h = null;
     if (h && !(await reachable(h))) h = null;
     if (h) return h;
     S4.toast('Choose the S-4 drive itself (the one with PROJECTS and SAMPLES), then let Chrome edit files there');
     const dir = await window.showDirectoryPicker({ id: 's4-drive', mode: 'readwrite' });
+    // a folder with PROJECTS in it is the drive, even with a NAME.s4project left at its top
+    if (!(await exists(dir, 'PROJECTS')) && (isProjects(dir) || await hasProjects(dir))) {
+      S4.toast(`"${dir.name}" holds S-4 projects: it's the PROJECTS folder. For plugins, choose the drive itself (the folder with PROJECTS and SAMPLES in it) and try again`, 'err');
+      return null;
+    }
     const looks = await exists(dir, 'PROJECTS') || await exists(dir, 'SAMPLES') || await exists(dir, 'PLUGINS');
     if (!looks && !confirm(`"${dir.name}" does not look like the S-4's drive (no PROJECTS, SAMPLES or PLUGINS folder). Use it anyway?`)) return null;
     await S4.idb.handle.put('root', dir);
@@ -96,7 +104,7 @@
   D.known = async function () {
     if (!D.supported) return null;
     const h = await stored('root');
-    try { if (!h || (await h.queryPermission({ mode: 'readwrite' })) !== 'granted') return null; } catch (e) { return null; }
+    try { if (!h || isProjects(h) || (await h.queryPermission({ mode: 'readwrite' })) !== 'granted') return null; } catch (e) { return null; }
     return (await reachable(h)) ? h : null;
   };
 

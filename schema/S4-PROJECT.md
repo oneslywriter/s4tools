@@ -184,22 +184,28 @@ One track of a scene (four per scene, T1-T4).
 | Field | On the S-4 | Values | Description |
 |---|---|---|---|
 | `track.material` | | object | MATERIAL slot: the sound source. The S-4 keeps the blocks of devices used before next to the active one. Samples are not inherited from the scene before: an empty track is silent (VERIFY2). |
-| `track.material.selected` |  | `0`, `1`, `2`, `4` | Active material: 0 = DISC, 1 = TAPE, 2 = POLY, 4 = BYPASS (live input through the track's effects). Experimental mode only (device/user-plugins/README.md): 3 = USER (a plugin). Outside it the S-4 loads the device but the track passes the sound dry (2026-12-05). |
+| `track.material.selected` |  | `0`, `1`, `2`, `3`, `4` | Active material: 0 = DISC, 1 = TAPE, 2 = POLY, 4 = BYPASS (live input through the track's effects). Experimental mode only (device/user-plugins/README.md): 3 = USER (a plugin, key `user`). Outside it the S-4 loads the device but the track passes the sound dry (2026-12-05). |
 | `track.material.disc` | | see [disc](#disc) |  |
 | `track.material.tape` | | see [tape](#tape) |  |
 | `track.material.poly` | | see [poly](#poly) |  |
+| `track.material.user` | | see [user](#user) | The plugin, when `selected` is USER: it plays from MIDI notes. |
 | `track.granular` | | object | GRANULAR slot (MOSAIC). Empty ({}): the S-4 keeps the previous scene's on / bypass state for this slot and resets the values to its defaults (VERIFY2); the app writes every slot out in full for that reason. A bypassed device keeps its settings. |
-| `track.granular.selected` |  | `0`, `2` | 0 = MOSAIC on, 2 = BYPASS (measured on the S-4). Experimental mode only (device/user-plugins/README.md): 1 = USER. Outside it the S-4 loads the device but the track passes the sound dry (2026-12-05). |
+| `track.granular.selected` |  | `0`, `1`, `2` | 0 = MOSAIC on, 2 = BYPASS (measured on the S-4). Experimental mode only (device/user-plugins/README.md): 1 = USER (key `user`). Outside it the S-4 loads the device but the track passes the sound dry (2026-12-05). |
 | `track.granular.mosaic` | | see [mosaic](#mosaic) |  |
+| `track.granular.user` | | see [user](#user) | The plugin, when `selected` is USER. |
 | `track.filter` | | object | FILTER slot (RING). Empty ({}): the S-4 keeps the previous scene's on / bypass state for this slot and resets the values to its defaults (VERIFY2); the app writes every slot out in full for that reason. A bypassed device keeps its settings. |
-| `track.filter.selected` |  | `0`, `3` | 0 = RING on, 3 = BYPASS (measured on the S-4). Experimental mode only (device/user-plugins/README.md): 1 = MODES (key `modes`, a modal resonator), 2 = USER. Outside it the S-4 loads the device but the track passes the sound dry (2026-12-05). |
+| `track.filter.selected` |  | `0`, `1`, `2`, `3` | 0 = RING on, 3 = BYPASS (measured on the S-4). Experimental mode only (device/user-plugins/README.md): 1 = MODES (key `modes`, a modal resonator), 2 = USER (key `user`). Outside it the S-4 loads the device but the track passes the sound dry (2026-12-05). |
 | `track.filter.ring` | | see [ring](#ring) |  |
+| `track.filter.modes` | | object | MODES, a modal resonator (FILTER `selected` 1). Experimental mode only. Its values are not mapped: s4tools keeps the block as the S-4 stored it, and an empty block loads (the S4T HIDDEN test project, device/user-plugins/README.md). |
+| `track.filter.user` | | see [user](#user) | The plugin, when `selected` is USER. |
 | `track.color` | | object | COLOR slot (DEFORM). Empty ({}): the S-4 keeps the previous scene's on / bypass state for this slot and resets the values to its defaults (VERIFY2); the app writes every slot out in full for that reason. A bypassed device keeps its settings. |
-| `track.color.selected` |  | `0`, `2` | 0 = DEFORM on, 2 = BYPASS (measured on the S-4). Experimental mode only (device/user-plugins/README.md): 1 = USER. Outside it the S-4 loads the device but the track passes the sound dry (2026-12-05). |
+| `track.color.selected` |  | `0`, `1`, `2` | 0 = DEFORM on, 2 = BYPASS (measured on the S-4). Experimental mode only (device/user-plugins/README.md): 1 = USER (key `user`). Outside it the S-4 loads the device but the track passes the sound dry (2026-12-05). |
 | `track.color.deform` | | see [deform](#deform) |  |
+| `track.color.user` | | see [user](#user) | The plugin, when `selected` is USER. |
 | `track.space` | | object | SPACE slot (VAST). Empty ({}): the S-4 keeps the previous scene's on / bypass state for this slot and resets the values to its defaults (VERIFY2); the app writes every slot out in full for that reason. A bypassed device keeps its settings. |
-| `track.space.selected` |  | `0`, `2` | 0 = VAST on, 2 = BYPASS (measured on the S-4). Experimental mode only (device/user-plugins/README.md): 1 = USER. Outside it the S-4 loads the device but the track passes the sound dry (2026-12-05). |
+| `track.space.selected` |  | `0`, `1`, `2` | 0 = VAST on, 2 = BYPASS (measured on the S-4). Experimental mode only (device/user-plugins/README.md): 1 = USER (key `user`). Outside it the S-4 loads the device but the track passes the sound dry (2026-12-05). |
 | `track.space.vast` | | see [vast](#vast) |  |
+| `track.space.user` | | see [user](#user) | The plugin, when `selected` is USER. |
 | `track.modulator1` | | see [modulator](#modulator) | MOD 1. Empty ({}): the previous scene's modulator is carried over (and saved into this scene; VERIFY2). Default types per slot: RANDOM, RANDOM, WAVE, WAVE. |
 | `track.modulator2` | | see [modulator](#modulator) | MOD 2. Empty ({}): the previous scene's modulator is carried over (and saved into this scene; VERIFY2). Default types per slot: RANDOM, RANDOM, WAVE, WAVE. |
 | `track.modulator3` | | see [modulator](#modulator) | MOD 3. Empty ({}): the previous scene's modulator is carried over (and saved into this scene; VERIFY2). Default types per slot: RANDOM, RANDOM, WAVE, WAVE. |
@@ -490,11 +496,13 @@ A modulator slot (track MOD 1-4, a mix modulator or a perform modulator).
 
 | Field | On the S-4 | Values | Description |
 |---|---|---|---|
-| `modulator.selected` |  | `0`, `1`, `2`, `4` | The type in this slot: 0 = WAVE, 1 = RANDOM, 2 = FOLLOW, 4 = ADSR. Missing: the slot's default type. The S-4 may keep an earlier type's block next to the active one. Experimental mode only (device/user-plugins/README.md): 3 = BLEND (key `blend`), 5 = USER. Outside it the S-4 makes nothing of a 3 (measured). |
+| `modulator.selected` |  | `0`, `1`, `2`, `3`, `4`, `5` | The type in this slot: 0 = WAVE, 1 = RANDOM, 2 = FOLLOW, 4 = ADSR. Missing: the slot's default type. The S-4 may keep an earlier type's block next to the active one. Experimental mode only (device/user-plugins/README.md): 3 = BLEND (key `blend`), 5 = USER (key `user`). Outside it the S-4 makes nothing of a 3 (measured). |
 | `modulator.wave` | | see [wave](#wave) |  |
 | `modulator.random` | | see [random](#random) |  |
 | `modulator.follow` | | see [follow](#follow) |  |
 | `modulator.adsr` | | see [adsr](#adsr) |  |
+| `modulator.blend` | | object | BLEND (modulator `selected` 3). Experimental mode only. Its values are not mapped: s4tools keeps the block as the S-4 stored it, and an empty block loads (the S4T HIDDEN test project, device/user-plugins/README.md). |
+| `modulator.user` | | see [user_mod](#user_mod) | The plugin, when `selected` is USER: its output is what its patch sends to dac~. |
 
 ## wave
 
@@ -574,6 +582,76 @@ ADSR modulator values (the S-4's defaults where missing). x-cc is n in cc = 14 +
 | `adsr.release_curve` | **REL CURVE**<br>CC 6 | number -1 to 1 ±<br>default `0` | Release curve, -1 to +1. |
 | `adsr.spread` | **SPREAD**<br>CC 7 | number -1 to 1 ±<br>default `0` | Stereo spread, -1 to +1. |
 
+## user
+
+A MATERIAL, GRANULAR, FILTER, COLOR or SPACE slot set to USER (experimental mode; device/user-plugins/README.md): the plugin's folder and the values of its knobs (param1-param16) and buttons (action1-action8). A knob with no stored value starts at its minimum, not at the default the plugin declares.
+
+| Field | On the S-4 | Values | Description |
+|---|---|---|---|
+| `user.plugin_path` |  | string | The plugin's folder: /data/PLUGINS/<NAME>.torsoplugin or /tmp/S-4/browser/PLUGINS/USER/<NAME>.torsoplugin. A path to the .pd itself, or the bare folder name, is "Plugin not found". |
+| `user.param1` | | see [user_param](#user_param) | Knob 1 (the plugin's control with index 0). |
+| `user.param2` | | see [user_param](#user_param) | Knob 2 (the plugin's control with index 1). |
+| `user.param3` | | see [user_param](#user_param) | Knob 3 (the plugin's control with index 2). |
+| `user.param4` | | see [user_param](#user_param) | Knob 4 (the plugin's control with index 3). |
+| `user.param5` | | see [user_param](#user_param) | Knob 5 (the plugin's control with index 4). |
+| `user.param6` | | see [user_param](#user_param) | Knob 6 (the plugin's control with index 5). |
+| `user.param7` | | see [user_param](#user_param) | Knob 7 (the plugin's control with index 6). |
+| `user.param8` | | see [user_param](#user_param) | Knob 8 (the plugin's control with index 7). |
+| `user.param9` | | see [user_param](#user_param) | Knob 9 (the plugin's control with index 8). |
+| `user.param10` | | see [user_param](#user_param) | Knob 10 (the plugin's control with index 9). |
+| `user.param11` | | see [user_param](#user_param) | Knob 11 (the plugin's control with index 10). |
+| `user.param12` | | see [user_param](#user_param) | Knob 12 (the plugin's control with index 11). |
+| `user.param13` | | see [user_param](#user_param) | Knob 13 (the plugin's control with index 12). |
+| `user.param14` | | see [user_param](#user_param) | Knob 14 (the plugin's control with index 13). |
+| `user.param15` | | see [user_param](#user_param) | Knob 15 (the plugin's control with index 14). |
+| `user.param16` | | see [user_param](#user_param) | Knob 16 (the plugin's control with index 15). |
+| `user.action1` | | see [user_action](#user_action) | Button 1 (the plugin's action with index 0). |
+| `user.action2` | | see [user_action](#user_action) | Button 2 (the plugin's action with index 1). |
+| `user.action3` | | see [user_action](#user_action) | Button 3 (the plugin's action with index 2). |
+| `user.action4` | | see [user_action](#user_action) | Button 4 (the plugin's action with index 3). |
+| `user.action5` | | see [user_action](#user_action) | Button 5 (the plugin's action with index 4). |
+| `user.action6` | | see [user_action](#user_action) | Button 6 (the plugin's action with index 5). |
+| `user.action7` | | see [user_action](#user_action) | Button 7 (the plugin's action with index 6). |
+| `user.action8` | | see [user_action](#user_action) | Button 8 (the plugin's action with index 7). |
+| `user.array_data` |  | array[] of any | [] in every save seen: an array the plugin registers is not kept yet. |
+
+## user_mod
+
+A modulator slot set to USER (experimental mode; device/user-plugins/README.md): the plugin's folder and the values of its knobs (param1-param8) and buttons (action1-action3). A knob with no stored value starts at its minimum, not at the default the plugin declares.
+
+| Field | On the S-4 | Values | Description |
+|---|---|---|---|
+| `user_mod.plugin_path` |  | string | The plugin's folder: /data/PLUGINS/<NAME>.torsoplugin or /tmp/S-4/browser/PLUGINS/USER/<NAME>.torsoplugin. A path to the .pd itself, or the bare folder name, is "Plugin not found". |
+| `user_mod.param1` | | see [user_param](#user_param) | Knob 1 (the plugin's control with index 0). |
+| `user_mod.param2` | | see [user_param](#user_param) | Knob 2 (the plugin's control with index 1). |
+| `user_mod.param3` | | see [user_param](#user_param) | Knob 3 (the plugin's control with index 2). |
+| `user_mod.param4` | | see [user_param](#user_param) | Knob 4 (the plugin's control with index 3). |
+| `user_mod.param5` | | see [user_param](#user_param) | Knob 5 (the plugin's control with index 4). |
+| `user_mod.param6` | | see [user_param](#user_param) | Knob 6 (the plugin's control with index 5). |
+| `user_mod.param7` | | see [user_param](#user_param) | Knob 7 (the plugin's control with index 6). |
+| `user_mod.param8` | | see [user_param](#user_param) | Knob 8 (the plugin's control with index 7). |
+| `user_mod.action1` | | see [user_action](#user_action) | Button 1 (the plugin's action with index 0). |
+| `user_mod.action2` | | see [user_action](#user_action) | Button 2 (the plugin's action with index 1). |
+| `user_mod.action3` | | see [user_action](#user_action) | Button 3 (the plugin's action with index 2). |
+| `user_mod.array_data` |  | array[] of any | [] in every save seen: an array the plugin registers is not kept yet. |
+
+## user_param
+
+A USER knob: value in the plugin control's own units, min to max; a stepped choice its position, 0 for the first.
+
+| Field | On the S-4 | Values | Description |
+|---|---|---|---|
+| `user_param.value` |  | number |  |
+| `user_param.mode` |  | string | s4tools writes "". |
+
+## user_action
+
+A USER button: value = its state (a stepped choice: its position, 0 for the first).
+
+| Field | On the S-4 | Values | Description |
+|---|---|---|---|
+| `user_action.value` |  | number |  |
+
 ## route
 
 One routing: value = amount, -1 to +1, as a fraction of the target's full knob range (0.1 on DISC SPEED = ±7.2 semitones of its ±36); mode = polarity.
@@ -611,6 +689,7 @@ A track's `modulator_mappings` ([mod_targets], keyed by modulator slot) and each
 - `color.deform`: `drive`, `compress`, `crush`, `tilt`, `noise`, `noise_decay`, `noise_color`, `wet`
 - `space.vast`: `delay_wet`, `time`, `feedback`, `spread`, `reverb_wet`, `size`, `tone`, `decay`
 - `track_output.track_output`: `send1`, `send2`, `send3`, `send4`
+- `material` / `granular` / `filter` / `color` / `space` . `user`: `param1`-`param16`, a USER plugin's knobs (experimental mode)
 - `modulator1`-`modulator4` . `wave` / `random` / `follow` / `adsr`: that type's eight values
 - `track_output.track_output.send1`-`send4`: macro routings only
 - the mixer, `mix.mix` (mix modulators and macros): `level1`, `level2`, `level3`, `level4`, `pan1`, `pan2`, `pan3`, `pan4`, `cutoff1`, `cutoff2`, `cutoff3`, `cutoff4`, `compress_amount`, `main_level`
