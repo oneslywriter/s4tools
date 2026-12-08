@@ -18,7 +18,7 @@
   const cards = new Map(); // id -> card: { p, el, tick, state, values, params (Float32Array: param1-16 for the picture), screen... }
   const ticked = new Set();
   let shown = false, loaded = false, loading = null;
-  let busy = '';        // what is under way: '' | 'check' | 'install' | 'zip'
+  let busy = '';        // what is under way: '' | 'check' | 'ask' (the notice before installing) | 'install' | 'zip'
   let progress = '';    // "3 / 16" while installing
   let drive = null;     // the drive as S4.pack.status saw it last: { experimental, plugins, others }
   let checkedAt = 0;
@@ -73,8 +73,10 @@
       h('div', { class: 'pg-bar' }, els.install, els.check, els.zip, els.untick, els.status),
       els.done,
       h('p', { class: 'pg-tips' },
-        'On the S-4, CLEAR + triangle unloads a plugin, and CLEAR + turning a knob resets that knob. Torso doesn\'t document experimental mode; to turn it off, delete ',
-        h('code', null, P.EXPERIMENTAL), ' from the top of the drive and restart.'));
+        'On the S-4, CLEAR + triangle unloads a plugin, and CLEAR + turning a knob resets that knob. Torso doesn\'t document experimental mode.'),
+      h('p', { class: 'pg-tips' },
+        'To turn it all off, delete ', h('code', null, P.EXPERIMENTAL), ' from the top of the drive and the ', h('code', null, 'S4T_*'),
+        ' folders from ', h('code', null, 'PLUGINS'), ', then restart the S-4.'));
   }
 
   // the plugins Install and the zip take: the ticked ones, or all
@@ -185,6 +187,12 @@
     // first: Chrome only asks for the folder (or permission) right after a click
     try { dir = await S4.drive.root(); } catch (e) { if (!cancelled(e)) S4.toast(why(e, 'Installing'), 'err'); return; }
     if (!dir) return;
+    // the first time, what installing means (S4.pack.notice): Cancel writes nothing
+    busy = 'ask';
+    renderBar();
+    const go = await P.notice(dir, 'Install').catch(e => { console.error(e); return false; });
+    busy = '';
+    if (!go) { renderBar(); return; }
     busy = 'install';
     progress = `0 / ${ids.length}`;
     done = null;
@@ -212,7 +220,7 @@
     try {
       const blob = await P.zip(ids);
       S4.download(blob, ids.length === P.list.length ? 's4tools-plugins.zip' : `s4tools-plugins-${ids.length}.zip`);
-      S4.toast('Unzip it and copy what\'s inside to the top of the S-4\'s drive');
+      S4.toast('Unzip it, then copy PLUGINS and the experimental-mode file to the top of the S-4\'s drive');
     } catch (e) {
       S4.toast(why(e, 'The zip'), 'err');
     } finally {

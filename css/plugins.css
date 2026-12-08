@@ -34,6 +34,16 @@ body[data-view="plugins"] :is(.only-live, .only-build) { display: none !importan
 .pg-done .btn:hover { background: color-mix(in srgb, var(--on-accent) 14%, transparent); }
 .pg-tips { margin: 0; padding: 0 2px; font: 400 12px/1.5 var(--sans); color: var(--mute); }
 .pg-tips code { font: 400 11.5px var(--mono); color: var(--ink2); }
+/* the notice before s4tools first writes to an S-4 (S4.pack.notice, from here and from Build): a label and a sentence
+   a row, then the buttons */
+.pg-nt-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: baseline; gap: 2px 12px; padding: 9px 0; border-bottom: 1px solid var(--rule); }
+.pg-nt-row p { margin: 0; color: var(--ink2); }
+.pg-nt-row code { font: 400 11.5px var(--mono); color: var(--ink); overflow-wrap: anywhere; }
+.pg-nt-warn { color: var(--ink); font-weight: 500; }
+.pg-nt-btns { display: flex; align-items: center; gap: 6px; padding-top: 14px; }
+/* the USB stick window's installer (js/s4stick.js): its warning set apart, and the trust box dim until a zip is read */
+.stk-warn { margin-top: 8px; }
+.stk-trust:has(input:disabled) { color: var(--mute); }
 
 /* ---------- the groups and cards ---------- */
 .pg-groups { display: flex; flex-direction: column; gap: 26px; }
@@ -91,6 +101,7 @@ body[data-view="plugins"] :is(.only-live, .only-build) { display: none !importan
 @media (max-width: 980px) { .pg-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 0; } .pg-step:nth-child(2n) .pg-step-line { visibility: hidden; } }
 @media (max-width: 560px) {
   .pg-steps, .pg-grid { grid-template-columns: minmax(0, 1fr); }
+  .pg-nt-row { grid-template-columns: minmax(0, 1fr); }
   .pg-step-line { visibility: hidden; }
   .pg-status { margin-left: 0; }
 }
