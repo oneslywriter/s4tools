@@ -41,9 +41,6 @@ body[data-view="plugins"] :is(.only-live, .only-build) { display: none !importan
 .pg-nt-row code { font: 400 11.5px var(--mono); color: var(--ink); overflow-wrap: anywhere; }
 .pg-nt-warn { color: var(--ink); font-weight: 500; }
 .pg-nt-btns { display: flex; align-items: center; gap: 6px; padding-top: 14px; }
-/* the USB stick window's installer (js/s4stick.js): its warning set apart, and the trust box dim until a zip is read */
-.stk-warn { margin-top: 8px; }
-.stk-trust:has(input:disabled) { color: var(--mute); }
 
 /* ---------- the groups and cards ---------- */
 .pg-groups { display: flex; flex-direction: column; gap: 26px; }

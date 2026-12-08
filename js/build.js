@@ -391,7 +391,7 @@
       { label: 'Export to the S-4', hint: S4.drive.label, action: exportToS4 },
       { label: 'Open a project from the S-4…', action: openFromS4 },
       { label: 'Choose the S-4 folder…', action: chooseS4Folder },
-      { label: 'USB stick for the S-4…', hint: 'backup, runs as root', action: S4.stick.open },
+      { label: 'USB stick for the S-4…', hint: 'auto-backup', action: S4.stick.open },
       { sep: true },
     ] : [];
     S4.menu(anchor, [
@@ -2058,7 +2058,7 @@
       saveProj();
       renderAll();
       S4.follow.fresh(); // the next scene launched from Live takes this project's mixer and macros
-      if (S4.midi.connected()) S4.midi.requestState(); // and the S-4's own values, where the MIDI bridge reads them
+      if (S4.midi.connected()) S4.midi.requestState(); // and the S-4's own values, where MIDI feedback reads them
       const used = r.proj.scenes.filter(sc => !isEmpty(sc)).length;
       if (!opts.quiet) {
         report('S-4 project opened', [
