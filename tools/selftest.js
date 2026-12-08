@@ -1,8 +1,8 @@
 // Self-test for the whole app, run inside the page (it is not part of the site). It replaces MIDI with a fake S-4
-// (which answers START / STOP) and a fake controller, the audio input with a generated signal, and downloads,
-// prompts and file pickers with stubs; then it drives Live, Learn, the recorder, Build, Plugins (on a drive kept in
-// memory), the dialogs and every theme, and checks what goes out over MIDI, what lands in the project and what the
-// screen shows.
+// (which answers START / STOP, and as MIDI feedback when asked to) and a fake controller, the audio input with a
+// generated signal, and downloads, prompts and file pickers with stubs; then it drives Live, Learn, the recorder,
+// Build, Plugins (on a drive kept in memory), the dialogs and every theme, and checks what goes out over MIDI, what
+// lands in the project and what the screen shows.
 // Usage (a test browser profile, never one with work in it: it replaces the Build project):
 //   const src = await (await fetch('/tools/selftest.js', { cache: 'no-store' })).text(); await (0, eval)(src)
 // -> { pass, fail: [...], notes: {...}, errors: [...] }
@@ -31,7 +31,47 @@
   // ---------- fakes ----------
   const M = S4.midi, sent = [];
   let s4playing = false;
+  // MIDI feedback on the S-4 (device/midi-bridge), while set: { mem, thresh, hello, answerArm, stopAfter, dropStop, gone }.
+  // As device/midi-bridge/threshctl.py does, it answers 0xF6 with its hello, 107 and the threshold REC block (none of
+  // them with hello false, as 1.0.x), then T1's material (TAPE), and the register writes (channel 14, CC 3 then 9;
+  // js/midi.js): an arm with 109 and 108 = 3 (nothing with answerArm false; refused with event 11 while a run is on,
+  // 10 if a setting is missing, 12 unless thresh is 2); a stop with event 3 and 108 = thresh, stopAfter ms later
+  // (s4-thresh takes that long to end; 5 by default), or with the block alone when no run is on (with dropStop, the
+  // stop is lost on the way); and counts keepalives. Its run (run: 0 none, 3 armed, 4 recording; t: the target) also
+  // follows what a test reports in its name with say(). gone: it answers nothing (removed, or held up). null: a stock
+  // S-4, which answers none of it.
+  let fakeBridge = null, fbSel = null;
+  const fbRegs = {};
   const fakeS4in = { id: 'fake-s4-in', name: 'MIDI function', type: 'input', state: 'connected', onmidimessage: null, close: async () => {} };
+  const inject = (...bytes) => fakeS4in.onmidimessage && fakeS4in.onmidimessage({ data: new Uint8Array(bytes), timeStamp: performance.now() });
+  const say = (...bytes) => {
+    const fb = fakeBridge;
+    if (fb && bytes[0] === 0xBD && bytes[1] === 109) fb.t = bytes[2];
+    if (fb && bytes[0] === 0xBD && bytes[1] === 108) fb.run = bytes[2] >= 3 ? bytes[2] : 0;
+    inject(...bytes);
+  };
+  function bridge(a) {
+    const fb = fakeBridge, later = (ms, ...msgs) => setTimeout(() => msgs.forEach(m => inject(...m)), ms);
+    if (fb.gone) return;
+    const block = () => (fb.run ? [[0xBD, 109, fb.t], [0xBD, 108, fb.run]] : [[0xBD, 108, fb.thresh]]);
+    if (a[0] === 0xF6) return later(5, ...(fb.hello === false ? [] : [[0xBD, 106, 1], [0xBD, 107, fb.mem], ...block()]), [0xBD, 102, 1]);
+    if (a[0] !== 0xBD) return;
+    if (a[1] === 3) fbSel = a[2] <= 3 ? a[2] : null;
+    if (a[1] !== 9 || fbSel === null) return;
+    const r = fbSel;
+    fbSel = null;
+    if (r) { fbRegs[r] = a[2]; return; }
+    const refuse = code => later(5, [0xBD, 110, code], ...block());
+    if (a[2] === 1) {
+      if (fb.run) refuse(11);
+      else if (![1, 2, 3].every(k => k in fbRegs)) refuse(10);
+      else if (fb.thresh !== 2) refuse(12);
+      else if (fb.answerArm !== false) { fb.run = 3; fb.t = fbRegs[1]; later(5, ...block()); }
+    } else if (a[2] === 2 && !fb.dropStop) {
+      if (fb.run) { fb.run = 0; later(fb.stopAfter || 5, [0xBD, 110, 3], ...block()); } else later(5, ...block());
+    } else if (a[2] === 3) fb.keeps = (fb.keeps || 0) + 1;
+    for (const k in fbRegs) delete fbRegs[k];
+  }
   const fakeCtl = { id: 'fake-ctl', name: 'Fake Controller', type: 'input', state: 'connected', onmidimessage: null, close: async () => {} };
   const fakeOut = {
     id: 'fake-s4-out', name: 'MIDI function', type: 'output', state: 'connected', close: async () => {},
@@ -45,6 +85,7 @@
         setTimeout(() => fakeS4in.onmidimessage && fakeS4in.onmidimessage({ data: new Uint8Array([msg]), timeStamp: performance.now() }),
           Math.max(0, (ts || performance.now()) - performance.now()) + 30);
       }
+      if (fakeBridge) bridge(a);
     },
   };
   if (M.access) { M.access.onstatechange = null; for (const p of M.access.inputs.values()) p.onmidimessage = null; }
@@ -1883,6 +1924,381 @@
     $('.brand').click();
     ok($('.modal .set-tab.on') && $('.modal .set-tab.on').dataset.tab === 'about', 'the s4tools mark opens About');
     key(document, 'Escape');
+  });
+
+  // MIDI feedback on the S-4, faked (fakeBridge): Settings says whether and how the S-4 answers; the recorder offers
+  // threshold REC on the S-4 only once the S-4 reports it, writes its registers, and shows the run as the S-4 reports
+  // it. The USB stick window keeps the backup stick only.
+  await section('midi feedback', async () => {
+    const R = S4.rec, times = { FB_WAIT: M.FB_WAIT, ARM_WAIT: R.ARM_WAIT, KEEP: R.KEEP, CHECK: R.CHECK, LOST: R.LOST };
+    const was = { rec: Object.assign({}, R.settings), mat: S4.state.tracks[0].devices.material };
+    M.FB_WAIT = 100; R.ARM_WAIT = 300; R.KEEP = 200; R.CHECK = 60000; R.LOST = 300;
+    const fbText = () => ($('.modal .fb-status') || {}).textContent || '';
+    const checkBtn = () => $$('.modal .btn').find(b => b.textContent === 'Check');
+    const check = async (fb, ms = 250) => { fakeBridge = fb; checkBtn().click(); await sleep(ms); };
+    const go = () => $('.rec-arm'), tgt = () => $('.rec-tgt').textContent, status = () => $('.rec-status').textContent;
+    const ARM_T1 = ['bd 03 01', 'bd 09 01', 'bd 03 02', 'bd 09 1e', 'bd 03 03', 'bd 09 04', 'bd 03 00', 'bd 09 01'];
+    const until = async (cond, ms) => { const t0 = performance.now(); while (!cond() && performance.now() - t0 < ms) await sleep(10); return cond(); };
+    try {
+      view('live');
+      S4.settings.open('ports');
+      const row = $$('.modal .set-row').find(r => $('.mo-title', r).textContent === 'MIDI feedback');
+      ok(row && row.previousElementSibling && $('.mo-title', row.previousElementSibling).textContent === 'Controllers', 'Settings › MIDI ports has MIDI feedback, after Controllers');
+      ok(row && /motorised faders or LED rings/.test(row.textContent) && /unofficial add-on that runs on the S-4/.test(row.textContent), 'it says what MIDI feedback is', row && row.textContent);
+      ok(row && $$('a', row).some(a => a.getAttribute('href') === 'docs/guide.html#midi-feedback' && a.target === '_blank'), 'and links the guide');
+      ok(/^### MIDI feedback$/m.test(await (await fetch('docs/GUIDE.md', { cache: 'no-store' })).text()), 'the guide has the MIDI feedback section Settings links to');
+      // a stock S-4: no answer
+      await check(null);
+      ok(fbText().startsWith('No answer') && M.fb.status === 'none', 'a stock S-4: no answer', fbText());
+      fakeBridge = { mem: 3, thresh: 2 };
+      checkBtn().click();
+      ok(fbText() === 'Asking the S-4…' && M.fb.status === 'asking', 'Check asks', fbText());
+      await sleep(250);
+      ok(fbText().includes('The S-4 answers with MIDI feedback') && fbText().includes('Threshold REC on the S-4 is installed'), 'MIDI feedback answers, with threshold REC', fbText());
+      ok(M.fb.status === 'on' && M.fb.mem === 3 && M.fb.thresh === 2 && M.fb.version === 1, 'M.fb: on, reading, ready', M.fb);
+      ok(S4.state.tracks[0].devices.material === 'TAPE', 'the answer brings T1\'s MATERIAL', S4.state.tracks[0].devices.material);
+      ok(fbText().includes('(untested)') === M.FB_UNTESTED, 'untested, while it is');
+      // the other states
+      for (const [fb, want, what] of [
+        [{ mem: 2, thresh: 2 }, /still finding its knobs/, 'looking'], [{ mem: 1, thresh: 2 }, /app isn't running/, 'no S-4 app'],
+        [{ mem: 4, thresh: 2 }, /can't read the knobs/, 'couldn\'t read'], [{ mem: 0, thresh: 2 }, /reading its knobs switched off/, 'reading off'],
+        [{ mem: 3, thresh: 1 }, /installed, but switched off\.$/, 'threshold REC switched off'],
+      ]) {
+        await check(fb);
+        ok(want.test(fbText()), 'Settings: ' + what, fbText());
+      }
+      await check({ mem: 3, thresh: 0 });
+      ok(/^The S-4 answers with MIDI feedback\. A knob turned on the S-4/.test(fbText()) && !/Threshold REC/.test(fbText()), 'Settings: threshold REC not installed', fbText());
+      await check({ mem: 3, thresh: 2, hello: false });
+      ok(fbText().startsWith('The S-4 answers with an older') && M.fb.status === 'old', 'Settings: an older MIDI feedback (materials, no hello)', fbText());
+      // the S-4 gone: nothing known, nothing to check
+      fakeOut.state = 'disconnected';
+      M.refresh();
+      ok(fbText().startsWith('Connect the S-4') && checkBtn().disabled, 'no S-4: Connect the S-4, and Check is off', fbText());
+      fakeBridge = { mem: 3, thresh: 2 };
+      fakeOut.state = 'connected';
+      M.refresh();
+      await sleep(50);
+      ok(M.fb.status === 'on' && !checkBtn().disabled, 'back: it asks by itself', M.fb.status);
+      // a hot-plugged S-4 whose output shows up before its input: nothing can be heard yet, then it asks
+      fakeOut.state = fakeS4in.state = 'disconnected';
+      M.refresh();
+      fakeOut.state = 'connected';
+      M.refresh();
+      ok(M.fb.status === 'unknown' && fbText().startsWith('The S-4\'s input isn\'t found') && checkBtn().disabled, 'the output first: its input isn\'t found, and Check is off', fbText());
+      fakeS4in.state = 'connected';
+      M.refresh();
+      await sleep(50);
+      ok(M.fb.status === 'on' && !checkBtn().disabled && fbText().startsWith('The S-4 answers with MIDI feedback'), 'then its input: it asks', [M.fb.status, fbText()]);
+      // a report changes only the status: Check stays where it is, with the focus
+      const cb = checkBtn();
+      cb.focus();
+      cb.click();
+      await sleep(250);
+      ok(checkBtn() === cb && document.activeElement === cb && M.fb.status === 'on', 'a report changes only the status: Check keeps the focus',
+        document.activeElement && document.activeElement.outerHTML.slice(0, 80));
+      ok(overflow().length === 0, 'MIDI feedback: nothing overflows', overflow());
+      for (const th of THEMES) {
+        S4.theme.set(th);
+        ok(audit(3).length === 0, `${th}: MIDI feedback readable`, audit(3).slice(0, 5));
+      }
+      S4.theme.set('system');
+      key(document, 'Escape');
+      ok(M.describe([0xBD, 3, 1]) === 'CC 3 = 1 · CH 14 · MIDI feedback' && M.describe([0xBD, 108, 2]).endsWith('· MIDI feedback') && M.describe([0xB0, 3, 1]) === 'CC 3 = 1 · CH 1',
+        'the monitor names MIDI feedback\'s messages', M.describe([0xBD, 3, 1]));
+
+      // the recorder: offered only once the S-4 reports it
+      Object.assign(R.settings, { mode: 'thresh', target: 't0', listen: 'here', thresh: -30, hold: 2 });
+      fakeBridge = null;
+      M.requestState(true);
+      await sleep(250);
+      S4.emit('rec');
+      $('.rec-tgt').click();
+      ok(!menuItems().some(x => x.startsWith('On the S-4')) && tgt() === '→ T1', 'no MIDI feedback: the → menu doesn\'t offer the S-4', menuItems());
+      S4.closeMenu();
+      fakeBridge = { mem: 3, thresh: 2 };
+      M.requestState(true);
+      await sleep(250);
+      $('.rec-tgt').click();
+      const item = $$('.menu .menu-item').find(b => itemText(b).startsWith('On the S-4, at its inputs'));
+      ok(item && !item.disabled && menuItems().some(x => x.startsWith('Here, on the main out')), 'with it: Listen for sound › On the S-4, at its inputs', menuItems());
+      pick('On the S-4, at its inputs');
+      ok(R.settings.listen === 's4' && tgt() === '→ T1 · S-4', 'picked: → T1 · S-4', tgt());
+      ok(!$('.rec-mon .tb'), 'no MON button: the S-4 listens at its inputs');
+      ok(status().startsWith('On the S-4') && /TRACK RECORD quantisation at NONE/.test(status()) && go().textContent === 'Arm', 'it says where it listens', status());
+      R.settings.target = 'pc';
+      S4.emit('rec');
+      $('.rec-tgt').click();
+      const pcItem = $$('.menu .menu-item').find(b => itemText(b).startsWith('On the S-4, at its inputs'));
+      ok(pcItem && pcItem.disabled && tgt() === '→ PC', 'not for a take on the PC', tgt());
+      S4.closeMenu();
+      R.settings.target = 't0';
+      S4.emit('rec');
+      // arm: START (the S-4 records only while it plays), then T1, 30 dB, 2 s, arm
+      s4playing = false; S4.state.playing = false;
+      take();
+      await R.toggleArm();
+      let out = take();
+      ok(out[0] === '9f 18 7f', 'arming starts the S-4 first', out.slice(0, 3));
+      ok(out.filter(x => x.startsWith('bd')).join() === ARM_T1.join(), 'then writes T1, -30 dB and 2 s, and arms', out);
+      ok(!R.on, 'without opening the audio input here');
+      ok(go().textContent === 'Arming…' && $('.rec-tgt').disabled, 'Arming…, and the target is fixed', go().textContent);
+      await sleep(50);
+      ok(go().textContent === 'Armed' && go().classList.contains('armed') && status().startsWith('Armed on the S-4: waiting for sound above -30 dB at its inputs, then REC on T1'), 'the S-4 reports it armed', [go().textContent, status()]);
+      await sleep(450);
+      out = take();
+      ok(out.join().includes('bd 03 00,bd 09 03') && fakeBridge.keeps >= 1, 'it is kept alive', out);
+      // the S-4 hears the sound and presses REC itself
+      say(0xBD, 0x6E, 1); say(0xBD, 0x6D, 1); say(0xBD, 0x6C, 4);
+      ok(status().startsWith('The S-4 is recording T1') && go().textContent === 'Stop take' && go().classList.contains('recording'), 'the take shows', status());
+      ok(S4.ctl.get('btn.trec.0') === true && $$('.lane')[0].querySelector('[data-target="btn.trec.0"]').classList.contains('on'), 'and T1\'s RECORD lights');
+      ok(!take().includes('9f 25 7f'), 'without a REC from here');
+      go().click();
+      ok(take().join().includes('bd 03 00,bd 09 02'), 'Stop take stops it on the S-4');
+      ok(go().textContent === 'Stopping…' && go().disabled && S4.ctl.get('btn.trec.0') === true, 'Stopping…: T1 records until the S-4 says the take ended', go().textContent);
+      await sleep(50);
+      ok(go().textContent === 'Arm' && S4.ctl.get('btn.trec.0') === false && !R.remote, 'the S-4 reports the end: Arm again, T1\'s RECORD off', [go().textContent, S4.ctl.get('btn.trec.0')]);
+      // s4-thresh dies mid-take: MIDI feedback cleans up and says so
+      await R.toggleArm();
+      await sleep(50);
+      say(0xBD, 0x6D, 1); say(0xBD, 0x6C, 4);
+      ok(S4.ctl.get('btn.trec.0') === true, 'recording again');
+      say(0xBD, 0x6E, 21); say(0xBD, 0x6C, 2);
+      ok($('#toast').textContent.startsWith('Threshold REC on the S-4 stopped unexpectedly') && /put T1's input back and sent REC to end the take/.test($('#toast').textContent),
+        'it died: the toast says MIDI feedback cleaned up', $('#toast').textContent);
+      ok(!R.remote && S4.ctl.get('btn.trec.0') === false && go().textContent === 'Arm', 'and the run is over here');
+      // it died, and MIDI feedback couldn't put T1's input back (or can't tell)
+      await R.toggleArm();
+      await sleep(50);
+      say(0xBD, 0x6D, 1); say(0xBD, 0x6C, 4);
+      say(0xBD, 0x6E, 22); say(0xBD, 0x6C, 2);
+      ok($('#toast').textContent.startsWith('Threshold REC on the S-4 stopped unexpectedly, and MIDI feedback couldn\'t put T1\'s input back, though it sent REC to end the take: T1 may get no input')
+        && /Save, then restart the S-4/.test($('#toast').textContent) && $('#toast').classList.contains('err'), 'the input not back: the toast says so, and what to do', $('#toast').textContent);
+      ok(!R.remote && S4.ctl.get('btn.trec.0') === false, 'and that run is over here too');
+      // MAIN holds no input back: the same event says only that it ended the take
+      R.settings.target = 'main';
+      S4.emit('rec');
+      await R.toggleArm();
+      await sleep(50);
+      say(0xBD, 0x6D, 0); say(0xBD, 0x6C, 4);
+      ok(S4.ctl.get('btn.rec') === true && status().startsWith('The S-4 is recording MAIN'), 'MAIN recording on the S-4', status());
+      say(0xBD, 0x6E, 22); say(0xBD, 0x6C, 2);
+      ok($('#toast').textContent === 'Threshold REC on the S-4 stopped unexpectedly. MIDI feedback sent REC to end the take: check the S-4.' && S4.ctl.get('btn.rec') === false,
+        'MAIN: no input to put back', $('#toast').textContent);
+      R.settings.target = 't0';
+      S4.emit('rec');
+      // a run gone with no word (MIDI feedback restarted: its hello reports no run)
+      await R.toggleArm();
+      await sleep(50);
+      say(0xBD, 0x6D, 1); say(0xBD, 0x6C, 4);
+      say(0xBD, 0x6A, 1); say(0xBD, 0x6B, 3); say(0xBD, 0x6C, 2);
+      ok(!R.remote && S4.ctl.get('btn.trec.0') === false && $('#toast').textContent === 'Threshold REC on the S-4 isn\'t armed any more, and the S-4 didn\'t say why. Check the take on T1 on the S-4.',
+        'a run gone with no word: the toast says so', $('#toast').textContent);
+      // while a run is on it asks the S-4 every R.CHECK: one unanswered ask is let go (a look at the app's memory can
+      // hold MIDI feedback up), the next is asked as Check does, and no answer to that is lost contact
+      R.CHECK = 200;
+      await R.toggleArm();
+      await sleep(50);
+      say(0xBD, 0x6D, 1); say(0xBD, 0x6C, 4);
+      take();
+      const asks = () => sent.filter(x => x.a[0] === 0xF6).length, seen = [], offSeen = S4.on('s4-feedback', () => seen.push(M.fb.status));
+      fakeBridge.gone = true;
+      ok(await until(() => asks() >= 1, 500), 'recording: it asks the S-4 where it is');
+      await sleep(60);
+      ok(R.remote && R.remote.state === 'recording' && M.fb.status === 'on' && !seen.includes('asking'), 'one unanswered ask: still recording', [R.remote && R.remote.state, M.fb.status, seen]);
+      fakeBridge.gone = false;
+      ok(await until(() => asks() >= 2, 500), 'it asks again');
+      await sleep(60);
+      ok(seen.includes('asking') && M.fb.status === 'on' && R.remote && R.remote.state === 'recording' && S4.ctl.get('btn.trec.0') === true,
+        'as Check does, and the answer keeps the take going', [seen, M.fb.status]);
+      fakeBridge.gone = true; // MIDI feedback removed mid-take: s4-thresh ends the take itself as its parent goes
+      ok(await until(() => !R.remote, 2000), 'no answer twice: the run ends here');
+      offSeen();
+      ok($('#toast').textContent.startsWith('Lost contact with threshold REC on the S-4') && S4.ctl.get('btn.trec.0') === false && go().textContent !== 'Stop take',
+        'lost contact, and T1\'s RECORD off', [$('#toast').textContent, go().textContent]);
+      Object.assign(fakeBridge, { gone: false, run: 0 });
+      R.CHECK = 60000;
+      M.requestState(true);
+      await sleep(250);
+      ok(M.fb.status === 'on' && go().textContent === 'Arm', 'back: Arm again', [M.fb.status, go().textContent]);
+      // a refusal ends the arming at once
+      fakeBridge.answerArm = false;
+      await R.toggleArm();
+      say(0xBD, 0x6E, 13); say(0xBD, 0x6C, 2);
+      ok(!R.remote && go().textContent === 'Arm' && $('#toast').textContent.startsWith('Threshold REC on the S-4 couldn\'t start: the S-4 app isn\'t running'), 'a refusal says why', $('#toast').textContent);
+      // no answer to an arm: it stops, and says where to look
+      take();
+      await R.toggleArm();
+      await sleep(400);
+      ok(take().includes('bd 09 02') && $('#toast').textContent.startsWith('The S-4 didn\'t arm') && !R.remote, 'no answer: stop sent, and a toast', $('#toast').textContent);
+      fakeBridge.answerArm = true;
+      // armed from another window: shown, stoppable, not kept alive from here
+      say(0xBD, 0x6D, 3); say(0xBD, 0x6C, 3);
+      ok(R.remote && !R.remote.mine && status() === 'Armed on the S-4 from another window: REC on T3 when sound arrives' && tgt() === '→ T3 · S-4', 'another window\'s run shows', [status(), tgt()]);
+      take();
+      await sleep(450);
+      ok(!take().includes('bd 09 03'), 'and isn\'t kept alive from here');
+      go().click();
+      await sleep(50);
+      ok(!R.remote && tgt() === '→ T1 · S-4', 'but it can be stopped here');
+      // another window armed at the same moment, and got there first: the S-4 refuses this arm (11) and reports its run
+      Object.assign(fakeBridge, { run: 3, t: 2 });
+      take();
+      await R.toggleArm();
+      await sleep(50);
+      ok(R.remote && !R.remote.mine && status() === 'Armed on the S-4 from another window: REC on T2 when sound arrives' && go().textContent === 'Armed'
+        && $('#toast').textContent.startsWith('Threshold REC on the S-4 is armed already'), 'armed already: the run shows as the other window\'s', [status(), $('#toast').textContent]);
+      take();
+      await sleep(450);
+      ok(!take().includes('bd 09 03'), 'and this window doesn\'t keep it alive');
+      go().click();
+      await sleep(50);
+      ok(!R.remote && fakeBridge.run === 0, 'stopped from here');
+      // cancelled while arming: the S-4 took the arm before the stop and reports it first; that is this run, ending
+      fakeBridge.stopAfter = 150; // s4-thresh takes a while to end
+      take();
+      await R.toggleArm();
+      go().click();
+      out = take().filter(x => x.startsWith('bd'));
+      ok(out.join() === ARM_T1.concat('bd 03 00', 'bd 09 02').join(), 'Cancel: the stop goes after the arm', out);
+      ok(go().textContent === 'Stopping…' && go().disabled && status() === 'Stopping threshold REC on the S-4…', 'Cancel: Stopping…', [go().textContent, status()]);
+      await sleep(50);
+      ok(R.remote && R.remote.mine && R.remote.state === 'armed' && go().textContent === 'Stopping…' && !/another window/.test(status()),
+        'the arm the S-4 took first is this run, still stopping', [R.remote, status()]);
+      await sleep(200);
+      ok(!R.remote && go().textContent === 'Arm' && !go().disabled && !/another window/.test(status()), 'then the S-4 says it stopped: Arm again', [go().textContent, status()]);
+      delete fakeBridge.stopAfter;
+      // a stop lost on the way: after ARM_WAIT, Check asks the S-4, and the run shows as it reports it
+      await R.toggleArm();
+      await sleep(50);
+      fakeBridge.dropStop = true;
+      go().click();
+      await sleep(450);
+      ok(R.remote && R.remote.mine && !R.remote.ended && go().textContent === 'Armed' && !go().disabled && M.fb.status === 'on', 'a stop lost on the way: Check shows the run still armed', [go().textContent, M.fb.status]);
+      delete fakeBridge.dropStop;
+      go().click();
+      await sleep(50);
+      ok(!R.remote && go().textContent === 'Arm', 'and it can be stopped again', go().textContent);
+      // the window that armed goes away: it stops the run at once, rather than leave it to the 90 s keepalive
+      await R.toggleArm();
+      await sleep(50);
+      take();
+      if (S4.hw.mode === 'here') dispatchEvent(new Event('pagehide')); // (Play on elsewhere would also mute its output)
+      ok(take().filter(x => x.startsWith('bd')).join() === 'bd 03 00,bd 09 02', 'the page going stops its run on the S-4');
+      await sleep(50);
+      ok(!R.remote && go().textContent === 'Arm', 'and the S-4 reports the end', go().textContent);
+      // its end, from the S-4
+      await R.toggleArm();
+      await sleep(50);
+      say(0xBD, 0x6E, 4); say(0xBD, 0x6C, 2);
+      ok(!R.remote && $('#toast').textContent === 'Threshold REC on the S-4 ended: s4tools went quiet for 90 s.', 'ended by the S-4: the toast says why', $('#toast').textContent);
+      // the S-4's port goes for a moment (a quick replug, or Chrome's port list changing): the run stays this
+      // window's, and is kept alive once the S-4 reports it again
+      await R.toggleArm();
+      await sleep(50);
+      fakeOut.state = 'disconnected';
+      M.refresh();
+      ok(R.remote && R.remote.mine && R.remote.state === 'armed' && go().textContent === 'Armed', 'the S-4\'s port gone for a moment: the run stays', go().textContent);
+      fakeOut.state = 'connected';
+      M.refresh();
+      await sleep(50);
+      take();
+      await sleep(450);
+      ok(R.remote && R.remote.mine && R.remote.state === 'armed' && !R.remote.lost && !/another window/.test(status()), 'back: still this window\'s run', [R.remote, status()]);
+      ok(take().join().includes('bd 03 00,bd 09 03'), 'and kept alive from here');
+      // back, but the S-4 ended the run meanwhile (its USB connection was gone too long: event 5, unheard here)
+      $('#toast').textContent = '';
+      fakeOut.state = 'disconnected';
+      M.refresh();
+      fakeBridge.run = 0;
+      fakeOut.state = 'connected';
+      M.refresh();
+      await sleep(50);
+      ok(!R.remote && $('#toast').textContent.startsWith('Lost contact with threshold REC on the S-4'), 'back, with the run ended there: lost contact', $('#toast').textContent);
+      // gone for longer than R.LOST
+      await R.toggleArm();
+      await sleep(50);
+      $('#toast').textContent = '';
+      fakeOut.state = 'disconnected';
+      M.refresh();
+      await sleep(R.LOST + 100);
+      ok(!R.remote && $('#toast').textContent.startsWith('Lost contact with threshold REC on the S-4') && go().textContent !== 'Armed', 'the S-4 gone: lost contact', $('#toast').textContent);
+      fakeBridge.run = 0; // the S-4 ended it too: the USB connection went (event 5)
+      fakeOut.state = 'connected';
+      M.refresh();
+      await sleep(50);
+      // MIDI feedback stops on the S-4 (restarted, updated or removed): event 8, then 108 = 0
+      await R.toggleArm();
+      await sleep(50);
+      say(0xBD, 0x6D, 1); say(0xBD, 0x6C, 4);
+      say(0xBD, 0x6E, 8); say(0xBD, 0x6C, 0);
+      ok(!R.remote && S4.ctl.get('btn.trec.0') === false && $('#toast').textContent === 'Threshold REC on the S-4 ended: MIDI feedback stopped on the S-4 (restarted, updated or removed). It sent REC to end the take on T1.',
+        'MIDI feedback stopping: the toast says so, and the run is over', $('#toast').textContent);
+      ok(tgt() === '→ T1' && go().textContent === 'Arm', 'and threshold REC isn\'t offered until it is back', tgt());
+      fakeBridge.run = 0;
+      M.requestState(true);
+      await sleep(250);
+      // not installed: not offered
+      fakeBridge = { mem: 3, thresh: 0 };
+      M.requestState(true);
+      await sleep(250);
+      $('.rec-tgt').click();
+      ok(!menuItems().some(x => x.startsWith('On the S-4')) && tgt() === '→ T1' && go().textContent === 'Arm', 'not installed: not offered, and → T1 again', [menuItems(), tgt()]);
+      S4.closeMenu();
+      // a 1.0.x: not offered
+      fakeBridge = { mem: 3, thresh: 2, hello: false };
+      M.requestState(true);
+      await sleep(250);
+      ok(M.fb.status === 'old' && tgt() === '→ T1', 'an older MIDI feedback: not offered', [M.fb.status, tgt()]);
+      // with no hello on this connection, nothing goes to MIDI feedback: Arm is the one on this computer
+      const startHere = R.start;
+      R.start = async () => false; // the arm here stops before it opens the audio input
+      try {
+        ok(R.settings.listen === 's4', 'listening on the S-4 is still the setting');
+        take();
+        await R.toggleArm();
+        let o = take();
+        ok(!R.remote && !o.some(x => /^bd 0[39] /.test(x)), 'an older MIDI feedback: Arm sends it nothing', o);
+        fakeBridge = null;
+        M.requestState(true);
+        await sleep(250);
+        take();
+        await R.toggleArm();
+        o = take();
+        ok(M.fb.status === 'none' && !R.remote && !o.some(x => /^bd 0[39] /.test(x)), 'a stock S-4: Arm sends it nothing', o);
+      } finally {
+        R.start = startHere;
+      }
+      // the USB stick window: the backup stick, and no installer
+      S4.stick.open();
+      const st = $('.modal').textContent;
+      ok(/Automatic project backup/.test(st) && $$('.modal .btn').some(b => b.textContent === 'Set up a stick…'), 'the USB stick window keeps the backup stick');
+      ok(!/s4diagnostics|Installer|root/i.test(st) && !$('.modal input[type=file]') && !S4.stick.readInstaller, 'and has no installer stick', st);
+      key(document, 'Escape');
+      if (S4.drive.supported) {
+        view('build');
+        $$('#subbar .btn')[0].click();
+        const usb = menuItems().find(x => x.startsWith('USB stick for the S-4'));
+        ok(usb && /auto-backup$/.test(usb) && !/root/.test(usb), 'Build\'s menu: USB stick for the S-4, auto-backup', usb);
+        S4.closeMenu();
+        view('live');
+      }
+    } finally {
+      if (R.remote) M.stopOnS4();
+      fakeBridge = null;
+      Object.assign(M.fb, { status: 'unknown', version: 0, mem: null, thresh: null, target: null });
+      S4.emit('s4-feedback');
+      Object.assign(M, { FB_WAIT: times.FB_WAIT });
+      Object.assign(R, { ARM_WAIT: times.ARM_WAIT, KEEP: times.KEEP, CHECK: times.CHECK, LOST: times.LOST });
+      Object.assign(R.settings, was.rec, { listen: 'here', target: 'pc' });
+      S4.store.set('rec', R.settings);
+      S4.ctl.setDevice(0, 'material', was.mat);
+      if (S4.state.playing) { tap($('[data-target="btn.play"]')); await sleep(100); }
+      S4.emit('rec');
+      await sleep(50);
+      take();
+    }
+    ok(!R.remote && $('.rec-tgt').textContent === '→ PC', 'put back');
   });
 
   // a phone's width, in a frame of the page (no MIDI in it): it opens on a short page about s4tools, the header

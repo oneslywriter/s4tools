@@ -1,5 +1,26 @@
 'use strict';
-// Web MIDI: port selection, sending to the S-4, MIDI clock tempo, controller input routing, monitor log.
+// Web MIDI: port selection, sending to the S-4, MIDI clock tempo, controller input routing, MIDI feedback, monitor log.
+//
+// MIDI feedback (device/midi-bridge), an unofficial add-on that runs on the S-4, makes the S-4 send out what changes
+// on it. s4tools talks to it on the S-4's USB port, on channel 14, without SysEx. A stock S-4 answers none of it.
+//   s4tools -> S-4   0xF6 (Tune Request)   asks for everything: CC 106, 107, the threshold REC block, then the values
+//                    CC 3 = r, CC 9 = v    writes v to register r. 1: target (0 MAIN, 1-4 T1-T4); 2: threshold
+//                                          (-v dB, 0-60); 3: Stops after (v half seconds, 0-20). Writing register 0
+//                                          runs a command and clears 1-3: 1 arm threshold REC, 2 stop, 3 keepalive.
+//                                          Sent only after a hello on this connection.
+//   S-4 -> s4tools   CC 102-105            tracks 1-4's material: 0 DISC, 1 TAPE, 2 POLY, 3 USER, 4 BYPASS
+//                    CC 106                hello: the protocol version (1)
+//                    CC 107                reading the knobs: 0 off, 1 no S-4 app, 2 looking, 3 reading, 4 can't
+//                    CC 108                threshold REC: 0 not installed (or MIDI feedback stopping), 1 switched
+//                                          off, 2 ready, 3 armed, 4 recording
+//                    CC 109                the run's target (0 MAIN, 1-4 T1-T4), just before 108 = 3 or 4
+//                    CC 110                an event, ahead of the 109 / 108 after it: 1 a take started; 2 it ended
+//                                          after the quiet; 3 stopped from s4tools; ended: 4 no keepalive for 90 s, 5
+//                                          USB gone, 6 the S-4 app restarted, 7 a 10-minute take, 8 MIDI feedback
+//                                          stopping (108 = 0 follows); refused: 10 settings, 11 armed already, 12 off
+//                                          or not installed, 13 no S-4 app; 20 s4-thresh failed; 21 it died and MIDI
+//                                          feedback put the input back (and ended the take); 22 the same, but the
+//                                          input isn't back, or it can't tell
 (function (S4) {
   const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   // S-4 docs number notes so that 24 = C0.
@@ -13,6 +34,10 @@
     tempo: null,
     log: [],
     answer: null, // null | 'ok' | 'none': whether the S-4 answered the last START / STOP (see expectAnswer)
+    // MIDI feedback on the S-4 (see above). status: unknown | asking | none (no answer) | old (1.0.x: materials, no
+    // hello) | on. mem, thresh, target: its CC 107, 108 and 109, null until reported. helloAt: when its last hello
+    // came (performance.now()).
+    fb: { status: 'unknown', version: 0, mem: null, thresh: null, target: null, helloAt: 0 },
     reopened: 0, // fresh MIDI accesses tried since the S-4 last answered
     settings: Object.assign({ outId: null, inId: null, ctrlIds: null, pcCh: 16, transport: 'note' }, S4.store.get('midi', {})),
   };
@@ -48,19 +73,45 @@
     if (!M.access) { S4.emit('midi-ports'); return; }
     const outs = M.outputs().filter(p => p.state === 'connected');
     const ins = M.inputs().filter(p => p.state === 'connected');
-    const was = M.out && M.out.id;
+    const was = M.out && M.out.id, wasIn = M.s4in && M.s4in.id;
     M.out = outs.find(p => p.id === M.settings.outId) || outs.find(p => M.isS4(p.name)) || null;
-    if ((M.out && M.out.id) !== was) M.answer = null; // another port: nothing known about it yet
     M.s4in = ins.find(p => p.id === M.settings.inId) || ins.find(p => M.isS4(p.name)) || null;
+    const newOut = (M.out && M.out.id) !== was, newIn = (M.s4in && M.s4in.id) !== wasIn;
+    if (newOut) M.answer = null; // another port: nothing known about it yet
+    if (newOut || newIn) { // nor about MIDI feedback, which answers on the S-4's input
+      clearTimeout(fbTimer);
+      Object.assign(M.fb, { status: 'unknown', version: 0, mem: null, thresh: null, target: null });
+      S4.emit('s4-feedback');
+    }
     for (const inp of M.inputs()) inp.onmidimessage = e => onMessage(inp, e);
     S4.emit('midi-ports');
-    if (M.out && M.out.id !== was && M.s4in) M.requestState();
+    // a hot-plugged S-4's output can show up before its input (see M.init): it asks once it has both
+    if (M.out && M.s4in && (newOut || newIn)) M.requestState();
   };
 
-  // Asks the s4tools MIDI bridge on the S-4 (device/midi-bridge) for the current value of every parameter it
+  // Asks MIDI feedback on the S-4 (device/midi-bridge) for its state and the current value of every parameter it
   // knows; they arrive as CCs from the S-4 and move the controls here. A Tune Request, which needs no SysEx
-  // permission; without the bridge the S-4 ignores it.
-  M.requestState = () => M.send([0xF6]);
+  // permission; a stock S-4 ignores it. Without a hello (CC 106) within FB_WAIT, M.fb says no answer, or an older
+  // MIDI feedback if materials came back. Once it answers, only force (Settings' Check) asks the question again.
+  // Without the S-4's input nothing can be heard, so M.fb stays unknown.
+  M.FB_WAIT = 1500; // ms
+  // threshold REC on the S-4 hasn't run on an S-4; every label says so until it has
+  M.FB_UNTESTED = true;
+  let fbTimer = 0, askedAt = 0, matAt = -1;
+  M.requestState = function (force) {
+    askedAt = performance.now();
+    if (!M.send([0xF6]) || !M.s4in || (M.fb.status === 'on' && !force)) return;
+    M.fb.status = 'asking';
+    S4.emit('s4-feedback');
+    clearTimeout(fbTimer);
+    fbTimer = setTimeout(() => {
+      if (M.fb.status !== 'asking') return;
+      Object.assign(M.fb, { status: matAt >= askedAt ? 'old' : 'none', version: 0, mem: null, thresh: null, target: null });
+      S4.emit('s4-feedback');
+    }, M.FB_WAIT);
+  };
+  // the S-4 answered with a hello on this connection (still so while Check asks again)
+  M.fbOn = () => M.fb.status === 'on' || (M.fb.status === 'asking' && M.fb.version > 0);
 
   M.isController = function (port) {
     if (M.s4in && port.id === M.s4in.id) return false;
@@ -94,6 +145,28 @@
     list.forEach((bytes, i) => M.send(bytes, t0 + i * 1.5));
   };
 
+  // Threshold REC on the S-4, through MIDI feedback: register writes on channel 14 (see above). Each does nothing
+  // and returns false unless the S-4 has said hello. Spaced like M.sendBatch, and a write never starts before the
+  // last one ended, so two never mix their registers. now: all at once (the page is going).
+  const FB_TARGET = { main: 0, t0: 1, t1: 2, t2: 3, t3: 4 };
+  let fbNext = 0;
+  function fbWrite(regs, now) {
+    if (!M.fbOn()) return false;
+    const list = regs.flatMap(([r, v]) => [[0xBD, 3, r], [0xBD, 9, v]]);
+    if (now) list.forEach(b => M.send(b));
+    else {
+      const t0 = Math.max(performance.now(), fbNext);
+      list.forEach((b, i) => M.send(b, t0 + i * 1.5));
+      fbNext = t0 + list.length * 1.5;
+    }
+    return true;
+  }
+  // target: 'main' or 't0'-'t3'; db: the threshold (-60 to 0); hold: Stops after, in seconds (0-10, 0: until stopped)
+  M.armOnS4 = (target, db, hold) => Object.hasOwn(FB_TARGET, target) &&
+    fbWrite([[1, FB_TARGET[target]], [2, S4.clamp(Math.round(-db), 0, 60)], [3, S4.clamp(Math.round(hold * 2), 0, 20)], [0, 1]]);
+  M.stopOnS4 = now => fbWrite([[0, 2]], now);
+  M.keepS4 = () => fbWrite([[0, 3]]);
+
   // ---------- receiving ----------
   let lastTick = 0, ticks = [], lastTempoEmit = 0;
   function onMessage(port, e) {
@@ -108,10 +181,27 @@
       return;
     }
     addLog('in', port.name, d);
-    // A CC from the S-4's own port: the S-4 sends none for its knobs, but the MIDI bridge on the S-4
-    // (device/midi-bridge) passes on what a controller on its TRS jacks sent it. Live shows the value.
-    if (isS4In && (s & 0xF0) === 0xB0 && d.length >= 3) S4.emit('s4-cc', (s & 15) + 1, d[1], d[2]);
+    // A CC from the S-4's own port: a stock S-4 sends none for its knobs, but MIDI feedback on the S-4
+    // (device/midi-bridge) sends what changes there, and passes on what a controller on its TRS jacks sent it.
+    // Live shows the value.
+    if (isS4In && (s & 0xF0) === 0xB0 && d.length >= 3) {
+      if (s === 0xBD) feedback(d[1], d[2]);
+      S4.emit('s4-cc', (s & 15) + 1, d[1], d[2]);
+    }
     if (M.isController(port)) S4.emit('ctrl-midi', port, d);
+  }
+  // MIDI feedback's own CCs on channel 14 (see above)
+  function feedback(cc, v) {
+    const fb = M.fb;
+    if (cc === 106) {
+      clearTimeout(fbTimer);
+      Object.assign(fb, { status: 'on', version: v, mem: null, thresh: null, target: null, helloAt: performance.now() });
+    } else if (cc === 107) fb.mem = v;
+    else if (cc === 108) fb.thresh = v;
+    else if (cc === 109) { fb.target = v; return; }
+    else if (cc === 110) { S4.emit('s4-thresh-event', v); return; }
+    else { if (cc >= 102 && cc <= 105) matAt = performance.now(); return; }
+    S4.emit('s4-feedback');
   }
 
   // USB MIDI timestamps jitter by several ms, so fit a line through up to
@@ -190,7 +280,7 @@
     if (s === 0xFB) return 'CONTINUE';
     if (s === 0xFC) return 'STOP';
     const ch = (s & 15) + 1, t = s & 0xF0;
-    if (t === 0xB0) return `CC ${d[1]} = ${d[2]} · CH ${ch}`;
+    if (t === 0xB0) return `CC ${d[1]} = ${d[2]} · CH ${ch}` + (ch === 14 && (d[1] === 3 || d[1] === 9 || (d[1] >= 102 && d[1] <= 110)) ? ' · MIDI feedback' : '');
     if (t === 0x90 && d[2]) return `NOTE ON ${d[1]} ${S4.noteName(d[1])} · VEL ${d[2]} · CH ${ch}`;
     if (t === 0x90 || t === 0x80) return `NOTE OFF ${d[1]} ${S4.noteName(d[1])} · CH ${ch}`;
     if (t === 0xC0) return `PROGRAM ${d[1]} · CH ${ch}`;
