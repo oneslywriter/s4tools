@@ -23,6 +23,11 @@ app_on_bridge() {
 start() {
   [ -f "$DIR/s4-midi-bridge.py" ] || return 0
   [ -f /persistent/s4-midi-bridge.off ] && { echo "s4-midi-bridge: off (/persistent/s4-midi-bridge.off)"; return 0; }
+  # without its /bin/amidi the app looks for the real ports, and the bridge would be holding them
+  if ! grep -q "s4tools MIDI bridge" /bin/amidi 2>/dev/null; then
+    echo "s4-midi-bridge: not started, /bin/amidi is missing or not the bridge's"
+    return 0
+  fi
   # CTRL held at power-on (Torso's recovery mode, which also skips the app): start nothing
   if ps | grep -q "[S]4-recovery" || { command -v ctrl-button-check >/dev/null && ctrl-button-check >/dev/null 2>&1; }; then
     echo "s4-midi-bridge: not started, control button pressed"
@@ -53,7 +58,7 @@ start() {
   sleep 0.5
   echo "OK"
   # started after boot (install, update, restart): the app picks its MIDI ports when it starts, so restart it
-  # unless it is already on the bridge's ports
+  # unless it is already on the bridge's ports (an unsaved project is lost)
   if app_running && ! app_on_bridge; then
     echo s4_app >/tmp/s4_service
     echo "s4-midi-bridge: restarted the S-4 app"

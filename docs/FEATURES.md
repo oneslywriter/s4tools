@@ -12,7 +12,7 @@ s4tools is a free browser app for the Torso S-4, a pack of plugins that run insi
 - DRUM, a drum synth for MATERIAL: kick, snare, closed and open hats, and a tuned tom on every other note.
 - Eleven effects: VERB (Freeverb), DELAY (ping-pong tape delay), CLOUD (granular), SHIFT (pitch shifter and shimmer), CHORUS, TAPE (wow, flutter, saturation), CRUSH, COMB, RING, FREEZE and TREMOLO.
 - STEPS, a USER modulator: a random step sequence, Turing-machine style.
-- Up to 16 knobs each, named on the S-4's screen, and the S-4's modulators move them, each side on its own in stereo.
+- Up to 16 knobs each, named on the S-4's screen, and the S-4's modulators move them: most effect knobs each side on its own in stereo, the rest with one value for both ([the list](../plugins/README.md#the-plugins)).
 - Their own pictures on the S-4's screen, in one style (all but STEPS).
 - Playable from MIDI on the track's channel: the synths and drums; COMB and RING tune to the note, SHIFT follows it, FREEZE holds while a note is held.
 - Freeze and hold on the triangle button: VERB, CLOUD, FREEZE and DELAY.

@@ -3,12 +3,15 @@
 
   memscan.py cc CH CC VAL          send a CC into the app (through the bridge's USB-side virtual port)
   memscan.py find F                every float32/float64 equal to F in anonymous rw memory -> /tmp/cand.json
+                                   (stops at MAX_HITS: search for an odd value, not 0 or 1)
   memscan.py keep F [TOL]          keep the candidates now equal to F (within TOL)
   memscan.py show                  current values of the candidates
 """
 import json, os, struct, sys, subprocess
 
 CAND = "/tmp/cand.json"
+# A common value (0 matches every zero word) would fill the S-4's RAM with hits. 100000 is about 10 MB.
+MAX_HITS = 100000
 
 
 def pid():
@@ -46,6 +49,10 @@ def find(val):
                     while i != -1:
                         if i % 4 == 0:
                             hits.append([off + i, kind])
+                            if len(hits) > MAX_HITS:
+                                if os.path.exists(CAND):
+                                    os.remove(CAND)  # so keep and show can't go on with an earlier search
+                                sys.exit(f"more than {MAX_HITS} hits, nothing kept in {CAND}: search for a rarer value")
                         i = buf.find(pat, i + 1)
     json.dump({"pid": p, "c": hits}, open(CAND, "w"))
     print(len(hits), "candidates", {k: sum(1 for h in hits if h[1] == k) for k in pats})

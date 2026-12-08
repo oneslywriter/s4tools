@@ -18,15 +18,28 @@ say() { echo "$(cut -d' ' -f1 /proc/uptime)s $*" >>"$LOG"; }
 
 backup() {  # backup MOUNTPOINT
   dst=$1/S4-BACKUP
-  n=$(($(cat "$dst/.count" 2>/dev/null || echo 0) + 1))
+  # one more than .count, or than the highest REPLACED/<n> if that is higher: a .count that is lost, cut
+  # short or garbled (a stick pulled before the sync) must not reuse a REPLACED/<n> and overwrite what it keeps
+  n=0
+  for c in "$(cat "$dst/.count" 2>/dev/null)" "$dst"/REPLACED/*/; do
+    c=${c%/}; c=${c##*/}
+    c=${c#"${c%%[!0]*}"}  # no leading zeros: the shell would read them as octal
+    case $c in '' | *[!0-9]*) continue ;; esac
+    [ "$c" -gt "$n" ] && n=$c
+  done
+  n=$((n + 1))
   echo "$n" >"$dst/.count"
   say "backup $n to $dst"
+  rc=  # stays empty if backup.log can't be opened, as then nothing below runs
   {
     echo "=== backup $n (S-4 uptime $(cut -d' ' -f1 /proc/uptime) s)"
     rc=0
     nice -n 19 rsync -rt --modify-window=2 --backup --backup-dir="$dst/REPLACED/$n" \
       "$DATA"/PROJECTS/ "$dst/PROJECTS/" || rc=$?
-    cp "$DATA"/settings.json "$dst/settings.json" 2>/dev/null
+    # rsync, not cp: a failed copy leaves the stick's last settings.json whole, and the one it replaces is
+    # kept. -c, as the clock starts at 1970 at every boot, so a changed file can have the old size and time
+    [ ! -f "$DATA"/settings.json ] || rsync -tc --backup --backup-dir="$dst/REPLACED/$n" \
+      "$DATA"/settings.json "$dst/settings.json" || rc=$?
     if grep -qix samples "$dst/options.txt" 2>/dev/null; then
       nice -n 19 rsync -rt --modify-window=2 --backup --backup-dir="$dst/REPLACED/$n/SAMPLES" \
         "$DATA"/SAMPLES/ "$dst/SAMPLES/" || rc=$?
@@ -34,7 +47,9 @@ backup() {  # backup MOUNTPOINT
     sync
     if [ $rc = 0 ]; then echo "=== backup $n done"; else echo "=== backup $n FAILED (rsync $rc)"; fi
   } >>"$dst/backup.log" 2>&1
-  say "backup $n finished"
+  sync  # the "done" line too, so "finished" below means the stick can be pulled
+  if [ "$rc" = 0 ]; then say "backup $n finished: done"
+  else say "backup $n finished: FAILED (rsync ${rc:-not run})"; fi
 }
 
 # exFAT and NTFS sticks: the S-4 mounts without naming a type, which only finds types already loaded

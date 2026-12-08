@@ -10,14 +10,16 @@ them; the bridge turns changes into CCs. Layout found on S-4 OS 2.2.0 (docs/S4-D
                     comes after SPEED, TEMPO, START and LENGTH)
   track:            heap objects come in track order, ending with the track's SENDS device; devices in their
                     own memory mappings are found through the pointer to them that sits in their track's part
-                    of the heap
+                    of the heap (the DISCs have no pointer of their own, only ones near them: their tracks
+                    haven't been checked against the S-4)
   material choice:  per track a 32-bit word (project.json track.material.selected: 0 DISC, 1 TAPE, 2 POLY,
-                    4 BYPASS), then 1, 8 zero bytes and the std::string "octaves"; the four are 0x3F00 apart
-                    in the heap, track 1 first
+                    4 BYPASS; 3 USER is the project format's number, not yet seen in memory), then 1, 8 zero
+                    bytes and the std::string "octaves"; the four are 0x3F00 apart in the heap, track 1 first
 
 Another OS version may move all of this; locate() then finds too few parameters and reports it.
 """
 import bisect
+import collections
 import os
 import struct
 import subprocess
@@ -29,7 +31,7 @@ KEY_OFF = 0x148
 DEVICES = {0x4a7410: "disc", 0x8ca908: "tape", 0x8c9060: "poly", 0x8c7ef8: "mosaic", 0x8c9c28: "ring",
            0x8c5d60: "deform", 0x8cbb68: "vast", 0x8cafa0: "sends"}
 MIXER_KEYS = {f"{k}{t}" for k in ("level", "cutoff", "pan") for t in (1, 2, 3, 4)} | {"compress_amount", "main"}
-MATERIALS = {0: "disc", 1: "tape", 2: "poly", 4: "bypass"}  # track.material.selected
+MATERIALS = {0: "disc", 1: "tape", 2: "poly", 3: "user", 4: "bypass"}  # track.material.selected (3: a plugin)
 MAX_OWNER_GAP = 0x4000  # a device's parameters follow its type pointer within this many bytes
 MIN_PARAMS = 500        # fewer than this: the layout doesn't match (another OS version?)
 CHUNK = 4 << 20
@@ -72,7 +74,10 @@ class Memory:
         os.close(self.fd)
 
     def read(self, addr, n):
-        return os.pread(self.fd, n, addr)
+        buf = os.pread(self.fd, n, addr)
+        if n and not buf:  # nothing at all once the app has exited (an unmapped address raises EIO instead)
+            raise ProcessLookupError(f"the app (pid {self.pid}) has exited")
+        return buf
 
     def anon_rw(self):
         """Writable memory that isn't a file or device mapping: the heap and anonymous mappings."""
@@ -202,7 +207,7 @@ def find_materials(mem):
 
 
 def read_material(mem, addr):
-    """A track's material ("disc", "tape", "poly", "bypass"), or None for a value that isn't one."""
+    """A track's material ("disc", "tape", "poly", "user", "bypass"), or None for a value that isn't one."""
     return MATERIALS.get(struct.unpack("<I", mem.read(addr, 4))[0])
 
 
@@ -234,7 +239,7 @@ def locate(mem, log=lambda *a: None):
 
     dev_addrs = [a for a, t in devices]
     dev_name = dict(devices)
-    out = []
+    out, dev_of = [], {}
     for a in params:
         key = mem.std_string(a + KEY_OFF).replace(" ", "_")
         value = struct.unpack("<f", mem.read(a + VALUE_OFF, 4))[0]
@@ -246,11 +251,21 @@ def locate(mem, log=lambda *a: None):
             continue  # modulators, Perform, devices without a known type pointer: not handled yet
         if dev_track.get(d):
             out.append(Param(a, key, dev_name[d], dev_track[d], value, vt_of[a]))
-    return out
+            dev_of[a] = d
+
+    # two devices of one type on one track: a device outside the heap was placed by the wrong pointer (most likely a
+    # DISC, placed by a pointer near it). Leave out that type's devices outside the heap, rather than send their
+    # values on another track's channel.
+    per_track = collections.defaultdict(set)
+    for d in dev_of.values():
+        per_track[dev_name[d], dev_track[d]].add(d)
+    unsure = {t for (t, _), ds in per_track.items() if len(ds) > 1 and not all(in_heap(d) for d in ds)}
+    for t in sorted(unsure):
+        log(f"two {t} devices on one track; leaving out the {t} devices outside the heap")
+    return [p for p in out if not (p.device in unsure and not in_heap(dev_of[p.addr]))]
 
 
 if __name__ == "__main__":
-    import collections
     import sys
     import time
 

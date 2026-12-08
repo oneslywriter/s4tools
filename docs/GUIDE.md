@@ -259,7 +259,7 @@ Keep your speakers, not the S-4, as the computer's default output: system sounds
 
 1. Put the S-4 in **USB storage mode**; it shows up as a drive.
 2. Press **Export** in the toolbar.
-3. The first time, choose the S-4's **PROJECTS** folder and let the browser edit it. s4tools remembers it.
+3. The first time, choose the S-4's drive itself (the one with **PROJECTS** and **SAMPLES**) and let the browser edit it. s4tools remembers it. Choosing the PROJECTS folder also works, but not for a project that uses plugins: they go next to PROJECTS, not inside it.
 4. The project is written as `NAME.s4project`. Names are up to 12 capitals, digits, spaces, `_` or `-`. An existing project is never overwritten; you are asked for another name.
 5. Eject the drive, leave USB storage mode, and open the project on the S-4.
 
@@ -301,7 +301,8 @@ Picked by hand, a plugin's knobs show their minimum on the S-4's screen, since t
 
 ### In Build and Live
 
-- **Build** offers the plugins as **USER** devices in each slot, with every knob set to a sensible value. Writing the project to the S-4 installs the plugins it uses, so it opens with the knobs as you set them.
+- **Build** offers the plugins as **USER** devices in each slot, with every knob set to a sensible value. Writing the project to the S-4 installs the plugins it uses, so it opens with the knobs as you set them. One exception: if every knob of a plugin is at its minimum, 0 or its starting value, the plugin can't tell the project from a fresh pick and plays its own starting values, so a Mix of 0 with every other knob untouched plays the default Mix ([known issues](https://github.com/oneslywriter/s4tools/blob/main/plugins/README.md#known-issues-and-limits)).
+- In **SPACE**, s4tools sends only a plugin's first 10 knobs: knobs 11-16 would be on CC 120-125, which MIDI keeps for channel messages. Build still stores all 16.
 - **Live** shows a plugin's knobs by name and turns them over MIDI. With a controller, keys you haven't learned play the picked track (**Play notes on the S-4**), so you can play the synths from s4tools.
 
 ### When a plugin doesn't work

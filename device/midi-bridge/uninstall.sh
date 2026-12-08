@@ -1,5 +1,6 @@
 #!/bin/sh
-# Removes the s4tools MIDI bridge from the S-4 and restarts the S-4 app on the real MIDI ports.
+# Removes the s4tools MIDI bridge from the S-4 and restarts the S-4 app on the real MIDI ports (an unsaved
+# project is lost).
 if [ -f /opt/launcher/apps/s4-midi-bridge/app.sh ]; then
   exec /opt/launcher/bin/launcher-pkg remove s4-midi-bridge
 fi

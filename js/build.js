@@ -1558,6 +1558,7 @@
     };
     const id = U.idOf(o.peek()), p = U.plugin(id), models = p ? U.models(o) : [];
     o.models = models;
+    const unsent = U.allKnobs(id, slot).filter(c => c.n > U.nLive(slot)); // knobs past SPACE's CC 119 (user.js)
     const link = S4.app && S4.app.setView ? h('button', {
       class: 'btn sm', title: p ? `${p.name} in the Plugins view: its picture, a demo, and installing it on the S-4` : 'The Plugins view',
       onclick: () => { S4.app.setView('plugins'); if (p) S4.plugins.reveal(id); },
@@ -1565,6 +1566,7 @@
     return [
       h('p', { class: 'note' }, note),
       p && p.about ? h('p', { class: 'note' }, p.about) : null,
+      unsent.length ? h('p', { class: 'note' }, `${unsent.map(c => c.label).join(', ')} reach the S-4 only in the project: their CCs would be ${U.CC0[slot] + unsent[0].n - 1} and up, MIDI's channel-mode messages, so the preview doesn't send them.`) : null,
       ...U.editor(o),
       models.length ? actions(models, null, tr, i) : null,
       h('div', { class: 'ihead user-need' }, h('p', { class: 'note' }, 'The S-4 needs the plugin and experimental mode: Export to the S-4 puts both there.'), link),
@@ -1797,15 +1799,21 @@
       const name = await S4.drive.write(r, dir);
       if (!name) return S4.toast('Cancelled, nothing was written');
       S4.follow.fresh();
-      const inst = root ? await S4.pack.install(root, used.pack) : null;
+      // the project is on the drive now, so a failure from here on is reported with it
+      let inst = null, instErr = null;
+      if (root) { try { inst = await S4.pack.install(root, used.pack); } catch (e) { console.error(e); instErr = e; } }
       const n = r.files.filter(f => /\.wav$/.test(f.name)).length;
-      report('On the S-4', [
+      const m = report('On the S-4', [
         `${dir.name}/${name}.s4project · ${Object.keys(JSON.parse(r.files[0].data).data.scenes).length} scenes · ${n} audio file${n === 1 ? '' : 's'}`,
         inst ? `Plugins: ${used.pack.map(U.name).join(', ')}, in its PLUGINS folder${inst.experimental ? ', and experimental mode switched on' : ''}.` : null,
+        instErr ? h('span', null, `The project is there, but writing its plugins stopped (${instErr.message || instErr.name}): some of them, or experimental mode, may be missing. `,
+          S4.app && S4.app.setView ? h('button', { class: 'gridsel', onclick: () => { m.close(); S4.app.setView('plugins'); } }, 'The Plugins view') : 'The Plugins view',
+          ' puts them there.') : null,
         used.other.length ? `It also uses ${used.other.join(', ')}, which s4tools doesn't have: the S-4 needs ${used.other.length === 1 ? 'it' : 'them'} from wherever ${used.other.length === 1 ? 'it' : 'they'} came from.` : null,
         'Eject the drive, leave USB storage mode, and open the project on the S-4.' + (inst ? ' Restart the S-4 first if a plugin is new on it: it reads plugins when it starts.' : ''),
       ].filter(Boolean), r.warnings, []);
       if (inst) S4.toast('On the S-4. Restart it for new plugins.');
+      else if (instErr) S4.toast('The project is on the S-4, but its plugins may not all be', 'err');
     } catch (e) { driveError(e, 'Nothing was exported'); }
   }
 

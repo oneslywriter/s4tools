@@ -184,9 +184,16 @@ DEVICES = {  # slot: (device key, label, params, bypass "selected")
 # project may hold them, but the tracks' audio skips them and the screen draws no page (2026-12-05).
 EXPERIMENTAL = ' Experimental mode only (device/user-plugins/README.md): {}. {}'
 DRY = 'Outside it the S-4 loads the device but the track passes the sound dry (2026-12-05).'
-HIDDEN = {'material': ('3 = USER (a plugin)', DRY), 'granular': ('1 = USER', DRY),
-          'filter': ('1 = MODES (key `modes`, a modal resonator), 2 = USER', DRY), 'color': ('1 = USER', DRY), 'space': ('1 = USER', DRY),
-          'modulator': ('3 = BLEND (key `blend`), 5 = USER', 'Outside it the S-4 makes nothing of a 3 (measured).')}
+HIDDEN = {'material': ('3 = USER (a plugin, key `user`)', DRY), 'granular': ('1 = USER (key `user`)', DRY),
+          'filter': ('1 = MODES (key `modes`, a modal resonator), 2 = USER (key `user`)', DRY), 'color': ('1 = USER (key `user`)', DRY),
+          'space': ('1 = USER (key `user`)', DRY),
+          'modulator': ('3 = BLEND (key `blend`), 5 = USER (key `user`)', 'Outside it the S-4 makes nothing of a 3 (measured).')}
+# their `selected` values (device/user-plugins/README.md, Device numbers); MODES and BLEND keep their blocks unmapped
+HIDDEN_SEL = {'material': [3], 'granular': [1], 'filter': [1, 2], 'color': [1], 'space': [1], 'modulator': [3, 5]}
+UNMAPPED = ('Experimental mode only. Its values are not mapped: s4tools keeps the block as the S-4 stored it, and an empty block '
+            'loads (the S4T HIDDEN test project, device/user-plugins/README.md).')
+MODES_BLOCK = {'type': 'object', 'description': 'MODES, a modal resonator (FILTER `selected` 1). ' + UNMAPPED}
+BLEND_BLOCK = {'type': 'object', 'description': 'BLEND (modulator `selected` 3). ' + UNMAPPED}
 
 # ---------------------------------------------------------------- modulators
 MODS = {
@@ -322,12 +329,37 @@ MAT_TARGETS = {
 MIX_TARGETS = [f'{k}{n}' for k in ('level', 'pan', 'cutoff') for n in range(1, 5)] + ['compress_amount', 'main_level']
 
 
+# ---------------------------------------------------------------- USER: a plugin in a slot (experimental mode)
+def user_block(n_params, n_actions, what):
+    """a slot's `user` block as the S-4 saves it (device/user-plugins/README.md, In the save)"""
+    return obj(f"{what} set to USER (experimental mode; device/user-plugins/README.md): the plugin's folder and the values of its "
+               f'knobs (param1-param{n_params}) and buttons (action1-action{n_actions}). A knob with no stored value starts at its minimum, '
+               'not at the default the plugin declares.',
+               dict({'plugin_path': {'type': 'string', 'description': "The plugin's folder: /data/PLUGINS/<NAME>.torsoplugin or "
+                                     '/tmp/S-4/browser/PLUGINS/USER/<NAME>.torsoplugin. A path to the .pd itself, or the bare folder name, is "Plugin not found".'}},
+                    **{f'param{n}': REF('user_param', f"Knob {n} (the plugin's control with index {n - 1}).") for n in range(1, n_params + 1)},
+                    **{f'action{n}': REF('user_action', f"Button {n} (the plugin's action with index {n - 1}).") for n in range(1, n_actions + 1)},
+                    array_data={'type': 'array', 'description': '[] in every save seen: an array the plugin registers is not kept yet.'}))
+
+
+USER_DEFS = {
+    'user': user_block(16, 8, 'A MATERIAL, GRANULAR, FILTER, COLOR or SPACE slot'),
+    'user_mod': user_block(8, 3, 'A modulator slot'),
+    'user_param': obj("A USER knob: value in the plugin control's own units, min to max; a stepped choice its position, 0 for the first.",
+                      {'value': num(), 'mode': {'type': 'string', 'description': 's4tools writes "".'}}, ['value']),
+    'user_action': obj("A USER button: value = its state (a stepped choice: its position, 0 for the first).", {'value': num()}, ['value']),
+}
+USER_TARGETS = lambda leaf: obj("A USER plugin's knobs, param1-param16 as in the slot's `user` block (experimental mode). A modulator moved a plugin's "
+                                'knob this way on the S-4 (S4T STEPS onto S4T RING, device/user-plugins/README.md).',
+                                {f'param{n}': leaf for n in range(1, 17)})
+
+
 def target_tree(routes, sends=False):
     """slot -> device -> parameter -> routings: every parameter of a track that can be modulated"""
     leaf = REF(routes)
-    tree = {'material': obj('Material parameters.', {d: obj(f'{d.upper()} parameters.', {k: leaf for k in ks}) for d, ks in MAT_TARGETS.items()})}
+    tree = {'material': obj('Material parameters.', dict({d: obj(f'{d.upper()} parameters.', {k: leaf for k in ks}) for d, ks in MAT_TARGETS.items()}, user=USER_TARGETS(leaf)))}
     for slot_name, (dev, label, params, _) in DEVICES.items():
-        tree[slot_name] = obj(f'{label}.', {dev: obj(f'{label} parameters.', {k: leaf for k in MOD_TARGETS(params)})})
+        tree[slot_name] = obj(f'{label}.', {dev: obj(f'{label} parameters.', {k: leaf for k in MOD_TARGETS(params)}), 'user': USER_TARGETS(leaf)})
     if sends:
         tree['track_output'] = obj('Sends.', {'track_output': obj('SEND 1-4.', {f'send{n}': leaf for n in range(1, 5)})})
     mod_values = obj("A modulator's values, keyed by the type in that slot (modulator to modulator; a modulator may modulate itself).",
@@ -342,7 +374,8 @@ def slot(slot_name):
     dev, label, params, byp = DEVICES[slot_name]
     return {'type': 'object',
             'description': f"{slot_name.upper()} slot ({label}). Empty ({{}}): the S-4 keeps the previous scene's on / bypass state for this slot and resets the values to its defaults (VERIFY2); the app writes every slot out in full for that reason. A bypassed device keeps its settings.",
-            'properties': {'selected': {'enum': [0, byp], 'description': f'0 = {label} on, {byp} = BYPASS (measured on the S-4).' + EXPERIMENTAL.format(*HIDDEN[slot_name])}, dev: REF(dev)},
+            'properties': {'selected': {'enum': sorted([0, byp] + HIDDEN_SEL[slot_name]), 'description': f'0 = {label} on, {byp} = BYPASS (measured on the S-4).' + EXPERIMENTAL.format(*HIDDEN[slot_name])},
+                           dev: REF(dev), **({'modes': MODES_BLOCK} if slot_name == 'filter' else {}), 'user': REF('user', 'The plugin, when `selected` is USER.')},
             'additionalProperties': False}
 
 
@@ -369,8 +402,8 @@ DEFS = {
         'type': 'object', 'description': 'One track of a scene (four per scene, T1-T4).',
         'properties': {
             'material': {'type': 'object', 'description': 'MATERIAL slot: the sound source. The S-4 keeps the blocks of devices used before next to the active one. Samples are not inherited from the scene before: an empty track is silent (VERIFY2).',
-                         'properties': {'selected': {'enum': [0, 1, 2, 4], 'description': "Active material: 0 = DISC, 1 = TAPE, 2 = POLY, 4 = BYPASS (live input through the track's effects)." + EXPERIMENTAL.format(*HIDDEN['material'])},
-                                        'disc': REF('disc'), 'tape': REF('tape'), 'poly': REF('poly')},
+                         'properties': {'selected': {'enum': sorted([0, 1, 2, 4] + HIDDEN_SEL['material']), 'description': "Active material: 0 = DISC, 1 = TAPE, 2 = POLY, 4 = BYPASS (live input through the track's effects)." + EXPERIMENTAL.format(*HIDDEN['material'])},
+                                        'disc': REF('disc'), 'tape': REF('tape'), 'poly': REF('poly'), 'user': REF('user', 'The plugin, when `selected` is USER: it plays from MIDI notes.')},
                          'additionalProperties': False},
             **{s: slot(s) for s in DEVICES},
             **{f'modulator{n}': REF('modulator', f"MOD {n}. Empty ({{}}): the previous scene's modulator is carried over (and saved into this scene; VERIFY2). Default types per slot: RANDOM, RANDOM, WAVE, WAVE.") for n in range(1, 5)},
@@ -383,14 +416,15 @@ DEFS = {
         'required': ['material'], 'additionalProperties': False,
     },
     'modulator': {'type': 'object', 'description': 'A modulator slot (track MOD 1-4, a mix modulator or a perform modulator).',
-                  'properties': dict({'selected': {'enum': [0, 1, 2, 4], 'description': "The type in this slot: 0 = WAVE, 1 = RANDOM, 2 = FOLLOW, 4 = ADSR. Missing: the slot's default type. The S-4 may keep an earlier type's block next to the active one." + EXPERIMENTAL.format(*HIDDEN['modulator'])}},
-                                     **{key: REF(key) for key in MODS}),
+                  'properties': dict({'selected': {'enum': sorted([0, 1, 2, 4] + HIDDEN_SEL['modulator']), 'description': "The type in this slot: 0 = WAVE, 1 = RANDOM, 2 = FOLLOW, 4 = ADSR. Missing: the slot's default type. The S-4 may keep an earlier type's block next to the active one." + EXPERIMENTAL.format(*HIDDEN['modulator'])}},
+                                     **{key: REF(key) for key in MODS}, blend=BLEND_BLOCK, user=REF('user_mod', "The plugin, when `selected` is USER: its output is what its patch sends to dac~.")),
                   'additionalProperties': False},
     **{key: obj(f"{label} modulator values (the S-4's defaults where missing). x-cc is n in cc = 14 + 8 x (slot - 1) + n.", params) for key, (_, label, params) in MODS.items()},
     **{dev: obj(f"{label} ({slot_name.upper()} slot) parameters; the S-4's defaults where missing. CC numbers are on the track's MIDI channel.", params) for slot_name, (dev, label, params, _) in DEVICES.items()},
     'disc': obj('DISC: sample playback streamed from disk.', DISC),
     'tape': obj('TAPE: a recordable tape loop.', TAPE),
     'poly': obj('POLY: the sample played polyphonically from MIDI notes.', POLY),
+    **USER_DEFS,
     'route': {'type': 'object', 'description': "One routing: value = amount, -1 to +1, as a fraction of the target's full knob range (0.1 on DISC SPEED = ±7.2 semitones of its ±36); mode = polarity.",
               'properties': {'value': num(-1, 1, description='Amount, -1 to +1 (negative inverts).'),
                              'mode': {'enum': [0, 1], 'description': '0 = BIPOLAR (both ways), 1 = UNIPOLAR (upward only; 0.1 gave 0 to +7.3 st on DISC SPEED). Verified VERIFY5.'}},
@@ -567,7 +601,8 @@ def reference():
          "- **Empty blocks** (`{}`) in a scene: an effect slot keeps the scene before's on / bypass state with its values reset; a modulator is carried over from the scene before; sends are not inherited; samples are not inherited (VERIFY2).",
          '', '## Project', ''] + HEAD
     md_rows(L, SCHEMA, '')
-    order = ['track', 'disc', 'tape', 'poly', 'mosaic', 'ring', 'deform', 'vast', 'modulator', 'wave', 'random', 'follow', 'adsr', 'route', 'routes_mod', 'routes_macro']
+    order = ['track', 'disc', 'tape', 'poly', 'mosaic', 'ring', 'deform', 'vast', 'modulator', 'wave', 'random', 'follow', 'adsr', 'user', 'user_mod', 'user_param', 'user_action',
+             'route', 'routes_mod', 'routes_macro']
     for name in order:
         d = DEFS[name]
         L += ['', f'## {name}', '', d.get('description', ''), ''] + HEAD
@@ -582,7 +617,9 @@ def reference():
         if slot_k.startswith('modulator'):
             continue
         for dev_k, d in v['properties'].items():
-            L.append(f"- `{slot_k}.{dev_k}`: " + ', '.join(f'`{k}`' for k in d['properties']))
+            if dev_k != 'user':
+                L.append(f"- `{slot_k}.{dev_k}`: " + ', '.join(f'`{k}`' for k in d['properties']))
+    L.append("- `material` / `granular` / `filter` / `color` / `space` . `user`: `param1`-`param16`, a USER plugin's knobs (experimental mode)")
     L.append("- `modulator1`-`modulator4` . `wave` / `random` / `follow` / `adsr`: that type's eight values")
     L.append('- `track_output.track_output.send1`-`send4`: macro routings only')
     L.append('- the mixer, `mix.mix` (mix modulators and macros): ' + ', '.join(f'`{k}`' for k in MIX_TARGETS))

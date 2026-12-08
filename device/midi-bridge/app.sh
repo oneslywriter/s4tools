@@ -2,7 +2,7 @@
 # === LAUNCHER APP ===
 # id: s4-midi-bridge
 # name: s4tools MIDI bridge
-# version: 1.0.2
+# version: 1.0.3
 # type: library
 # description: Sits between the S-4 app and its MIDI ports, so s4tools and TRS controllers see the S-4's values.
 # requires: launcher>=1.0.0
@@ -12,7 +12,8 @@
 # === END ===
 # A background service with no screen of its own, so it is a library: Options > Installed libraries and
 # Options > Boot services list it, and it can be removed there. launcher-pkg copies init.d/S29midi-bridge to
-# /etc/init.d and starts it after "install"; the service restarts the S-4 app onto the bridge's ports.
+# /etc/init.d and starts it after "install"; the service restarts the S-4 app onto the bridge's ports, and
+# "uninstall" restarts it on the real ones. Either restart loses an unsaved project.
 # Outside the app folder this adds /bin/amidi (see the amidi file), which "uninstall" removes.
 # Off for good without removing: create /persistent/s4-midi-bridge.off. Off for one boot: hold CTRL at power-on.
 ours() { grep -q "s4tools MIDI bridge" "$1" 2>/dev/null; }
@@ -30,7 +31,12 @@ case "$1" in
       echo "s4-midi-bridge: /bin/amidi exists and isn't ours; not installing" >&2
       exit 1
     fi
-    cp "$APP_DIR/amidi" /bin/amidi.new && chmod 755 /bin/amidi.new && mv /bin/amidi.new /bin/amidi
+    # a failed copy stops the install (S29midi-bridge wouldn't start without /bin/amidi either)
+    cp "$APP_DIR/amidi" /bin/amidi.new && chmod 755 /bin/amidi.new && mv /bin/amidi.new /bin/amidi || {
+      rm -f /bin/amidi.new
+      echo "s4-midi-bridge: couldn't write /bin/amidi; not installing" >&2
+      exit 1
+    }
     sync
     ;;
   uninstall)

@@ -6,8 +6,9 @@
 writes the pack (the plugins below, and pack.json listing their knobs for s4tools) into plugins/ at the top of the
 repository, and the test plugins into this folder; or all of them into OUT_FOLDER.
 
-The effects (knob numbers as on the S-4; every knob follows the S-4's stereo modulation per channel, through
-<Label>_values):
+The effects (knob numbers as on the S-4; a knob from FX.param reads <Label>_values, left and right, and follows the
+S-4's stereo modulation on each side, except VERB's Size and Damp and CLOUD's Feedback, which use only the left
+value, as every knob of SYNTH, WAVE and FM does; one from FX.scalar reads <Label>, one value for both sides):
 
 S4T_TREMOLO  1 Rate 1-20 Hz, 2 Depth, 3 Shape SINE/TRI/SQUARE, 4 Phase (the right channel's offset). A MIDI note
              on the track's channel restarts the cycle.
@@ -186,8 +187,9 @@ class FX:
     the first 50 ms after the first one are held, and if every one of them is at its knob's minimum, 0 or its
     default (a fresh pick, or one restored after a restart) they are dropped and the plugin keeps its own starting values; otherwise (a project's stored values) they are
     applied. After that, values pass straight through. The S-4's screen still shows the minimum until a knob is
-    turned. The patch reads a knob from $0-k-<receiver> (inner()), so its own sends (a MIDI note setting Note,
-    say) skip the gate."""
+    turned. The cost: stored values that are all at their minimum, 0 or default are dropped too (Mix stored at 0
+    with every other knob at its default plays the default Mix; plugins/README.md, known issues). The patch
+    reads a knob from $0-k-<receiver> (inner()), so its own sends (a MIDI note setting Note, say) skip the gate."""
 
     def __init__(self, title):
         self.p = Patch()
@@ -206,8 +208,8 @@ class FX:
 
     def _gate(self):
         """The shared part of the knob gate (see the class): a 50 ms window from the first value the S-4 sends,
-        a flag set by any value above its knob's minimum, then: stop holding, apply the held values if the flag is
-        set, let values through."""
+        a flag set by any value above its knob's minimum, not 0 and not its default (the test in _gated), then: stop
+        holding, apply the held values if the flag is set, let values through."""
         if self._gate_built:
             return
         self._gate_built = True

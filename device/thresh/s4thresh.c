@@ -327,6 +327,9 @@ int main(int argc, char **argv)
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
     signal(SIGHUP, on_signal);
+    /* when ssh without a terminal drops, nothing sends SIGHUP; the next fflush gets SIGPIPE, which would kill it
+     * before the swaps are put back and a running take is stopped */
+    signal(SIGPIPE, on_signal);
     if (J.activate(client)) { fprintf(stderr, "jack_activate failed\n"); return 1; }
     for (int p = 0; p < nports; p++) {
         char dst[32];

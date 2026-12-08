@@ -71,12 +71,13 @@
   };
   // a track's targets: its material's parameters, the effects, the sends and its modulators' values.
   // modType(n): the type in modulator slot n (1-4). user: the track's USER devices, { slot: its `user` block }: a
-  // plugin's knobs in place of the slot's own device (mapped as slot.user.paramN, seen working on the S-4).
+  // plugin's knobs in place of the slot's own device (mapped as slot.user.paramN, seen working on the S-4). All of
+  // them: a routing is project data, not MIDI, so SPACE's knobs 11-16 (past CC 119, user.js) are targets too.
   M.trackTargets = (device, modType, user) => {
     const out = [], U = S4.user;
     const plugin = slot => {
       const id = U.idOf(user[slot]), name = U.name(id);
-      for (const c of U.knobs(id, slot)) out.push({ group: `${S4.SLOT_LABEL[slot]} · ${name}`, path: [slot, 'user', 'param' + c.n], label: `${name} ${c.label}` });
+      for (const c of U.allKnobs(id, slot)) out.push({ group: `${S4.SLOT_LABEL[slot]} · ${name}`, path: [slot, 'user', 'param' + c.n], label: `${name} ${c.label}` });
     };
     if (device === 'USER' && user && user.material) plugin('material');
     for (const [k, l] of MAT[device] || []) out.push({ group: device, path: ['material', device.toLowerCase(), k], label: `${device} ${l}` });

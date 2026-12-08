@@ -405,9 +405,10 @@ def wait_log(log, pat, done, secs=5):
 def set_type(slot, want):
     """Make a slot's device type TYPES[slot][want] with CTRL held and the slot's button: the first press opens
     the type menu at the slot's type, each further press moves down (wrapping), and letting go of CTRL picks the
-    highlighted type. BACK doesn't cancel, so a check that fails moves back to the type it had before letting go.
-    Returns the type it had."""
+    highlighted type. BACK doesn't cancel, so whatever stops it once the cursor may have moved (a check that
+    fails, no screenshot, Ctrl-C) moves back to the type it had before letting go. Returns the type it had."""
     types = TYPES[slot]
+    moved = False
     hold(['ctrl'], 15000)
     try:
         time.sleep(0.15)   # CTRL must be down on a read before the slot's button is
@@ -417,18 +418,35 @@ def set_type(slot, want):
             sys.exit(f"the {slot} menu didn't open; stopped")   # with no menu, letting go changes nothing
         r = r0
         while r != want:
+            moved = True
             press([slot], 120, quiet=True)
             got = Screen().menu_row()
             if got != (r + 1) % len(types):
-                for _ in range(len(types) + 1):
-                    if Screen().menu_row() == r0:
-                        break
-                    press([slot], 120, quiet=True)
-                sys.exit(f'the {slot} menu went from row {r} to {got}; put it back to {types[r0]} and stopped')
+                sys.exit(f'the {slot} menu went from row {r} to {got}; stopped')
             r = got
         return types[r0]
+    except BaseException:
+        if moved:
+            back_to(slot, r0)
+        raise
     finally:
         let_go()
+
+
+def back_to(slot, r0):
+    """With CTRL still held, press the slot's button round until its type menu is on row r0 again."""
+    types = TYPES[slot]
+    try:
+        time.sleep(0.5)   # press()'s own wait: a press cut short by Ctrl-C may not have played or been drawn yet
+        for _ in range(len(types) + 1):
+            if Screen().menu_row() == r0:
+                print(f'put the {slot} menu back to {types[r0]}', file=sys.stderr)
+                return
+            press([slot], 120, quiet=True)
+    except BaseException:   # no screenshot, or Ctrl-C again
+        pass
+    print(f"couldn't put the {slot} menu back to {types[r0]}: letting go of CTRL picks whatever is highlighted",
+          file=sys.stderr)
 
 
 def track(n):

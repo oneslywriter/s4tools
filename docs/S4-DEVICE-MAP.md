@@ -111,6 +111,8 @@ The slot that booted can be read from `/proc/device-tree/chosen/bootloader/parti
 3. On that boot, `verify-update` (called from `S21init`) sees tryboot, and `set-boot-partition a|b` rewrites `autoboot.txt` to make the new slot permanent. Nothing beyond "it booted" is checked yet: the S4-is-running check is commented out. If the new slot fails to boot, a power cycle returns to the old one.
 4. Updating to a 1.x image (`check-os-v1`) zeroes the first sector of `/data`.
 
+A trial boot started by hand (`rebootp '0 tryboot'`, to try slot A) goes through the same step 3: if slot A's `verify-update` works like slot B's, slot A becomes the default as soon as its `S21init` runs, before the app and SSH start, even if they then fail (slot A's scripts weren't read).
+
 **Consequence for anything we install:** the root filesystem in use (now p6) is not copied to the new slot. After an OS update the S-4 runs from a fresh image, without the Launcher, without changes to `/etc/init.d` and without `/root/.ssh`. Only `/persistent`, `/data` and `/factory` carry over.
 
 **Recovery mode:** holding **CTRL** at power-on makes `ctrl-button-check` succeed. `S25recovery` then runs `S4-recovery`, which installs `/data/S-4-OS*` if present and otherwise offers USB storage mode in a loop. `S30s4` doesn't start the S-4 app in that case.

@@ -18,7 +18,7 @@ The bridge and the auto-backup are Launcher packages (`app.sh` headers, type `li
 **Built: automatic project backup to a stick.**
 - A stick with an `S4-BACKUP` folder gets `PROJECTS` and `settings.json` (and `SAMPLES` on request) copied to it in the background.
 - Only changed files are copied, and every replaced file is kept as an older version.
-- See [device/autobackup/README.md](../device/autobackup/README.md). It was tested on the S-4 with a stand-in stick in RAM, not yet with a real stick.
+- See [device/autobackup/README.md](../device/autobackup/README.md). Version 1.0.0 was tested on the S-4 with a stand-in stick in RAM, not yet with a real stick; 1.0.1 hasn't run on the S-4 yet.
 
 **Possible next steps:**
 

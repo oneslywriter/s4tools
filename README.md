@@ -86,7 +86,22 @@ and open http://localhost:8765/. Any https host works too.
 
 ## Testing
 
-`tools/selftest.js` runs through the whole app in the browser against a fake S-4, a fake MIDI controller and a generated audio input, and checks what goes out over MIDI, what lands in the project and what the screen shows, in every theme. It replaces the Build project, so run it in a browser profile without work in it. It imports `tools/uploads/S4T_VERIFY5.zip` (made by `tools/verify5_build.js`) and browses the folders `tools/devserver.py` serves under `/ext/`. Serve the folder with `tools/devserver.py`, open the page, and in the console:
+`tools/selftest.js` runs through the whole app in the browser against a fake S-4, a fake MIDI controller and a generated audio input, and checks what goes out over MIDI, what lands in the project and what the screen shows, in every theme. It replaces the Build project, so run it in a browser profile without work in it.
+
+It needs test material that git doesn't hold (`tools/uploads/` is ignored). Make the test samples with `tools/verify_gen.py`, then serve the repository with `tools/devserver.py`, which also serves each folder given after the webroot as `/ext/0/`, `/ext/1/` and so on, in that order. The fourth, `/ext/3/`, must be the test samples: the verify scripts read them there. The first is for the Library checks: at least five WAVs of your own whose names differ in their first seven characters (`C:/samples` below). The second and third can be any folder.
+
+```bash
+python tools/verify_gen.py tools/uploads/verify
+python tools/devserver.py 8765 . "C:/samples" "C:/samples" "C:/samples" tools/uploads/verify
+```
+
+Open http://localhost:8765/ and, once, build `tools/uploads/S4T_VERIFY5.zip` in the console: `tools/verify5_build.js` makes S4T VERIFY5 from the test samples with the app's own export, and the server saves it there.
+
+```js
+await (0, eval)(await (await fetch('/tools/verify5_build.js')).text())
+```
+
+Then reload the page and run the selftest in the console:
 
 ```js
 await (0, eval)(await (await fetch('/tools/selftest.js')).text())
