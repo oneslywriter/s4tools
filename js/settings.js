@@ -1,5 +1,5 @@
 'use strict';
-// Settings: theme, MIDI ports, the scene channel, how start / stop is sent, follow, the MIDI monitor.
+// Settings: theme, MIDI ports, MIDI feedback, the scene channel, how start / stop is sent, follow, the MIDI monitor.
 (function (S4) {
   const h = S4.h;
   const M = S4.midi;
@@ -12,6 +12,26 @@
     const outs = M.outputs().filter(p => p.state === 'connected').length, ins = M.inputs().filter(p => p.state === 'connected').length;
     const ports = `${outs} MIDI output${outs === 1 ? '' : 's'} and ${ins} input${ins === 1 ? '' : 's'} here.`;
     return [M.connected() ? `Talking to ${M.out.name}. ${ports}` : `No S-4 yet: connect it over USB, or choose its port below. ${ports}`, M.connected() ? 'ok' : 'warn'];
+  }
+
+  // whether the S-4 answers with MIDI feedback (S4.midi.fb), and what that gives
+  const FB_MEM = {
+    2: 'The S-4 answers with MIDI feedback, and is still finding its knobs: about 20 seconds after the S-4 app starts, and after a project load (not yet checked on the S-4). A controller on its MIDI jacks and s4tools already follow each other.',
+    1: 'The S-4 answers with MIDI feedback, but the S-4 app isn\'t running.',
+    4: 'The S-4 answers with MIDI feedback, but it can\'t read the knobs on this S-4 OS. A controller on its MIDI jacks and s4tools still follow each other.',
+    0: 'The S-4 answers with MIDI feedback, with reading its knobs switched off. A controller on its MIDI jacks and s4tools still follow each other.',
+  };
+  function fbText() {
+    const fb = M.fb;
+    if (!M.connected()) return 'Connect the S-4 to check whether it answers.';
+    if (!M.s4in) return 'The S-4\'s input isn\'t found, so s4tools can\'t hear an answer. Choose it under S-4 input.';
+    if (fb.status === 'asking') return 'Asking the S-4…';
+    if (fb.status === 'none') return 'No answer. That is normal for a stock S-4: it sends nothing when its knobs turn, so Live shows what s4tools last sent.';
+    if (fb.status === 'old') return 'The S-4 answers with an older MIDI feedback: knobs turned on the S-4 show up in Live. Update it on the S-4 to see its state here and to use threshold REC on the S-4.';
+    if (fb.status !== 'on') return 'Not asked yet. Check asks the S-4.';
+    const knobs = FB_MEM[fb.mem] || 'The S-4 answers with MIDI feedback. A knob turned on the S-4 shows up in Live, and so does a scene or project loaded there (not yet checked on the S-4). A controller on its MIDI jacks keeps up too.';
+    if (fb.thresh >= 2) return knobs + ` Threshold REC on the S-4 is installed${M.FB_UNTESTED ? ' (untested)' : ''}: in Threshold mode, the recorder's → menu offers it.`;
+    return knobs + (fb.thresh === 1 ? ' Threshold REC on the S-4 is installed, but switched off.' : '');
   }
 
   function portSelect(list, current, auto, onChange) {
@@ -69,16 +89,22 @@
                 portSelect(M.outputs(), M.settings.outId, autoOut, v => { M.settings.outId = v; M.saveSettings(); })),
               row('S-4 input', 'The S-4\'s clock and start / stop come in here (SYNC OUT on in the S-4\'s MIDI settings).',
                 portSelect(M.inputs(), M.settings.inId, autoIn, v => { M.settings.inId = v; M.saveSettings(); })),
-              row('Controllers', 'The MIDI inputs Learn and your control maps listen to.', ctrlList())),
+              row('Controllers', 'The MIDI inputs Learn and your control maps listen to.', ctrlList()),
+              row('MIDI feedback', [
+                'With MIDI feedback, an unofficial add-on that runs on the S-4 itself, the S-4 sends out what changes on it, so Live, and a controller with motorised faders or LED rings on the S-4\'s MIDI jacks, keep up instead of showing old values.',
+                h('br'), fbEl = h('span', { class: 'fb-status' })],
+              h('div', { class: 'set-links' },
+                checkEl = h('button', { class: 'btn sm', title: 'Ask the S-4 again', onclick: () => M.requestState(true) }, 'Check'),
+                link('Guide', 'docs/guide.html#midi-feedback')))),
             pane('play',
               row('Scene channel', 'The channel of the program change that picks a scene.',
                 h('select', { onchange: e => { M.settings.pcCh = +e.target.value; M.saveSettings(); } },
                   Array.from({ length: 16 }, (_, i) => h('option', { value: i + 1, selected: M.settings.pcCh === i + 1 || null }, 'Channel ' + (i + 1))))),
               row('Start / stop', 'Note C0 on channel 16 toggles the transport. MIDI start / stop needs START STOP on in the S-4\'s MIDI settings. Once the S-4 has replied to one, s4tools tells you when a start or stop gets no reply.',
                 S4.seg([{ label: 'Note C0, channel 16', value: 'note' }, { label: 'MIDI start / stop', value: 'realtime' }], M.settings.transport, v => { M.settings.transport = v; M.saveSettings(); })),
-              row('Follow the project', `When you pick a scene in Live, its knobs jump to that scene's values in the Build project${proj ? ` (${proj.name || 'untitled'})` : ''}. Nothing is sent, the S-4 loads the scene by itself. Values whose curve isn't measured yet (mixer levels, pans and filters, MAIN, COMPRESS, the macros, SPEED, START and LENGTH) stay where they were. With the MIDI bridge on the S-4, the S-4's own values then replace the project's wherever the bridge reads them.`,
+              row('Follow the project', `When you pick a scene in Live, its knobs jump to that scene's values in the Build project${proj ? ` (${proj.name || 'untitled'})` : ''}. Nothing is sent, the S-4 loads the scene by itself. Values whose curve isn't measured yet (mixer levels, pans and filters, MAIN, COMPRESS, the macros, SPEED, START and LENGTH) stay where they were. With MIDI feedback on the S-4, the S-4's own values then replace the project's wherever it reads them.`,
                 S4.onoff(S4.follow.settings.on, v => { S4.follow.settings.on = v; S4.follow.save(); })),
-              row('Resend', 'The S-4 can\'t tell s4tools where its knobs are, so Live shows what was last sent. This sends all of it again so the two match.',
+              row('Resend', 'Without MIDI feedback, the S-4 can\'t tell s4tools where its knobs are, so Live shows what was last sent. This sends all of it again so the two match.',
                 S4.btn('Send every value to the S-4', () => { const n = S4.ctl.dumpAll(); S4.toast(`${n} values sent`); }, 'sm'))),
             pane('look',
               row('Theme', 'The colours of s4tools and its guide. Black and White are the S-4\'s screen. System follows your computer: White by day, Black after dark.', themePicker())),
@@ -98,7 +124,16 @@
                 h('span', { class: 'set-ver', title: 'Give this when you report a problem' }, ver)),
               row('Source', 'The app, the plugins and the tools, on GitHub.', link('Source', REPO)),
               row('Ko-fi', 'If it helps you.', link('Ko-fi', 'https://ko-fi.com/slywriter'))))));
+        renderFb();
         renderLog();
+      };
+      // what MIDI feedback reports changes only its status and Check: the rest of the dialog stays, with its focus
+      // and an open select
+      let fbEl = null, checkEl = null;
+      const renderFb = () => {
+        if (!fbEl) return;
+        fbEl.textContent = fbText();
+        checkEl.disabled = !M.connected() || !M.s4in;
       };
       // the version the deploy wrote into the page (js/update.js); "dev" in a copy run from the repo
       const ver = (S4.update && S4.update.mine) || 'dev';
@@ -133,7 +168,7 @@
             },
           }), p.name)));
       };
-      const offs = [S4.on('midi-ports', render), S4.on('midi-log', renderLog)];
+      const offs = [S4.on('midi-ports', render), S4.on('s4-feedback', renderFb), S4.on('midi-log', renderLog)];
       render();
       S4.modal('Settings', body, { cls: 'wide', onClose: () => offs.forEach(f => f()) });
     },

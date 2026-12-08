@@ -249,6 +249,7 @@ The sanity check (VERIFY to VERIFY6, 2026-10-16 to 2026-10-20) left nothing open
 - **Install on the real drive:** the Plugins view's Install and Check with the S-4 in USB storage mode, then a restart and a pick. The selftest covers them only against a folder in memory.
 - **Why ghost clips happen:** whether a save leaves a deleted clip's file behind and a load picks it up by its name.
 - **Projects on a USB stick,** and **threshold REC on the S-4 from a real sound at its input** (the takes above were played into a track inside JACK).
+- **MIDI feedback 1.1.0 and threshold REC armed from s4tools** (built 2026-12-08): the hello and states in Settings, the snapshot after a scene or project load, and an arm, a take and each way a run ends. Only run on a computer so far.
 - **Stored plugin knobs that look like a fresh pick:** what a fresh pick, a pick restored after a restart and a swap give each knob.
 - **Calibration round 6:** the mixer's and Perform's own modulators, TAPE LENGTH on grids other than 1/1 and in FREE, and MAIN.
 - **A dead MIDI port:** whether the app's fresh MIDI access, after an unanswered START / STOP, brings a dead port back.

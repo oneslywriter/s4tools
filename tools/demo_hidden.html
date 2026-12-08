@@ -1,0 +1,568 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>demo_hidden: the MODES and BLEND demo video</title>
+<link rel="stylesheet" href="/css/fonts.css">
+<!--
+  Makes the demo video of the S-4's two hidden devices, MODES and BLEND: 1920 x 1080, 30 fps, WebM (VP9 and Opus),
+  frame by frame in the browser with WebCodecs (Chrome or Edge), like demo_video.html. Serve the repo with
+  tools/devserver.py and open /tools/demo_hidden.html.
+  Every sound in it is the S-4 playing the project CA RE, recorded inside the S-4. Nothing here makes sound of its
+  own: no oscillators, no synthesis, no music. The takes are only cut, faded and turned up by one gain for all of
+  them; between the parts it is silent. Never make music for a demo.
+  Its inputs are in tools/uploads/hidden/ (not in the repo), all written by tools/demo_hidden.sh with the S-4
+  connected, and nothing else is read but this repo's own text and fonts:
+    hidden.json                   what was captured: the track, the modulator, the takes and their screenshots
+    asis.wav, modes.wav,          the S-4's main out while it played CA RE from the start, each take right after
+      blend.wav                   CA RE was loaded: as it is, with MODES in the track's FILTER, and with BLEND as
+                                  the modulator's source
+    filter_before.png,            the S-4's screen, full size: the FILTER page as it is and with MODES, the
+      modes_page.png,             modulator's page as it is and with BLEND
+      mod_before.png, blend_page.png
+    asis_1.png, modes_1.png, ...  the screen every 3 s while each take played
+    modes_video.png, ...          with --video, the screen while MODES and BLEND played (s4video.py), if there
+  A capture that's missing stops it, naming the file (a missing screen video only means the screenshots stand in).
+  Each part plays CA RE as it is, then switches to the take with the device at the same point of the song (the
+  takes are lined up on their beats). /tools/demo_hidden.html PUTs the video to
+  tools/uploads/s4tools-hidden-demo.webm; ?preview=8,20.5 saves those frames as PNGs instead.
+  An xrun in the app is a click in its output, so in the take too: a take with any stops it, naming the take.
+  Record it again, or add ?xruns=ok to use it as it is.
+-->
+<style>
+  body { margin: 0; background: #111; color: #bbb; font: 13px monospace; }
+  canvas { display: block; width: 960px; height: 540px; }
+  pre { margin: 0; padding: 8px; }
+</style>
+<canvas id="cv" width="1920" height="1080"></canvas>
+<pre id="log"></pre>
+<script>
+'use strict';
+const W = 1920, H = 1080, FPS = 30, SR = 48000;
+const MONO = '"IBM Plex Mono"', SANS = '"IBM Plex Sans"';
+const INK = '#e8e8e8', MUTE = '#8c8c8c', FAINT = '#5c5c5c';
+const DIR = '/tools/uploads/hidden/', PROJECT = 'CA RE';
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const log = s => { document.getElementById('log').textContent += s + '\n'; };
+window.progress = 'loading';
+
+// ---------- the captures: nothing but what demo_hidden.sh brought back from the S-4 ----------
+const M = {}, BUF = {}, IMG = {}, VID = {};
+async function capture(name, what) {
+  let r = null;
+  try { r = await fetch(DIR + name, { cache: 'no-cache' }); } catch { r = null; }
+  if (!r || !r.ok) throw new Error(`missing capture: tools/uploads/hidden/${name} (${what}). Run tools/demo_hidden.sh with the S-4 connected.`);
+  return r;
+}
+async function image(name, what) {
+  if (!IMG[name]) IMG[name] = await createImageBitmap(await (await capture(name, what)).blob());
+  return IMG[name];
+}
+const TAKES = { asis: `${PROJECT} as it is`, modes: `${PROJECT} with MODES`, blend: `${PROJECT} with BLEND` };
+const STILLS = { filter_before: 'the FILTER page as it is', modes_page: 'the MODES page', mod_before: "the modulator's page as it is", blend_page: 'the BLEND page' };
+async function load() {
+  await Promise.all([`400 40px ${MONO}`, `500 40px ${MONO}`, `400 40px ${SANS}`, `500 40px ${SANS}`].map(f => document.fonts.load(f)));
+  Object.assign(M, await (await capture('hidden.json', 'the list of captures')).json());
+  if (M.project !== PROJECT) throw new Error(`hidden.json is from the project "${M.project}": this video is made from ${PROJECT} only`);
+  const dec = new OfflineAudioContext(2, 1, SR);
+  for (const [k, what] of Object.entries(TAKES)) {
+    const t = M.takes && M.takes[k];
+    if (!t || !t.wav) throw new Error(`missing capture: hidden.json lists no ${k} take (${what}). Run tools/demo_hidden.sh again.`);
+    log(`${k}: ${t.xruns || 0} xrun${t.xruns === 1 ? '' : 's'} while it played`);
+    BUF[k] = await dec.decodeAudioData(await (await capture(t.wav, `the recording of ${what}`)).arrayBuffer());
+    for (const s of t.shots || []) await image(s.png, `the screen while ${what} played`);
+    if (t.video) VID[k] = await openVideo(t.video);
+  }
+  for (const [k, what] of Object.entries(STILLS)) await image((M.stills || {})[k] || k + '.png', what);
+  const clicks = Object.keys(TAKES).filter(k => M.takes[k].xruns > 0);
+  if (clicks.length && new URLSearchParams(location.search).get('xruns') !== 'ok')
+    throw new Error(`${clicks.map(k => `${k} had ${M.takes[k].xruns} xrun${M.takes[k].xruns === 1 ? '' : 's'}`).join(', ')}: each is a click in the recording. Run tools/demo_hidden.sh again, or open this page with ?xruns=ok to use the takes as they are.`);
+}
+
+// the screen recording (an animated PNG from s4video.py), frame by frame through ImageDecoder. Optional: without
+// it, or without ImageDecoder, the screenshots stand in.
+async function openVideo(v) {
+  if (typeof ImageDecoder === 'undefined') { log(`${v.png}: no ImageDecoder in this browser; the screenshots stand in`); return null; }
+  let r;
+  try { r = await capture(v.png, 'the screen recording'); } catch { log(`${v.png} is missing; the screenshots stand in`); return null; }
+  let dec = null, n = 0;
+  const times = [];
+  try { // a recording cut short or broken can't be read: the screenshots stand in for it too
+    dec = new ImageDecoder({ data: await r.arrayBuffer(), type: 'image/png' });
+    await dec.tracks.ready;
+    await dec.completed;
+    n = dec.tracks.selectedTrack ? dec.tracks.selectedTrack.frameCount : 0;
+    for (let i = 0; i < n; i++) {
+      const { image: f } = await dec.decode({ frameIndex: i });
+      times.push(f.timestamp / 1e6);
+      f.close();
+    }
+  } catch (e) {
+    if (dec) dec.close();
+    log(`${v.png} can't be read (${e.message}); the screenshots stand in`);
+    return null;
+  }
+  if (n < 2 || !(times[n - 1] > times[0])) { dec.close(); log(`${v.png}: not a moving picture; the screenshots stand in`); return null; }
+  log(`${v.png}: ${n} frames over ${(times[n - 1] - times[0]).toFixed(1)} s, PLAY at ${v.play_at} s`);
+  return { dec, times, playAt: v.play_at, cur: -1, frame: null };
+}
+async function videoAt(v, t) {
+  let lo = 0, hi = v.times.length - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (v.times[mid] <= t) lo = mid; else hi = mid - 1; }
+  if (lo !== v.cur) {
+    if (v.frame) v.frame.close();
+    v.frame = (await v.dec.decode({ frameIndex: lo })).image;
+    v.cur = lo;
+  }
+  return v.frame;
+}
+
+// ---------- the takes: where the music starts, and lining each take up on the as-is one ----------
+const HOP = 96; // 2 ms
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+function mono(buf) {
+  const c0 = buf.getChannelData(0), c1 = buf.getChannelData(buf.numberOfChannels > 1 ? 1 : 0), m = new Float32Array(c0.length);
+  for (let i = 0; i < m.length; i++) m[i] = (c0[i] + c1[i]) / 2;
+  return m;
+}
+// RMS over n windows of hop samples from sample `from` (outside the take counts as silence)
+function rmsEnv(x, from, n, hop) {
+  const e = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let s = 0;
+    const a = from + i * hop;
+    for (let j = Math.max(0, a); j < Math.min(x.length, a + hop); j++) s += x[j] * x[j];
+    e[i] = Math.sqrt(s / hop);
+  }
+  return e;
+}
+// the music's first sound after PLAY: the first 10 ms over 1 % of the take's loudest, and over 4x the hiss before it
+function onsetOf(x) {
+  const hop = 480, n = Math.floor(x.length / hop), e = rmsEnv(x, 0, n, hop);
+  let peak = 0;
+  for (const v of e) peak = Math.max(peak, v);
+  const first = Array.from(e.subarray(0, Math.min(n, 100))).sort((p, q) => p - q);
+  const thr = Math.max(peak * 0.01, (first[Math.floor(first.length * 0.2)] || 0) * 4, 1e-4);
+  const i = e.findIndex(v => v > thr);
+  return Math.max(0, (i < 0 ? 0 : i) * hop / SR - 0.01);
+}
+// line x up on ref: the onsets (rises of the 2 ms RMS) over 8 s, correlated within 0.3 s either way
+function alignTo(ref, refT0, x, t0) {
+  const n = Math.round(8 * SR / HOP), L = Math.round(0.3 * SR / HOP);
+  const rise = e => { const d = new Float32Array(e.length); for (let i = 1; i < e.length; i++) d[i] = Math.max(0, e[i] - e[i - 1]); return d; };
+  const a = rise(rmsEnv(ref, Math.round(refT0 * SR), n, HOP)), b = rise(rmsEnv(x, Math.round(t0 * SR) - L * HOP, n + 2 * L, HOP));
+  const mean = v => v.reduce((s, y) => s + y, 0) / v.length, ma = mean(a), mb = mean(b);
+  let na = 0;
+  for (const v of a) na += (v - ma) ** 2;
+  let best = -2, bestL = L;
+  for (let l = 0; l <= 2 * L; l++) {
+    let s = 0, nb = 0;
+    for (let k = 0; k < n; k++) { const vb = b[k + l] - mb; s += (a[k] - ma) * vb; nb += vb * vb; }
+    const c = s / (Math.sqrt(na * nb) || 1);
+    if (c > best) { best = c; bestL = l; }
+  }
+  return { t0: t0 + (bestL - L) * HOP / SR, corr: best };
+}
+// a take lined up on another can start before its recording did (t0 < 0): samples outside it count as silence
+function peakOf(buf, t0, dur) {
+  let m = 0;
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const d = buf.getChannelData(c), b = Math.min(d.length, Math.round((t0 + dur) * SR));
+    for (let i = Math.max(0, Math.round(t0 * SR)); i < b; i++) m = Math.max(m, Math.abs(d[i]));
+  }
+  return m;
+}
+const LX = 120, LW = 1680; // the waveform lanes
+function lane(x, t0, dur) {
+  const out = new Float32Array(LW), per = dur * SR / LW, s0 = Math.round(t0 * SR);
+  for (let k = 0; k < LW; k++) {
+    let m = 0;
+    for (let j = Math.max(0, s0 + Math.floor(k * per)), e = Math.min(x.length, s0 + Math.floor((k + 1) * per)); j < e; j++) m = Math.max(m, Math.abs(x[j]));
+    out[k] = m;
+  }
+  return out;
+}
+const X = {};
+let A = 0, B = 0, G = 1;
+function analyse() {
+  for (const k of Object.keys(TAKES)) X[k] = { x: mono(BUF[k]) };
+  // PLAY comes 1.5 s into each recording: music in its first 0.3 s means the recording began after PLAY
+  const late = (k, o) => { if (o < 0.3) throw new Error(`the recording of ${TAKES[k]} began after the music did (its first sound at ${o.toFixed(2)} s): record it again (tools/demo_hidden.sh)`); };
+  X.asis.t0 = onsetOf(X.asis.x);
+  log(`asis: ${BUF.asis.duration.toFixed(1)} s, the music from ${X.asis.t0.toFixed(3)} s`);
+  late('asis', X.asis.t0);
+  for (const k of ['modes', 'blend']) {
+    const o = onsetOf(X[k].x);
+    late(k, o);
+    const al = alignTo(X.asis.x, X.asis.t0, X[k].x, o);
+    X[k].t0 = al.corr >= 0.3 ? al.t0 : o;
+    log(`${k}: ${BUF[k].duration.toFixed(1)} s, the music from ${o.toFixed(3)} s, lined up on asis at ${X[k].t0.toFixed(3)} s (correlation ${al.corr.toFixed(2)}${al.corr >= 0.3 ? '' : ', too weak: kept its own start'})`);
+    if (X[k].t0 < 0) log(`  (its recording began ${(-X[k].t0).toFixed(3)} s after the music did: that start is drawn as silence, and it's heard only from the switch)`);
+  }
+  const span = Math.min(...Object.keys(TAKES).map(k => BUF[k].duration - X[k].t0)) - 0.15;
+  B = Math.min(span, (M.secs || 16) + 0.5);
+  if (!(B >= 3)) throw new Error(`the takes hold only ${span.toFixed(1)} s of music after PLAY: record them again (tools/demo_hidden.sh --secs)`);
+  A = clamp(B * 0.4, 2, 7);
+  const peak = Math.max(...Object.keys(TAKES).map(k => peakOf(BUF[k], X[k].t0, B)));
+  G = Math.min(4, 0.79 / Math.max(peak, 1e-6)); // peaks at about -2 dBFS: Opus overshoots on sharp transients
+  log(`each part: ${B.toFixed(1)} s, the device from ${A.toFixed(1)} s; one gain for every take: ${(20 * Math.log10(G)).toFixed(1)} dB (peak ${peak.toFixed(3)})`);
+  for (const k of Object.keys(TAKES)) X[k].lane = lane(X[k].x, X[k].t0, B);
+}
+
+// ---------- drawing helpers (as demo_video.html) ----------
+const ease = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+const fade = (t, dur, fi = 0.45, fo = 0.45) => ease(Math.min(t / fi, (dur - t) / fo));
+function text(s, x, y, o = {}) {
+  ctx.save();
+  ctx.globalAlpha = o.alpha == null ? 1 : o.alpha;
+  ctx.font = o.font || `400 40px ${SANS}`;
+  ctx.fillStyle = o.color || INK;
+  ctx.textAlign = o.align || 'center';
+  ctx.letterSpacing = o.spacing || '0px';
+  ctx.fillText(s, x, y);
+  const w = ctx.measureText(s).width;
+  ctx.restore();
+  return w;
+}
+function wrap(s, maxW, font) {
+  ctx.save();
+  ctx.font = font;
+  const out = [];
+  let line = '';
+  for (const w of s.split(' ')) {
+    const t = line ? line + ' ' + w : w;
+    if (ctx.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t;
+  }
+  if (line) out.push(line);
+  ctx.restore();
+  return out;
+}
+function rrect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+}
+// an arrow (the fonts' subset has none)
+function arrow(x, y, len, alpha, color) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(x, y); ctx.lineTo(x + len, y);
+  ctx.moveTo(x + len - 11, y - 9); ctx.lineTo(x + len, y); ctx.lineTo(x + len - 11, y + 9);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// ---------- the S-4's screen ----------
+// 960 x 640 upright; its top 46 rows hold the app's debug line when that's on, so they're never drawn (48 rows
+// are left out, so that smoothing can't bring a trace of them back)
+const SX = 120, SY = 128, SW = 1104, CROP = 48, SH = Math.round((640 - CROP) * SW / 960);
+function drawScreen(im, alpha) {
+  if (!im || alpha <= 0) return;
+  const iw = im.displayWidth || im.width, ih = im.displayHeight || im.height, c = CROP * ih / 640;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  rrect(SX, SY, SW, SH, 6);
+  ctx.clip();
+  ctx.drawImage(im, 0, c, iw, ih - c, SX, SY, SW, SH);
+  ctx.restore();
+}
+// the screenshots taken while a take played (t: seconds after PLAY), each fading into the next
+function layers(list, p) {
+  let k = 0;
+  while (k + 1 < list.length && list[k + 1].t <= p) k++;
+  const out = [[list[k].img, 1]], nx = list[k + 1];
+  if (nx && p > nx.t - 0.3) out.push([nx.img, ease((p - (nx.t - 0.3)) / 0.3)]);
+  return out;
+}
+
+// ---------- the timeline ----------
+const SCENES = [], SOUND = [], XF = 0.06;
+let END = 0;
+function scene(dur, draw, extra) { SCENES.push(Object.assign({ t0: END, dur, draw }, extra)); END += dur; }
+// a take from offset for dur, at a time, with fades; every take gets the same gain G
+const play = (k, when, offset, dur, fi, fo) => SOUND.push({ buf: BUF[k], when, offset, dur, gain: G, fi, fo });
+
+function build() {
+  const shots = k => (M.takes[k].shots || []).map(s => ({ img: IMG[s.png], t: s.t }));
+  const still = k => [{ img: IMG[(M.stills || {})[k] || k + '.png'], t: 0 }];
+  const either = (k, s) => { const l = shots(k); return l.length ? l : still(s); };
+  const tg = M.mod_targets || [];
+  const moves = tg.length > 3 ? `${tg.slice(0, 3).join(', ')} and ${tg.length - 3} more` : tg.join(', ');
+  const caption = `Two takes recorded inside the S-4, each playing ${PROJECT} from the start, switched at the same point of the song.`;
+  const PARTS = [
+    { key: 'modes', name: 'MODES', slot: `FILTER · TRACK ${M.track}`, was: M.filter_was || 'RING',
+      about: ['A modal resonator in the FILTER slot, beside RING.', 'Only in experimental mode, and still rough in places. Its knobs are where MODES starts them.'],
+      intro: ['A modal resonator in the FILTER slot', `Track ${M.track} of ${PROJECT}: as it is, then with MODES`],
+      before: either('asis', 'filter_before'), after: either('modes', 'modes_page'), video: VID.modes, caption },
+    { key: 'blend', name: 'BLEND', slot: `MODULATOR ${M.mod} · TRACK ${M.track}`, was: M.mod_was || 'WAVE',
+      about: ['A modulation source, beside WAVE, RANDOM, FOLLOW and ADSR. Only in experimental mode.',
+        `Here it takes over modulator ${M.mod} of track ${M.track}, so it moves what that one moved${moves ? ': ' + moves : ''}.`],
+      intro: ['A modulation source among the modulators', `Modulator ${M.mod} of track ${M.track} in ${PROJECT}: as it is, then BLEND`],
+      before: still('mod_before'), after: either('blend', 'blend_page'), video: VID.blend, caption },
+  ];
+  scene(5.5, drawTitle);
+  for (const part of PARTS) {
+    scene(3.5, t => drawIntro(part, t, 3.5));
+    const t0 = END;
+    // CA RE as it is up to A, then the take with the device from the same point of the song
+    play('asis', t0, X.asis.t0, A + XF / 2, 0.03, XF);
+    play(part.key, t0 + A - XF / 2, X[part.key].t0 + A - XF / 2, B - A + XF / 2, XF, 0.8);
+    scene(B, t => drawPart(part, t), { prepare: part.video ? async p => { if (p >= A - 0.3) part.vframe = await videoAt(part.video, part.video.playAt + p); } : null });
+  }
+  scene(7.5, drawEnd);
+}
+
+function drawTitle(t) {
+  const d = 5.5, f = s => ease((t - s) / 1) * fade(t, d, 0.8, 0.6);
+  text('s4tools', W / 2, 360, { font: `400 40px ${MONO}`, color: FAINT, spacing: '4px', alpha: f(0.2) });
+  text('MODES and BLEND', W / 2, 520, { font: `400 120px ${MONO}`, spacing: '5px', alpha: f(0.3) });
+  text('The Torso S-4\'s two hidden devices, in its experimental mode', W / 2, 615, { font: `400 44px ${SANS}`, color: MUTE, alpha: f(1.3) });
+  text(`Every sound in this video is the S-4 playing one project, ${PROJECT}, recorded inside the S-4.`, W / 2, 715, { font: `400 30px ${SANS}`, color: FAINT, alpha: f(2.4) });
+}
+
+function drawIntro(part, t, d) {
+  const a = fade(t, d, 0.45, 0.45);
+  text('EXPERIMENTAL MODE', W / 2, 400, { font: `400 26px ${MONO}`, color: FAINT, spacing: '4px', alpha: a });
+  text(part.name, W / 2, 545, { font: `400 150px ${MONO}`, spacing: '8px', alpha: a });
+  text(part.intro[0], W / 2, 635, { font: `400 44px ${SANS}`, color: MUTE, alpha: a });
+  text(part.intro[1], W / 2, 715, { font: `400 30px ${SANS}`, color: FAINT, alpha: a * ease((t - 0.6) / 0.6) });
+}
+
+function drawPart(part, p) {
+  const a = fade(p, B, 0.35, 0.5), wa = ease((p - A) / 0.25);
+  text(part.slot, SX, 98, { font: `400 24px ${MONO}`, color: FAINT, align: 'left', spacing: '2px', alpha: a });
+  text('AS IT IS', SX + SW, 98, { font: `500 26px ${MONO}`, color: MUTE, align: 'right', spacing: '3px', alpha: a * (1 - wa) });
+  const ww = text('WITH ' + part.name, SX + SW, 98, { font: `500 26px ${MONO}`, color: INK, align: 'right', spacing: '3px', alpha: a * wa });
+  if (wa > 0) { ctx.save(); ctx.globalAlpha = a * wa; ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(SX + SW - ww - 22, 89, 6, 0, 7); ctx.fill(); ctx.restore(); }
+  // the S-4's screen: as it is, then the device's page (its recording if there is one, else the screenshots)
+  for (const [im, al] of layers(part.before, p)) drawScreen(im, a * al);
+  if (wa > 0) {
+    if (part.vframe) drawScreen(part.vframe, a * wa);
+    else for (const [im, al] of layers(part.after, p)) drawScreen(im, a * wa * al);
+  }
+  ctx.save();
+  ctx.globalAlpha = a;
+  rrect(SX - 0.5, SY - 0.5, SW + 1, SH + 1, 6);
+  ctx.strokeStyle = '#2b2b2b';
+  ctx.stroke();
+  ctx.restore();
+  drawLanes(part, p, a);
+  drawSide(part, a, wa);
+  text(part.caption, W / 2, 1052, { font: `400 22px ${SANS}`, color: FAINT, alpha: a });
+}
+
+// the two takes' waveforms over the part, at the same gain: the part heard lit, the playhead across both
+function drawLanes(part, p, a) {
+  const rows = [[X.asis.lane, 'AS IT IS', 0, A], [X[part.key].lane, 'WITH ' + part.name, A, B]];
+  rows.forEach(([env, label, h0, h1], i) => {
+    const top = 874 + i * 84, mid = top + 22;
+    text(label, LX, top - 12, { font: `400 20px ${MONO}`, color: p >= h0 && p < h1 ? INK : FAINT, align: 'left', spacing: '2px', alpha: a });
+    ctx.save();
+    ctx.globalAlpha = a;
+    for (let k = 0; k < LW; k += 3) {
+      const tt = k / LW * B, heard = tt >= h0 && tt < h1;
+      const v = Math.min(1, Math.sqrt(Math.max(env[k], env[k + 1] || 0, env[k + 2] || 0) * G)), h = Math.max(1, v * 22);
+      ctx.fillStyle = !heard ? '#262626' : tt <= p ? INK : '#6a6a6a';
+      ctx.fillRect(LX + k, mid - h, 2, 2 * h);
+    }
+    ctx.restore();
+  });
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.fillStyle = '#4a4a4a';
+  ctx.fillRect(Math.round(LX + A / B * LW), 864, 1, 144);
+  ctx.fillStyle = INK;
+  ctx.fillRect(Math.round(LX + clamp(p / B, 0, 1) * LW) - 1, 864, 2, 144);
+  ctx.restore();
+}
+
+function drawSide(part, a, wa) {
+  const x = 1290, maxW = 520;
+  text('EXPERIMENTAL MODE', x, 186, { font: `400 22px ${MONO}`, color: FAINT, align: 'left', spacing: '2px', alpha: a });
+  text(part.name, x, 272, { font: `400 88px ${MONO}`, align: 'left', spacing: '3px', alpha: a });
+  let y = 336;
+  for (const para of part.about) {
+    for (const l of wrap(para, maxW, `400 30px ${SANS}`)) { text(l, x, y, { font: `400 30px ${SANS}`, color: MUTE, align: 'left', alpha: a }); y += 41; }
+    y += 14;
+  }
+  y = Math.max(y + 34, 620);
+  text(part.slot, x, y, { font: `400 22px ${MONO}`, color: FAINT, align: 'left', spacing: '2px', alpha: a });
+  const w1 = text(part.was, x, y + 52, { font: `400 36px ${MONO}`, color: wa < 0.5 ? INK : FAINT, align: 'left', alpha: a });
+  arrow(x + w1 + 22, y + 40, 40, a, FAINT);
+  text(part.name, x + w1 + 84, y + 52, { font: `400 36px ${MONO}`, color: wa >= 0.5 ? INK : FAINT, align: 'left', alpha: a });
+  if (y + 168 > SY + SH) return; // a long description leaves no room above the waveforms: the caption names it
+  text('PROJECT', x, y + 120, { font: `400 22px ${MONO}`, color: FAINT, align: 'left', spacing: '2px', alpha: a });
+  text(PROJECT, x, y + 168, { font: `400 36px ${MONO}`, align: 'left', alpha: a });
+}
+
+function drawEnd(t) {
+  const d = 7.5, a = ease(t / 0.6) * (1 - ease((t - (d - 1)) / 0.9));
+  text('s4tools', W / 2, 420, { font: `400 130px ${MONO}`, spacing: '5px', alpha: a });
+  text('slywriter.net/s4tools', W / 2, 525, { font: `400 50px ${MONO}`, alpha: a });
+  text('Experimental mode is unofficial: one empty file on the S-4 turns it on, and Torso documents none of it.', W / 2, 615, { font: `400 32px ${SANS}`, color: MUTE, alpha: a });
+  text('MODES and BLEND are unfinished, and may change or go away in an update.', W / 2, 665, { font: `400 32px ${SANS}`, color: MUTE, alpha: a });
+  text('Free and open source (MIT)  ·  github.com/oneslywriter/s4tools', W / 2, 745, { font: `400 28px ${SANS}`, color: FAINT, alpha: a });
+  text(`All sound: the S-4 playing ${PROJECT}, recorded inside the S-4.  s4tools is independent and not affiliated with Torso Electronics.`, W / 2, 1010, { font: `400 22px ${SANS}`, color: FAINT, alpha: a });
+}
+
+async function frame(t) {
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, W, H);
+  const s = SCENES.find(s => t >= s.t0 && t < s.t0 + s.dur);
+  if (!s) return;
+  if (s.prepare) await s.prepare(t - s.t0);
+  s.draw(t - s.t0);
+}
+
+// ---------- the sound: the takes, cut and faded, nothing else ----------
+async function soundtrack() {
+  const oc = new OfflineAudioContext(2, Math.ceil(END * SR), SR);
+  for (const s of SOUND) {
+    const src = oc.createBufferSource(), env = oc.createGain();
+    src.buffer = s.buf;
+    env.gain.setValueAtTime(0, s.when);
+    env.gain.linearRampToValueAtTime(s.gain, s.when + s.fi);
+    env.gain.setValueAtTime(s.gain, s.when + s.dur - s.fo);
+    env.gain.linearRampToValueAtTime(0, s.when + s.dur);
+    src.connect(env).connect(oc.destination);
+    src.start(s.when, s.offset, s.dur);
+  }
+  return oc.startRendering();
+}
+
+// ---------- WebM (Matroska) by hand, as demo_video.html: EBML elements, one cluster per video key frame ----------
+const te = new TextEncoder();
+const idB = id => { const a = []; while (id > 0) { a.unshift(id & 255); id = Math.floor(id / 256); } return new Uint8Array(a); };
+const sizeB = n => { const b = new Uint8Array(8); b[0] = 1; let v = BigInt(n); for (let i = 7; i >= 1; i--) { b[i] = Number(v & 255n); v >>= 8n; } return b; };
+const uB = n => { const a = []; do { a.unshift(n & 255); n = Math.floor(n / 256); } while (n > 0); return new Uint8Array(a); };
+const fB = x => { const b = new Uint8Array(8); new DataView(b.buffer).setFloat64(0, x); return b; };
+const sB = s => te.encode(s);
+const size = parts => parts.reduce((n, p) => n + p.length, 0);
+const el = (id, ...kids) => { const parts = kids.flat(Infinity); return [idB(id), sizeB(size(parts)), ...parts]; };
+function webm(video, audio, vcodec, opusHead, preskip, durMs) {
+  const header = el(0x1A45DFA3, el(0x4286, uB(1)), el(0x42F7, uB(1)), el(0x42F2, uB(4)), el(0x42F3, uB(8)), el(0x4282, sB('webm')), el(0x4287, uB(4)), el(0x4285, uB(2)));
+  const info = el(0x1549A966, el(0x2AD7B1, uB(1000000)), el(0x4D80, sB('s4tools demo_hidden')), el(0x5741, sB('s4tools demo_hidden')), el(0x4489, fB(durMs)));
+  const tracks = el(0x1654AE6B,
+    el(0xAE, el(0xD7, uB(1)), el(0x73C5, uB(1)), el(0x9C, uB(0)), el(0x86, sB(vcodec)), el(0x83, uB(1)), el(0xE0, el(0xB0, uB(W)), el(0xBA, uB(H)))),
+    el(0xAE, el(0xD7, uB(2)), el(0x73C5, uB(2)), el(0x9C, uB(0)), el(0x86, sB('A_OPUS')), el(0x83, uB(2)), el(0x63A2, opusHead),
+      el(0x56AA, uB(Math.round(preskip / SR * 1e9))), el(0x56BB, uB(80000000)), el(0xE1, el(0xB5, fB(SR)), el(0x9F, uB(2)))));
+  const all = [...video.map(v => Object.assign(v, { tr: 1 })), ...audio.map(a => Object.assign(a, { tr: 2 }))]
+    .sort((a, b) => a.ts - b.ts || a.tr - b.tr);
+  const clusters = [], times = [];
+  let cur = null, tc = 0;
+  for (const e of all) {
+    const ms = Math.round(e.ts / 1000);
+    if (!cur || (e.tr === 1 && e.key) || ms - tc > 30000) {
+      if (cur) clusters.push(el(0x1F43B675, cur));
+      tc = ms;
+      times.push(tc);
+      cur = [el(0xE7, uB(tc))];
+    }
+    const h = new Uint8Array(4);
+    h[0] = 0x80 | e.tr;
+    new DataView(h.buffer).setInt16(1, ms - tc);
+    h[3] = e.tr === 2 || e.key ? 0x80 : 0;
+    cur.push(el(0xA3, h, e.data));
+  }
+  if (cur) clusters.push(el(0x1F43B675, cur));
+  // for seeking: Cues (each cluster's time and place) and a SeekHead pointing at Info, Tracks and Cues. Places count
+  // from the start of the Segment's data; they are written in 8 bytes so the SeekHead's size doesn't depend on them.
+  const u8 = n => { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(n)); return b; };
+  const seekHead = (pi, pt, pc) => el(0x114D9B74, [[0x1549A966, pi], [0x1654AE6B, pt], [0x1C53BB6B, pc]].map(([id, pos]) => el(0x4DBB, el(0x53AB, idB(id)), el(0x53AC, u8(pos)))));
+  const lenSH = size(seekHead(0, 0, 0).flat(Infinity)), lenInfo = size(info.flat(Infinity)), lenTracks = size(tracks.flat(Infinity));
+  let pos = lenSH + lenInfo + lenTracks;
+  const cues = [];
+  clusters.forEach((c, i) => {
+    cues.push(el(0xBB, el(0xB3, uB(times[i])), el(0xB7, el(0xF7, uB(1)), el(0xF1, uB(pos)))));
+    pos += size(c.flat(Infinity));
+  });
+  const head = seekHead(lenSH, lenSH + lenInfo, pos);
+  return new Blob([...header, ...el(0x18538067, head, info, tracks, clusters, el(0x1C53BB6B, cues))], { type: 'video/webm' });
+}
+
+// ---------- making it ----------
+async function make() {
+  const sound = await soundtrack();
+  log(`sound: ${sound.duration.toFixed(1)} s`);
+  // audio: Opus
+  const audio = [];
+  let head = null;
+  const aenc = new AudioEncoder({
+    output: (c, meta) => {
+      const b = new Uint8Array(c.byteLength);
+      c.copyTo(b);
+      audio.push({ ts: c.timestamp, data: b });
+      if (meta && meta.decoderConfig && meta.decoderConfig.description && !head) head = new Uint8Array(meta.decoderConfig.description);
+    },
+    error: e => log('audio: ' + e.message),
+  });
+  aenc.configure({ codec: 'opus', sampleRate: SR, numberOfChannels: 2, bitrate: 192000 });
+  const n = sound.length;
+  for (let i = 0; i < n; i += SR) {
+    const m = Math.min(SR, n - i), d = new Float32Array(m * 2);
+    d.set(sound.getChannelData(0).subarray(i, i + m), 0);
+    d.set(sound.getChannelData(1).subarray(i, i + m), m);
+    aenc.encode(new AudioData({ format: 'f32-planar', sampleRate: SR, numberOfFrames: m, numberOfChannels: 2, timestamp: Math.round(i / SR * 1e6), data: d }));
+  }
+  await aenc.flush();
+  if (!head || String.fromCharCode(...head.slice(0, 8)) !== 'OpusHead') {
+    head = new Uint8Array(19);
+    const dv = new DataView(head.buffer);
+    head.set([...'OpusHead'].map(c => c.charCodeAt(0)), 0);
+    head[8] = 1; head[9] = 2; dv.setUint16(10, 312, true); dv.setUint32(12, SR, true);
+  }
+  const preskip = new DataView(head.buffer, head.byteOffset).getUint16(10, true);
+  log(`audio: ${audio.length} packets, pre-skip ${preskip}`);
+  // video: VP9 (else VP8)
+  let vcfg = { codec: 'vp09.00.40.08', width: W, height: H, bitrate: 8e6, framerate: FPS, latencyMode: 'quality' }, vcodec = 'V_VP9';
+  if (!(await VideoEncoder.isConfigSupported(vcfg)).supported) { vcfg = Object.assign(vcfg, { codec: 'vp8' }); vcodec = 'V_VP8'; }
+  const video = [];
+  const venc = new VideoEncoder({
+    output: c => { const b = new Uint8Array(c.byteLength); c.copyTo(b); video.push({ ts: c.timestamp, key: c.type === 'key', data: b }); },
+    error: e => log('video: ' + e.message),
+  });
+  venc.configure(vcfg);
+  const frames = Math.round(END * FPS), t0 = performance.now();
+  for (let i = 0; i < frames; i++) {
+    await frame(i / FPS);
+    const vf = new VideoFrame(cv, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
+    venc.encode(vf, { keyFrame: i % (FPS * 2) === 0 });
+    vf.close();
+    while (venc.encodeQueueSize > 4) await new Promise(r => venc.addEventListener('dequeue', r, { once: true }));
+    if (i % FPS === 0) {
+      window.progress = `frame ${i} / ${frames}, ${((performance.now() - t0) / 1000).toFixed(0)} s`;
+      await new Promise(r => setTimeout(r, 0));
+    }
+  }
+  await venc.flush();
+  log(`video: ${video.length} frames (${vcodec}), ${((performance.now() - t0) / 1000).toFixed(0)} s`);
+  const blob = webm(video, audio, vcodec, head, preskip, END * 1000);
+  const r = await fetch('/upload/s4tools-hidden-demo.webm', { method: 'PUT', body: blob });
+  log(`s4tools-hidden-demo.webm: ${(blob.size / 1e6).toFixed(1)} MB, ${END.toFixed(1)} s (${await r.text()})`);
+  if (!r.ok) throw new Error('the server did not take the video (serve the repo with tools/devserver.py)');
+}
+
+(async () => {
+  try {
+    await load();
+    analyse();
+    build();
+    log(`${SCENES.length} scenes, ${END.toFixed(1)} s`);
+    const q = new URLSearchParams(location.search);
+    if (q.has('preview')) {
+      for (const t of q.get('preview').split(',').map(Number)) {
+        await frame(t);
+        const png = await new Promise(r => cv.toBlob(r, 'image/png'));
+        await fetch(`/upload/hidden_frame_${t}.png`, { method: 'PUT', body: png });
+        log(`frame ${t}`);
+      }
+    } else {
+      await make();
+    }
+    window.progress = 'done';
+  } catch (e) {
+    log('failed: ' + (e && e.stack || e));
+    window.progress = 'failed: ' + (e && e.message || e);
+  }
+})();
+</script>

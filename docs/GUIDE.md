@@ -18,6 +18,7 @@ It is a free, independent project. Torso Electronics didn't make it and doesn't 
 10. [Settings](#10-settings)
 11. [When things go wrong](#11-when-things-go-wrong)
 12. [What it can't do](#12-what-it-cant-do)
+13. [Tools that run on the S-4 (advanced)](#13-tools-that-run-on-the-s-4-advanced)
 
 ---
 
@@ -76,7 +77,7 @@ Live shows the S-4 in three panes side by side: the tracks, the device you picke
 
 **The macros pane** shows M1–M8 as knobs and M9–M12 as buttons, held while you press them.
 
-**What the knobs show.** The S-4 never reports its knobs, so Live shows what s4tools last sent. When you pick a scene, **Follow the project** (on by default) moves the knobs to that scene's values in the Build project, so open your S-4's project in Build first. The mixer and the macros belong to the whole project, not to a scene, so Live takes them once: on the first scene you pick after exporting or opening a project. After that they stay as you set them, as they do on the S-4. With the MIDI bridge installed on the S-4 (device/midi-bridge), Live then asks the S-4 for its own values, and they replace the project's wherever the bridge reads them. **Settings › Scenes and transport › Resend** goes the other way and sends every value to the S-4.
+**What the knobs show.** On its own, the S-4 doesn't report its knobs, so Live shows what s4tools last sent. When you pick a scene, **Follow the project** (on by default) moves the knobs to that scene's values in the Build project, so open your S-4's project in Build first. The mixer and the macros belong to the whole project, not to a scene, so Live takes them once: on the first scene you pick after exporting or opening a project. After that they stay as you set them, as they do on the S-4. With [MIDI feedback](#midi-feedback) on the S-4, Live then asks the S-4 for its own values, and they replace the project's wherever it reads them; a knob turned on the S-4 shows up as you turn it. **Settings › Scenes and transport › Resend** goes the other way and sends every value to the S-4.
 
 **Units.** The knobs show values as the S-4 has them: dB, Hz, seconds, note lengths, semitones, percent. A knob starts at the exact value the project sets, or a fresh device's default. Once Live sends it a CC (you move it, reset it, or Resend), it shows what that CC sets on the S-4, on the measured curves. The two can differ by a hair: PAN starts at 0, but no CC gives exactly 0, so the middle CC reads +0.8. A **hollow pointer** means the knob shows the S-4's exact value; it fills in once Live has sent that knob a CC. Where a parameter has modes (a rate in FREE, a wet as a SEND, a speed in a scale), Live shows the mode the Build project sets; without a project, the S-4's default mode. DISC START and LENGTH show beats or seconds once the project's sample is known, and a share of the sample before. MAIN shows its CC, since an S-4 project doesn't store it.
 
@@ -148,6 +149,7 @@ A take on the S-4 needs a few things:
 - Set its TRACK RECORD (or MAIN RECORD) quantisation to **NONE**, or it waits for the beat.
 - The sound must reach the main out, so turn the track's monitor on (the bar shows a **MON** button for it).
 - The sound travels to the computer and the record command travels back, so **the S-4 misses about the first 45 ms**. For drums, record to the PC.
+- **On the S-4 (untested):** with [threshold REC on the S-4](#threshold-rec-on-the-s-4) installed, the **→** menu offers **Listen for sound › On the S-4, at its inputs**. The S-4 then listens for the sound itself, and a track's take keeps the whole sound.
 
 ### Pre-click
 
@@ -218,6 +220,7 @@ Click a lane, then use the tabs on the right.
 | | |
 |---|---|
 | Export to the S-4 · Open a project from the S-4… · Choose the S-4 folder… | Write to and read from the S-4's drive. See [Moving projects](#8-moving-projects). |
+| USB stick for the S-4… | Gets a USB stick ready for the s4tools auto-backup, which copies every project onto the stick when it is plugged into the S-4. It works only on an S-4 that has the auto-backup installed: an unofficial add-on that needs the Launcher, like the tools in [§13](#13-tools-that-run-on-the-s-4-advanced). A stock S-4 copies nothing to the stick. [device/autobackup](https://github.com/oneslywriter/s4tools/blob/main/device/autobackup/README.md) says more. |
 | New project | Starts over. Export or back up first if you want to keep the current one. |
 | Project settings… | The S-4 project's own settings, written into the export: inputs, MIC GAIN, track MIDI channels, record quantisation, what keeps running, POST RECORD ACTION, scene changes, KEEP SAMPLE / PARAMS, which tracks play on load, and the names of the PERFORM macros. |
 | Perform: macros and modulators… | Macro values, what each macro moves, and the four Perform modulators. |
@@ -342,7 +345,7 @@ Picked by hand, a plugin's knobs show their minimum on the S-4's screen, since t
 
 An update normally keeps the S-4's drive, so the plugins and the experimental-mode file stay and the S-4 loads them again. A major update can ask you to clear the drive first, as the one from OS 1 to OS 2 did: then they go with everything else, and you install them again. The pack was made and tested on S-4 OS 2.2.0, and an update may change experimental mode or the plugin format. Before you update, copy the `PROJECTS` and `SAMPLES` folders off the S-4 in storage mode. If plugins stop working afterwards, or projects that use them won't open, [report it](#getting-help) with the new OS version.
 
-The tools that run on the S-4 over SSH ([Inside the S-4](https://github.com/oneslywriter/s4tools#inside-the-s-4) in the README) live on its system partition. An update removes them, the Launcher and any change to the SSH settings; a key in `/persistent/authorized_keys` stays. Install them again if you need them.
+MIDI feedback, threshold REC on the S-4 ([§13](#13-tools-that-run-on-the-s-4-advanced)) and the other tools that run on the S-4 itself ([Inside the S-4](https://github.com/oneslywriter/s4tools#inside-the-s-4) in the README) live on its system partition. An update removes them along with the Launcher, and puts back the stock SSH settings. Install them again if you need them.
 
 ---
 
@@ -352,7 +355,7 @@ The sliders button at the top right. The categories down the left side each open
 
 | | |
 |---|---|
-| **MIDI ports** | **S-4 output / S-4 input**: the MIDI ports. Left alone, s4tools finds the S-4 by name ("MIDI function" on Windows). **Controllers**: the inputs Learn and your control maps listen to. |
+| **MIDI ports** | **S-4 output / S-4 input**: the MIDI ports. Left alone, s4tools finds the S-4 by name ("MIDI function" on Windows). **Controllers**: the inputs Learn and your control maps listen to. **MIDI feedback**: whether the S-4 answers with [MIDI feedback](#midi-feedback), and what that gives; **Check** asks again. |
 | **Scenes and transport** | **Scene channel**: the channel for program changes (16 unless you changed it on the S-4). **Start / stop**: note C0 on channel 16 (the default), or MIDI start / stop. **Follow the project**: picking a scene in Live shows its values from the Build project. **Resend**: sends every value in Live to the S-4. |
 | **Theme** | s4tools is drawn like the S-4's display. The four tracks are told apart by the shapes of the S-4's track keys: triangle, square, hexagon and circle. **Colours:** Black and White (the S-4's screen and its white theme), Paper (light), Night (dark), Mono and Chalk (shades of grey), Slate and Meadow. System picks Black or White to match your computer. |
 | **MIDI monitor** | What went out and came in, newest first. |
@@ -371,6 +374,8 @@ The sliders button at the top right. The categories down the left side each open
 **The S-4 didn't reply** (an empty ring on Settings). The S-4 didn't answer a start or stop. This happens after it has dropped off USB: the browser can hold on to a dead connection that still looks alive. s4tools reopens MIDI by itself, so try once more; if it still fails, reload the page. Otherwise make sure the S-4 isn't in USB storage mode, plug it in again, or restart the browser.
 
 **Knobs do nothing.** Switch on CC CONTROL on the S-4, and check that the device pane names the device the S-4 really has.
+
+**Live doesn't follow knobs turned on the S-4.** A stock S-4 doesn't send them; [MIDI feedback](#midi-feedback) does.
 
 **Scenes don't change.** Switch on PROGRAM CHANGE on the S-4, and check the scene channel in Settings.
 
@@ -399,7 +404,7 @@ If nothing here helps, look through the [open issues](https://github.com/oneslyw
 - the browser and its version, and the computer's OS;
 - the S-4's OS version (**CONFIG › SYSTEM › FIRMWARE VERSION** on the S-4) and the s4tools version (**Settings › About**);
 - which view, what you did, what happened and what you expected;
-- whether experimental mode and the plugins are installed on the S-4.
+- whether experimental mode and the plugins are installed on the S-4, and any of the [tools that run on the S-4](#13-tools-that-run-on-the-s-4-advanced).
 
 Torso Electronics doesn't support s4tools, so Torso's support can't help with it. A security problem goes to the owner privately: see [SECURITY.md](https://github.com/oneslywriter/s4tools/blob/main/SECURITY.md).
 
@@ -407,13 +412,69 @@ Torso Electronics doesn't support s4tools, so Torso's support can't help with it
 
 ## 12. What it can't do
 
-- **Read the S-4's knobs.** MIDI only goes one way for knobs, so Live shows what was sent, or the Build project's values with Follow the project on.
+- **Read the S-4's knobs**, unless the S-4 has [MIDI feedback](#midi-feedback). A stock S-4 sends nothing when they turn, so Live shows what was sent, or the Build project's values with Follow the project on.
 - **Follow MAIN.** An S-4 project doesn't store it, so it stays where Live last set it.
 - **Change devices, modulator types or routings over MIDI**, or truly bypass a device. Build writes all of these into the project file instead.
 - **Record a single track.** Chrome passes on only the main pair of the S-4's USB channels.
-- **Catch the very start on the S-4.** A take on the S-4 started by sound begins about 45 ms late; record to the PC to keep everything.
+- **Catch the very start on the S-4.** A take on the S-4 started by sound begins about 45 ms late; record to the PC to keep everything, or, for T1-T4, use [threshold REC on the S-4](#threshold-rec-on-the-s-4) (untested).
 - **Sound exactly like the S-4 in the browser.** The preview leaves out the effects, sends and modulators. Playing on the S-4's tracks adds the effects (sent over MIDI); sends and modulators need the export.
 - **Keep your work outside this browser** unless you back it up.
+
+---
+
+## 13. Tools that run on the S-4 (advanced)
+
+Everything above works with a stock S-4. Two optional tools run inside the S-4 itself and let s4tools do more with it. They are unofficial and unsupported: Torso doesn't make or support them, and like the rest of s4tools they come without warranty. They change the S-4's system, so use them at your own risk.
+
+They need the **Launcher**, a third-party loader that installs packages on the S-4. [Its project on GitHub](https://github.com/desolationjones/s4launcher) explains it and how to install it. s4tools doesn't support the Launcher or take responsibility for it.
+
+On an S-4 that has the Launcher, each tool is set up from a computer over SSH (a remote login to the S-4), and its README on GitHub says how. Threshold REC has to be built first: there is no ready-made copy yet. The Launcher lists them under **Options › Installed libraries**, where they can be removed. An S-4 OS update removes them along with the Launcher. If the S-4 won't start properly, Torso's [recovery mode](https://docs.torsoelectronics.com/s4/system-management/recovery-mode/) (hold **CTRL** at power-on) runs none of them, and [Getting back to a working S-4](https://github.com/oneslywriter/s4tools/blob/main/docs/S4-SAFETY.md#getting-back-to-a-working-s-4) says what to do next.
+
+### MIDI feedback
+
+On its own the S-4 sends nothing when you turn its knobs or load a scene on it, so Live and your controllers keep the old values. The next time one of them moves that knob, the sound jumps back to where they had it.
+
+With MIDI feedback, the S-4 sends out what changes on it, so everything connected keeps up:
+
+- **A knob turned on the S-4** moves in Live, and on a controller with motorised faders or LED rings on the S-4's MIDI jacks. The next touch carries on from there.
+- **A scene or project loaded on the S-4** brings Live back in sync. After a project load that can take about 20 seconds. Loads haven't been checked on the S-4 yet.
+- **A controller on the S-4's MIDI jacks and s4tools follow each other:** turn one, and the other shows it.
+- **A controller on the computer** with **Catch** on ([Control maps](#control-maps)) lets go when a knob moves on the S-4, and takes over again once it reaches the new value.
+- **When s4tools connects**, it asks for every value at once, so Live starts from the S-4's real settings.
+
+It covers the devices' knobs and the mixer. Modulators, the Perform macros, MAIN and some rate and time knobs aren't covered yet. **Settings › MIDI ports › MIDI feedback** says whether the S-4 answers with it, and **Check** asks again.
+
+A knob turned on the S-4 (track 1's level) and a controller on the MIDI jacks were tested with an earlier version (2026-11-30). The current version, 1.1.0, which answers Settings' Check and arms threshold REC, hasn't run on an S-4 yet.
+
+**What it changes.** A service starts with the S-4 and sits between the S-4 app and its two MIDI ports, USB and the MIDI jacks. What comes in still reaches the app, apart from the few messages s4tools uses to talk to the service (on channel 14). It also sends CCs out of the MIDI jacks: what the computer sends, the S-4's own knob changes, and every value at start-up and after a project load. A synth on the MIDI out that listens on channels 1-4 or 16 gets them too. It reads the app's knob values from its memory without changing them. Installing or removing it restarts the S-4 app, which loses an unsaved project, so save first. To turn it off, remove it in the Launcher (**s4tools MIDI feedback**, or **s4tools MIDI bridge** for an older version), or switch it off without removing it ([its README](https://github.com/oneslywriter/s4tools/blob/main/device/midi-bridge/README.md#turn-off-or-remove) says how). Threshold REC on the S-4 stops with it. Setup: [device/midi-bridge](https://github.com/oneslywriter/s4tools/blob/main/device/midi-bridge/README.md).
+
+### Threshold REC on the S-4
+
+**Untested on the S-4.** The program was tested on the S-4 on 2026-12-06. Arming it from s4tools hasn't run on an S-4 yet.
+
+From the computer, a take that sound starts on the S-4 misses about the first 45 ms: the sound travels to the computer, and REC travels back ([Threshold](#threshold)). Threshold REC on the S-4 listens at the S-4's inputs, inside the S-4, and presses REC itself. For a track it also holds the track's input back by 43 ms while it waits (the pre-roll), so REC lands before the sound reaches the track. With the pre-roll, all 14 test takes (2026-12-06) had the whole sound.
+
+It needs MIDI feedback. Once the S-4 reports it, the recorder offers it:
+
+1. Choose **Threshold**, then a track or **MAIN** with the **→** button.
+2. In the same menu, choose **Listen for sound › On the S-4, at its inputs**. The button then reads **→ T1 · S-4**, or the target you chose.
+3. Set the **Threshold** and **Stops after**, and press **Arm**. It starts the S-4 if it is stopped.
+
+**Settings and limits.**
+
+- The threshold applies at the S-4's inputs, not to the main out the meter shows, so the same setting can trigger differently.
+- As for any take on the S-4, set its TRACK RECORD (or MAIN RECORD) quantisation to **NONE**.
+- MAIN has no pre-roll, so a MAIN take can still miss the start: track takes without the pre-roll missed 3-26 ms (2026-12-06). MAIN REC hasn't been tried on the S-4.
+- Changes made while it is armed apply at the next arm.
+
+**What it changes.**
+
+- Nothing runs until you arm it.
+- While armed, the track hears its input 43 ms late. It gets it back when the run ends.
+- Closing the tab that armed it stops it. It ends by itself if s4tools goes quiet for 90 seconds (a crashed tab, a sleeping computer), the USB connection goes, or the S-4 app restarts. A take never runs longer than 10 minutes.
+- It can't see the S-4's REC. If a take stops on the S-4 (by hand, or an empty TAPE filling at 30 seconds), the next REC it sends starts a new take: stop that one on the S-4.
+
+To turn it off, remove it in the Launcher (**s4tools threshold REC**), or switch it off without removing it ([its README](https://github.com/oneslywriter/s4tools/blob/main/device/thresh/README.md#turn-off-or-remove) says how). Setup: [device/thresh](https://github.com/oneslywriter/s4tools/blob/main/device/thresh/README.md#armed-from-s4tools-untested-on-the-s-4).
 
 ---
 

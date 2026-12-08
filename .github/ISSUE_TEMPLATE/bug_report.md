@@ -24,7 +24,7 @@ Don't attach a full backup of the S-4 (device/backup): it holds your Wi-Fi passw
 
 **Which view or tool** (Live, Build, Plugins, the guide, a plugin on the S-4, a tool in device/):
 
-**Experimental mode and the plugins:** are they installed on the S-4? Which plugins? Any of the tools that run on the S-4 over SSH?
+**Experimental mode and the plugins:** are they installed on the S-4? Which plugins? Any of the tools that run on the S-4 (MIDI feedback, threshold REC on the S-4, the auto-backup)? Which versions?
 
 **What happened** (the steps, and any message s4tools showed):
 

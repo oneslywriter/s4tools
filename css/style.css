@@ -379,6 +379,7 @@ body.listening .learn-wait { animation: blink .6s steps(2) infinite; }
 .recbar .btn { background: var(--sel); }
 .recbar .btn.on { background: var(--ink); color: var(--bg); }
 .rec-in { flex: 1; min-width: 130px; display: flex; flex-direction: column; gap: 4px; }
+.recbar.on-s4 .rec-in { min-width: 96px; } /* threshold REC on the S-4: its longer labels take the width */
 .rec-in-top { display: flex; align-items: center; gap: 6px; }
 .rec-meter { position: relative; flex: 1; display: flex; flex-direction: column; gap: 3px; padding: 2px 0; }
 .rec-ch { position: relative; height: 5px; background: var(--track); overflow: hidden; }
@@ -589,6 +590,8 @@ select { width: 100%; height: 30px; padding: 0 8px; background: var(--field); bo
 /* About: its links, and the version to quote */
 .set-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .set-ver { color: var(--ink); font-variant-numeric: tabular-nums; user-select: all; }
+/* MIDI feedback: whether the S-4 answers, under what it is */
+.mo-desc .fb-status { color: var(--ink2); }
 .set-mon { padding: 12px 0 14px; }
 .set-mon .mon-list { height: 320px; }
 @media (max-width: 720px) {

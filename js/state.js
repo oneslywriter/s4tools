@@ -277,11 +277,11 @@
     if (ch === S4.CH_PERFORM && cc >= S4.MACRO_CC && cc < S4.MACRO_CC + 8) return 'macro.' + (cc - S4.MACRO_CC + 1);
     return null;
   };
-  // A CC that came back from the S-4 (sent by a controller on its TRS jacks, through the MIDI bridge): the S-4
-  // has the value already, so Live only shows it.
-  // The bridge also says which material each track has loaded (channel 14, CC 102-105 for tracks 1-4: 0 DISC,
-  // 1 TAPE, 2 POLY, 4 BYPASS; device/midi-bridge), ahead of that material's values. 3 is USER (a plugin): Live keeps
-  // the plugin it last had there.
+  // A CC that came back from the S-4 through MIDI feedback (device/midi-bridge): a knob turned on the S-4, or a
+  // controller on its TRS jacks. The S-4 has the value already, so Live only shows it.
+  // MIDI feedback also says which material each track has loaded (channel 14, CC 102-105 for tracks 1-4: 0 DISC,
+  // 1 TAPE, 2 POLY, 4 BYPASS), ahead of that material's values. 3 is USER (a plugin): Live keeps the plugin it last
+  // had there.
   const BRIDGE_MATERIAL = { 0: 'DISC', 1: 'TAPE', 2: 'POLY', 3: 'USER', 4: 'BYPASS' };
   S4.on('s4-cc', (ch, cc, v) => {
     if (ch === 14 && cc >= 102 && cc <= 105) {
@@ -334,6 +334,17 @@
     save();
     S4.emit('val', id);
     if (k === 'solo') TRACKS.forEach(i => S4.emit('val', 'btn.mute.' + i));
+  };
+
+  // the S-4 pressed REC itself (threshold REC on the S-4): Live shows it, and sends nothing.
+  // id: 'btn.rec' (MAIN RECORD) or 'btn.trec.<t>'
+  ctl.markRec = function (id, on) {
+    const a = id.split('.');
+    if (a[0] !== 'btn' || (a[1] !== 'rec' && a[1] !== 'trec')) return;
+    if (a[1] === 'rec') st.rec = !!on;
+    else st.tracks[+a[2]].trec = !!on;
+    save();
+    S4.emit('val', id);
   };
 
   // The S-4 mute note toggles, so track what we believe the S-4 has and only
@@ -472,7 +483,7 @@
     S4.emit('bypass', t, slot);
   };
 
-  // Push the whole on-screen state to the S-4 (it cannot report its knobs back).
+  // Push the whole on-screen state to the S-4 (a stock S-4 can't report its knobs back).
   ctl.dumpAll = function () {
     const ids = [];
     st.tracks.forEach((tr, t) => {
