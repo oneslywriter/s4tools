@@ -4,7 +4,7 @@ What could break, what is backed up, and how to get back to a working S-4. Detai
 
 ## The short version
 
-- **Everything s4tools installs on the S-4 is added files, with an uninstall script and an off switch.** None of it touches the boot partitions, `autoboot.txt`, the app, or `/data`.
+- **The services s4tools installs on the S-4 are added files, with an uninstall script and an off switch.** None of them touches the boot partitions, `autoboot.txt` or the app. On `/data` s4tools only adds files: plugins, test projects and the experimental-mode file; deleting them is the undo ([below](#what-s4tools-has-changed-on-this-s-4)).
 - **Every one of those services starts after the S-4's recovery check**, and skips itself when CTRL is held at power-on. So recovery mode can't be blocked by them.
 - **A full copy of the eMMC is on the PC** (see [Backups](#backups)). Keep it private, because it holds Torso's update key.
 - **Keep the official OS zip on the PC.** With it, CTRL-at-power-on recovery can reinstall the S-4 OS even when the installed system is broken.
@@ -19,6 +19,18 @@ What could break, what is backed up, and how to get back to a working S-4. Detai
 | The Launcher (third-party, installed from its USB stick) | `/opt/launcher/`, its own `S30s4`, `S29zaudio-routing` | – | `/opt/launcher/uninstall.sh` (Launcher > Options > Restore factory boot) |
 
 All of these live on the root filesystem. **An S-4 OS update removes them all**, apart from the SSH key in `/persistent` and the off-switch files.
+
+On `/data` there is more. An OS update keeps these; deleting them is the undo.
+
+| What | Files | Remove |
+|---|---|---|
+| Experimental mode (s4tools' Plugins view writes it; on here since 2026-12-05) | `/data/__torso_experimental_mode__` | delete it, then restart the S-4. USER plugins, MODES and BLEND stop working |
+| The plugin pack and the test plugins | `/data/PLUGINS/S4T_*.torsoplugin/` | delete the folders |
+| Test projects: the nine from [device/user-plugins](../device/user-plugins/README.md#test-plugins-and-projects) (copied 2026-12-05), S4T THRESH and THRESH4 ([device/thresh](../device/thresh/README.md)), S4T TIMING, and the S4T TEST, CAL and VERIFY projects from the earlier hardware tests ([S4-TODO.md](../S4-TODO.md), [VERIFY.md](../VERIFY.md)) | every `/data/PROJECTS/S4T *.s4project` | delete them |
+
+Which of the older test projects are still on the S-4 isn't recorded. S4T CAL4 and THRESH4 were, on 2026-12-06. Drum machine mode (`/data/__torso_drum_machine_mode__`) isn't listed: it was tried on 2026-12-07 and put back ([S4-TODO.md](../S4-TODO.md)).
+
+The panel shim lives in `/tmp` and leaves nothing behind. The stick test makes one empty folder in `/data/PROJECTS` (`STICKTEST.s4project` by default) and mounts the stick's copy on it. `stick-test.sh down` unmounts it and removes the folder only if it is empty: if the app wrote files into it on the S-4's own drive, `down` says so and leaves them. After a restart without `down`, the empty folder stays until `down` is run or it is deleted. On this unit `down` ran on 2026-12-05 and left nothing.
 
 How each one avoids trouble:
 
@@ -42,9 +54,9 @@ From the gentlest to the most drastic:
    This works as long as the kernel and the root filesystem up to `S25recovery` are intact. Nothing s4tools adds runs before it.
 
    The zip comes from `https://torsoelectronics.com/downloads/s-4/images/S-4-OS-latest.zip` (Torso's site). **Keep a copy on the PC.** `/data` and `/persistent` are kept.
-4. **The other slot:** slot A (`p2` + `p5`) holds an older stock S-4 OS (no Launcher, no s4tools). `rebootp '0 tryboot'` boots it once. If it fails, switching off and on returns to slot B. Making it permanent means editing `/persistent/autoboot.txt` (§5 of the map). Don't do that casually.
+4. **The other slot:** slot A (`p2` + `p5`) holds an older stock S-4 OS (no Launcher, no s4tools). `rebootp '0 tryboot'` gives it a trial boot. **Once slot A gets as far as `S21init`, it most likely stays the default:** on slot B, `verify-update` in `S21init` makes a slot that came up from a trial boot permanent (§5 of the map), and slot A's OS probably does the same (its scripts weren't read). `S21init` runs early, before recovery mode, the app and SSH (§6 of the map). So if slot A's app or SSH then fails, slot A is most likely the default already, and switching off and on brings it up again. Switching off and on returns to slot B only if slot A stops before `verify-update`, for example when its kernel doesn't start. There are two likely ways back to B, and neither is checked: another trial boot, this time from A, which needs SSH to work on slot A; or CTRL recovery (step 3), if slot A's OS has the same recovery mode, which would install the zip into B without the Launcher and s4tools. If neither works, step 5 is what's left. Don't try it casually.
 
-   **Caution:** the older app may not read projects saved by OS 2.2.0 (project format v14). Back up `/data` first; it is backed up already.
+   **Caution:** the older app may not read projects saved by OS 2.2.0 (project format v14). Slot A's version isn't recorded. A 1.x OS expects the 1.x `/data` (an ext4 partition holding `usbdisk.img`, §7 of the map), and what it does with the FAT32 one isn't known. Back up `/data` first; it is backed up already.
 5. **Nothing boots: reflash the eMMC from the PC.** The S-4 is a Raspberry Pi CM4.
 
    The rough steps:
