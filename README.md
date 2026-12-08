@@ -9,6 +9,8 @@ Browser tools for the Torso S-4, and a pack of 16 plugins that run inside it. **
 - **Record** the S-4's main out to WAV files, or start a take on a threshold or after a pre-click, on the computer or on the S-4.
 - **Build:** make S-4 projects from your own samples: 128 scene pads, a Library, tempo and key handling, effects, sends and modulators in the S-4's own units, and the plugins as USER devices with every knob set. Preview it in the browser or play it through the S-4 itself, then write it straight onto the S-4's drive, with the plugins it uses. Projects from the S-4 open back up for editing.
 
+**Unofficial, and without warranty.** s4tools is an independent project. It is not affiliated with Torso Electronics, which didn't make it, doesn't endorse it and doesn't support it. It comes as it is, with no warranty of any kind (MIT license): you use it, and anything it writes to your S-4, at your own risk. The plugins rely on the S-4's experimental mode, which Torso hasn't documented and may change in any OS update. Problems with s4tools go to [Help and problems](#help-and-problems), not to Torso.
+
 ![The Plugins view in s4tools: the four install steps, Install all 16 on the S-4, and the instrument cards with their live pictures, knobs and Listen buttons](docs/img/plugins-view.jpg)
 
 It is drawn like the S-4's own screen, in Black or White (or System, to follow your computer) or six other colour themes, with the four tracks in the shapes of its track keys. The [guide](docs/GUIDE.md) explains setup, each view, recording, building, plugins, and what to do when something goes wrong. [docs/FEATURES.md](docs/FEATURES.md) lists everything this project adds.
@@ -40,7 +42,18 @@ Sixteen Pure Data patches, made for the S-4 and tested on it (OS 2.2.0). Each ha
 
 The synths go in MATERIAL, the effects in the other four slots, STEPS in a modulator. Installing them, picking them on the S-4, every knob, and the known issues: [plugins/README.md](plugins/README.md). How the S-4 runs plugins, and how to make your own: [device/user-plugins](device/user-plugins/README.md).
 
-Plugins need the S-4's experimental mode, which Torso hasn't documented or supported. It is one empty file on the S-4's drive: delete it and restart to turn it off.
+Plugins need the S-4's experimental mode, which Torso hasn't documented or supported. It is one empty file on the S-4's drive: delete it and restart to turn it off. Turning them off, removing them, and what to do if the S-4 won't start: [the guide](docs/GUIDE.md#turning-them-off-and-removing-them).
+
+## Help and problems
+
+The guide's [When things go wrong](docs/GUIDE.md#11-when-things-go-wrong) covers the common problems. If it doesn't help, or something is broken, [open an issue](https://github.com/oneslywriter/s4tools/issues) (look through the open ones first). Say:
+
+- the browser and its version, and the computer's OS;
+- the S-4's OS version (CONFIG › SYSTEM › FIRMWARE VERSION on the S-4) and the s4tools version (Settings › About);
+- which view or tool, what you did, what happened and what you expected;
+- whether experimental mode and the plugins are installed, and any of the tools that run on the S-4.
+
+Don't attach a full backup of the S-4 (device/backup): it holds your Wi-Fi password and keys. A security problem goes through [SECURITY.md](SECURITY.md) instead of an issue.
 
 ## Projects and s4doctor
 
@@ -60,13 +73,13 @@ python tools/s4doctor.py "D:/PROJECTS" --move-to "C:/s4-moved"
 
 [docs/S4-DEVICE-MAP.md](docs/S4-DEVICE-MAP.md) maps what runs inside the S-4 (a Raspberry Pi CM4 on Buildroot Linux): partitions, boot and updates, the services, the S-4 app, audio, MIDI, USB, the screen and panel, where user data lives, and the ways to run your own code on it. It was read over SSH and is the starting point for native ports. [device/user-plugins](device/user-plugins/README.md) is the plugin format, measured the same way.
 
-**Advanced: tools that run on the S-4 itself.** They need SSH access to the S-4, and some add services to its system. Read [docs/S4-SAFETY.md](docs/S4-SAFETY.md) first: what each one changes, how to undo it, and how to recover a broken S-4. An S-4 OS update removes them.
+**Advanced: tools that run on the S-4 itself.** They need SSH access to the S-4, and some add services to its system. Read [docs/S4-SAFETY.md](docs/S4-SAFETY.md) first: what each one changes, how to undo it, and how to recover a broken S-4. An S-4 OS update removes them. The S-4 allows root login with a password, so on Wi-Fi anyone on that network who has the password gets root: [switch to a key](docs/S4-SAFETY.md#ssh-and-wi-fi) first.
 
 - [device/midi-bridge](device/midi-bridge/README.md) shares CC values between the S-4's USB and TRS MIDI ports, and sends out the S-4's own knob changes, so a controller on the TRS jacks, Live in s4tools and the S-4 follow each other.
 - [device/thresh](device/thresh/README.md) presses the S-4's REC from inside it when a sound crosses a threshold. With its pre-roll, no take missed the start of the sound.
 - [device/autobackup](device/autobackup/README.md) copies the S-4's projects to a USB stick in the background whenever one with an `S4-BACKUP` folder is plugged in. **Project › USB stick for the S-4…** in Build gets a stick ready for it, or writes an S-4 USB installer (such as the Launcher's) onto a stick from its release zip.
 - [device/panel-shim](device/panel-shim/README.md) drives the S-4 app from the computer: it presses buttons, turns knobs, reads the LEDs and the text on the screen, loads projects and plugins by name, and records the screen as screenshots or video.
-- [device/backup](device/backup/s4-backup.sh) copies the S-4's whole eMMC to the computer and checks it.
+- [device/backup](device/backup/s4-backup.sh) copies the S-4's whole eMMC to the computer and checks it. The copy holds your Wi-Fi password, Torso's update key and the S-4's SSH host keys: keep it private.
 
 [docs/S4-IDEAS.md](docs/S4-IDEAS.md) and [docs/S4-INTEGRATION.md](docs/S4-INTEGRATION.md) collect ideas for what could come next.
 
@@ -115,4 +128,4 @@ await (0, eval)(await (await fetch('/tools/selftest.js')).text())
 
 ## License
 
-MIT, see [LICENSE](LICENSE); the plugin pack too. s4tools is independent and not affiliated with Torso Electronics.
+MIT, see [LICENSE](LICENSE); the plugin pack too. The IBM Plex fonts the site serves (`css/fonts/`) are under the SIL Open Font License, see [css/fonts/OFL.txt](css/fonts/OFL.txt). s4tools is independent and not affiliated with Torso Electronics.

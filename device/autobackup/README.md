@@ -27,14 +27,14 @@ The S-4 shows nothing while a backup runs. The backup script in version 1.0.0 wa
 
 ## Install, turn off, remove
 
-The folder is a Launcher package (`app.sh`): id `s4-autobackup`, type `library`, since it has no screen. The Launcher lists it under **Options › Installed libraries** and **Options › Boot services**. `install.sh` runs `launcher-pkg install` when the Launcher is there, and otherwise installs into `/opt/s4tools/autobackup`.
+The folder is a Launcher package (`app.sh`): id `s4-autobackup`, type `library`, since it has no screen. The Launcher lists it under **Options › Installed libraries** and **Options › Boot services**. `install.sh` runs `launcher-pkg install` when the Launcher is there, and otherwise installs into `/opt/s4tools/autobackup`. In the commands, `S4_IP` stands for the S-4's address on your network.
 
 ```powershell
-scp -r device/autobackup root@192.168.1.55:/tmp/
+scp -r device/autobackup root@S4_IP:/tmp/
 ```
 
 ```powershell
-ssh root@192.168.1.55 "sh /tmp/autobackup/install.sh"
+ssh root@S4_IP "sh /tmp/autobackup/install.sh"
 ```
 
 - **Off without removing:** create `/persistent/s4-autobackup.off`, then reboot.

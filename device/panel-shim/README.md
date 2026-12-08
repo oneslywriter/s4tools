@@ -7,7 +7,7 @@
 - `s4panel.py track 3` picks a track;
 - `s4panel.py leds` reads the buttons' LEDs, as the app last set them, and says whether the S-4 is playing;
 - `s4panel.py read` reads the names in a browser list off the screen;
-- `python s4video.py clip.png --secs 10` records the screen as video (an animated PNG), on the computer.
+- `python s4video.py clip.png --host root@S4_IP --secs 10` records the screen as video (an animated PNG), on the computer. `S4_IP` is the S-4's address on your network.
 
 Nothing is installed. The files live in `/tmp/s4shim` (RAM), and the app is restarted with the shim. A reboot, or `shimctl.sh stop`, brings back the stock app.
 
@@ -165,7 +165,7 @@ Tested on 2026-12-06: the project browser read PROJECT_15 to PROJECT_9 with the 
 
 ## Video
 
-`python s4video.py OUT.png [--secs 10] [--fps 10] [--full]` records the screen and writes an animated PNG (it plays in web browsers; no other software needed). It keeps the raw stream as `OUT.s4v`; `--from OUT.s4v` converts it again.
+`python s4video.py OUT.png --host root@S4_IP [--secs 10] [--fps 10] [--full]` records the screen and writes an animated PNG (it plays in web browsers; no other software needed). It keeps the raw stream as `OUT.s4v`; `--from OUT.s4v` converts it again.
 
 - **In the shim** (`v MS FPS S`): at each due frame, the app's render thread has the GPU copy the frame, at half size (a linear blit averages each 2 × 2 block) or whole, into one of three framebuffers of the shim's own. A frame or two later, once a fence says the copy is done, it reads it back. A thread of the shim's own, at idle priority, XORs it with the frame before, compresses it with zlib and writes it to the FIFO `/tmp/s4shim/video`. If that thread is busy, the frame is dropped; the app never waits for the network.
 - **On the computer**, `s4video.py` reads the FIFO over SSH, then writes each frame's changed rectangle only, so a still screen costs almost nothing.
@@ -190,38 +190,38 @@ Build (on the computer):
 zig cc -target aarch64-linux-gnu.2.36 -O2 -std=c11 -Wall -Wextra -shared -fPIC -o device/panel-shim/s4shim.so device/panel-shim/s4shim.c
 ```
 
-Copy everything over. The library goes under another name first and is then renamed: never overwrite the copy the app has loaded.
+Copy everything over. The library goes under another name first and is then renamed: never overwrite the copy the app has loaded. In the commands, `S4_IP` stands for the S-4's address on your network.
 
 ```powershell
-ssh root@192.168.1.55 "mkdir -p /tmp/s4shim"
+ssh root@S4_IP "mkdir -p /tmp/s4shim"
 ```
 
 ```powershell
-scp device/panel-shim/s4shim.so root@192.168.1.55:/tmp/s4shim/s4shim.so.new
+scp device/panel-shim/s4shim.so root@S4_IP:/tmp/s4shim/s4shim.so.new
 ```
 
 ```powershell
-scp device/panel-shim/S4 device/panel-shim/shimctl.sh device/panel-shim/s4panel.py device/panel-shim/glyphs.py device/panel-shim/glyphs.json root@192.168.1.55:/tmp/s4shim/
+scp device/panel-shim/S4 device/panel-shim/shimctl.sh device/panel-shim/s4panel.py device/panel-shim/glyphs.py device/panel-shim/glyphs.json root@S4_IP:/tmp/s4shim/
 ```
 
 Restart the app with the shim (this loses an unsaved project):
 
 ```powershell
-ssh root@192.168.1.55 "cd /tmp/s4shim && mv s4shim.so.new s4shim.so && sh shimctl.sh start"
+ssh root@S4_IP "cd /tmp/s4shim && mv s4shim.so.new s4shim.so && sh shimctl.sh start"
 ```
 
 Then:
 
 ```powershell
-ssh root@192.168.1.55 "cd /tmp/s4shim && python3 s4panel.py load S4T THRESH4"
+ssh root@S4_IP "cd /tmp/s4shim && python3 s4panel.py load S4T THRESH4"
 ```
 
 ```powershell
-ssh root@192.168.1.55 "cd /tmp/s4shim && python3 s4panel.py plugin color S4T_CRUSH"
+ssh root@S4_IP "cd /tmp/s4shim && python3 s4panel.py plugin color S4T_CRUSH"
 ```
 
 ```powershell
-python device/panel-shim/screenshot.py shot.png
+python device/panel-shim/screenshot.py shot.png --host root@S4_IP
 ```
 
 Other `s4panel.py` commands:

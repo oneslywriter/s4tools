@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "The guide: when things go wrong"
+    url: "https://slywriter.net/s4tools/docs/guide.html#11-when-things-go-wrong"
+    about: "MIDI, recording, exporting, plugins, and what to do if the S-4 won't start after installing them."
+  - name: "A security problem"
+    url: "https://github.com/oneslywriter/s4tools/blob/main/SECURITY.md"
+    about: "Not in a public issue. SECURITY.md says how to report it privately."

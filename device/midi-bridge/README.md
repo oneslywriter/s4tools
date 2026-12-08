@@ -32,14 +32,14 @@ If the bridge isn't running, `/bin/amidi` passes straight through, so the app op
 
 The folder is a Launcher package (`app.sh`, see the Launcher's `docs/app-format.md`): id `s4-midi-bridge`, type `library`, because it is a background service with no screen. The Launcher lists it under **Options › Installed libraries** and **Options › Boot services**, and it can be removed there.
 
-Copy the folder to the S-4 and run `install.sh` on it. With the Launcher installed, that runs `launcher-pkg install`; without it, the bridge goes into `/opt/s4tools/midi-bridge`. Either way the S-4 app restarts onto the bridge's ports, since it only picks its MIDI ports when it starts. **The restart loses an unsaved project**, so save on the S-4 first. It also replaces an older `/opt/s4tools` copy.
+Copy the folder to the S-4 and run `install.sh` on it. With the Launcher installed, that runs `launcher-pkg install`; without it, the bridge goes into `/opt/s4tools/midi-bridge`. Either way the S-4 app restarts onto the bridge's ports, since it only picks its MIDI ports when it starts. **The restart loses an unsaved project**, so save on the S-4 first. It also replaces an older `/opt/s4tools` copy. In the commands, `S4_IP` stands for the S-4's address on your network.
 
 ```powershell
-scp -r device/midi-bridge root@192.168.1.55:/tmp/
+scp -r device/midi-bridge root@S4_IP:/tmp/
 ```
 
 ```powershell
-ssh root@192.168.1.55 "sh /tmp/midi-bridge/install.sh"
+ssh root@S4_IP "sh /tmp/midi-bridge/install.sh"
 ```
 
 Files on the S-4:
@@ -59,7 +59,7 @@ An OS update removes all of it, because it lives on the root filesystem.
 - **Without feedback:** `S4MB_ECHO=0` stops a CC that comes in on one port from going out of the other. The values the bridge reads from the S-4's memory still go out of both ports. For pass-through only, set `S4MB_MEM=0` as well (the bridge still keeps `0xF6` from the app). The service reads no settings file, so these last until the next boot:
 
   ```powershell
-  ssh root@192.168.1.55 "S4MB_ECHO=0 S4MB_MEM=0 /etc/init.d/S29midi-bridge restart"
+  ssh root@S4_IP "S4MB_ECHO=0 S4MB_MEM=0 /etc/init.d/S29midi-bridge restart"
   ```
 
   To keep them, put them before `exec` in the `start-stop-daemon` line of `/etc/init.d/S29midi-bridge`. Installing the bridge again puts the line back.

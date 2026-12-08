@@ -6,9 +6,12 @@ What's still open, then what's done. The S-4 project format is documented in [sc
 
 ### Not yet confirmed on the S-4
 
+[VERIFY.md](VERIFY.md#not-verified-on-the-s-4) ends with the same list, plus the real-drive Install (release item 1), the knob check (To do 2), calibration round 6 (To do 3) and the dead MIDI port (Keep in mind).
+
 1. **Play on, by ear:** the S-4's main out, and its tracks with all four in BYPASS. Both only tested silently so far.
 2. **Why ghost clips happen:** load a clip, save, delete it, save, then look in the project folder (storage mode). If the file stays and the clip comes back on reload, both halves of the explanation hold (the save leaves the file, the load goes by file name), and it makes a bug report for Torso.
-3. **Projects on a stick, threshold REC on the S-4:** test kits are on the S-4 (2026-12-05); the steps are in [docs/S4-IDEAS.md](docs/S4-IDEAS.md#tests-that-need-hands-on-the-s-4). User plugins and the hidden devices are answered: they work in experimental mode ([device/user-plugins](device/user-plugins/README.md)).
+3. **Projects on a stick, threshold REC on the S-4 from a real sound at its input:** test kits are on the S-4 (2026-12-05); the steps are in [docs/S4-IDEAS.md](docs/S4-IDEAS.md#tests-that-need-hands-on-the-s-4). The 2026-12-06 takes were played into a track inside JACK ([VERIFY.md](VERIFY.md#threshold-rec-from-inside-the-s-4-2026-12-06)). User plugins and the hidden devices are answered: they work in experimental mode ([device/user-plugins](device/user-plugins/README.md)).
+4. **The USB channel order on macOS and Linux:** there, Play on the S-4's tracks and the pre-click's click on the S-4 assume the main out on 1/2 and T1 on 3/4 … T4 on 9/10 (js/hwpreview.js, `HW.order`). Only Windows was measured (T1 on 1/2 … T4 on 7/8, the main out on 9/10), and [Torso's USB audio table](https://docs.torsoelectronics.com/s4/miscellaneous/usb-audio-interface) gives that order for Windows, macOS and Linux. On a Mac: Test in Play on, and a pre-click with the click on the S-4. If the Windows order holds, make it the default everywhere.
 
 ### Release: what is left
 
@@ -16,7 +19,15 @@ The release items of 2026-12-06 are done (see Done, 2026-12-07). It went out on 
 
 1. **Install on the real drive, first:** Install and Check in the Plugins view, in Chrome, with the S-4 in USB storage mode, then a restart and a pick on the S-4. The site already offers it. The selftest covers both only against a folder in memory; the built-in test browser has no folder access.
 2. **The demo video:** made by tools/demo_video.html (tools/uploads/s4tools-demo.webm, 2:35). Upload it, then link it from the README and the Plugins view.
-3. **The Ko-fi link on the site:** add it to every page with the SITE_SNIPPET secret. The 2026-12-07 deploy ran without it.
+
+Found by the release audit (2026-12-08), for the owner (the Ko-fi link is now in the app's Settings › About, so the SITE_SNIPPET secret isn't needed for it; the author name in the history stays, decided 2026-12-08):
+
+3. **The repository's About:** the description predates the plugin pack. Mention the 16 plugins, and add topics (torso-s4, pure-data, web-midi, sampler, plugins).
+4. **A privacy notice** on the site: what the host logs and for how long, the version.json check every 5 minutes, no cookies, work kept in the browser's own storage. Needed before the access-log summary (To do 4).
+5. **The two Torso bug reports** (To do 1): send them now that the pack is public, with the small projects that show each.
+6. **A tagged release** of the advertised build, with the pack zip attached, so a report can name a version.
+7. **Branch protection on main:** every push to main goes straight to the site, with no checks. Require a pull request to merge into main.
+8. **Private vulnerability reporting:** turn it on in the repository's security settings. SECURITY.md sends reports there first, and asks for a contact in an issue while it is off.
 
 ### To do
 

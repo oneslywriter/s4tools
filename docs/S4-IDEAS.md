@@ -39,7 +39,7 @@ Left on the S-4: the `S4T_*.torsoplugin` folders in `/data/PLUGINS` (the tremolo
 
 ### 4. s4tools over Wi-Fi
 
-**Found:** Python's standard library is on the S-4 (no SSL module), and only SSH listens on the network. Chrome lets an https page fetch from a private address like 192.168.1.55 over plain http after a permission prompt (Local Network Access, Chrome 142+, `fetch(url, {targetAddressSpace: 'local'})`). WebSockets to the LAN are harder to get past mixed-content rules.
+**Found:** Python's standard library is on the S-4 (no SSL module), and only SSH listens on the network. Chrome lets an https page fetch from a private address like 192.168.x.y over plain http after a permission prompt (Local Network Access, Chrome 142+, `fetch(url, {targetAddressSpace: 'local'})`). WebSockets to the LAN are harder to get past mixed-content rules.
 
 **Could be:** a small service on the S-4 that s4tools talks to over Wi-Fi:
 - send a Build export straight into `/data/PROJECTS`, and back up or fetch projects, without storage mode and with the app running;

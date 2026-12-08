@@ -139,7 +139,7 @@ Tried: USER in MATERIAL, COLOR and SPACE (and picked from the menu in the others
 
 ## The kit
 
-The S-4 has Pd vanilla and nothing else: no externals, no compiler. Everything below runs on a computer with Python 3, or on the S-4 over SSH (its Python 3.13). The commands use this S-4's address, 192.168.1.55; use your own.
+The S-4 has Pd vanilla and nothing else: no externals, no compiler. Everything below runs on a computer with Python 3, or on the S-4 over SSH (its Python 3.13). In the commands, `S4_IP` stands for the S-4's address on your network.
 
 - **`pdpatch.py`**: a small Pd patch builder in Python. `Patch.sub()` makes a subpatch with `[switch~]`, for parts that compute only while they sound.
 - **`make_plugins.py`**: writes the pack. Each `<NAME>.torsoplugin` folder (the patch, its picture and `metadata.json`) goes into [plugins/](../../plugins/README.md) at the top of the repository, with `pack.json`: each plugin's knobs, ranges and defaults, which s4tools reads. The test plugins stay in this folder. `FX` is the scaffolding for a stereo effect (the controls, their starting values, MIDI in), `Voice` a synth voice.
@@ -156,11 +156,11 @@ The S-4 has Pd vanilla and nothing else: no externals, no compiler. Everything b
 `pdtest.py` runs a plugin on the S-4 through the app's own libpd (`/usr/lib/libpd-multi.so`), without touching the app. It declares the controls the way the app does, plays a chord, clicks or silence through the plugin, and prints peak, RMS and f~ (a brightness reading) per channel per half second. Pd errors fail it.
 
 ```powershell
-scp -r device/user-plugins/pdtest.py plugins/S4T_CRUSH.torsoplugin root@192.168.1.55:/tmp/pdt/
+scp -r device/user-plugins/pdtest.py plugins/S4T_CRUSH.torsoplugin root@S4_IP:/tmp/pdt/
 ```
 
 ```powershell
-ssh root@192.168.1.55 "cd /tmp/pdt && python3 pdtest.py S4T_CRUSH.torsoplugin --set Down=8@0.5 --set Bits=3@1 --seconds 2"
+ssh root@S4_IP "cd /tmp/pdt && python3 pdtest.py S4T_CRUSH.torsoplugin --set Down=8@0.5 --set Bits=3@1 --seconds 2"
 ```
 
 `--set Label=L,R`, `--action Label=V` and `--note N[:VEL]` take `@T` for a time in seconds; a note takes `+DUR` for its length. `--loop S` repeats the notes every S seconds, for a pattern. `--input chord|clicks|silence`, `--silence-after S`, `--start min` (every knob at its minimum, as in the app without stored values), `--block N` (frames per call; the app uses 128). Each row ends with its slowest call, and the run with the CPU time the patch used: its own thread's time, so the moments the app's real-time threads have the cores don't count (the clock time is in brackets).
@@ -172,7 +172,7 @@ The first five effects (TREMOLO, CRUSH, COMB, FREEZE, TAPE) all passed on 2026-1
 `jackrec.py` records the running app's own audio on the S-4, as a JACK client, while it plays MIDI into the app (the same way as [device/thresh](../thresh/README.md)). No computer audio, no cable. The app's JACK clients are `track1`-`track4` (`out_1`, `out_2`), `mix` (`out_1`-`out_10`: the main pair, then each track's pair) and **`clock`**. `clock:out_1` is a ramp from 0 to 1 for each beat and `clock:out_2` counts beats; both feed every track's `in_5` and `in_6`, and run while the S-4 is stopped. A plugin that could read them would be in sync, but none can ([Other receivers](#other-receivers)).
 
 ```powershell
-ssh root@192.168.1.55 "cd /tmp/pdt && python3 jackrec.py --ports track1:out_1,track1:out_2 --tap 16:24@0.1 --cc 1:95:127@1 --tap 16:24@3.5 --seconds 4 --env"
+ssh root@S4_IP "cd /tmp/pdt && python3 jackrec.py --ports track1:out_1,track1:out_2 --tap 16:24@0.1 --cc 1:95:127@1 --tap 16:24@3.5 --seconds 4 --env"
 ```
 
 That presses PLAY (a tap of note 24 on channel 16), turns T1's COLOR knob 2 up at 1 s, stops at 3.5 s, and prints each port's level, brightness and a 50 ms level line. `--note CH:NOTE:VEL@T+DUR` holds a note; `--out FILE.wav` keeps the audio. Connecting its ports to the app now and then costs the app an xrun (2 in about 8 runs). It runs Python inside the real-time cycle, so the S-4 clicks more while it records: use it for tests, not while listening.
@@ -207,7 +207,7 @@ The knobs of each plugin are listed in [plugins/README.md](../../plugins/README.
 Debug mode's RT% is JACK's DSP load: how much of each 5.33 ms cycle (256 frames at 48 kHz) the app needs. A cycle that runs past 100% drops out for a moment: a click (an xrun). **`jackload.py`** watches both from inside the S-4, as a JACK client with no ports, without touching the app:
 
 ```powershell
-ssh root@192.168.1.55 "cd /tmp/pdt && python3 jackload.py --seconds 30 --every 50"
+ssh root@S4_IP "cd /tmp/pdt && python3 jackload.py --seconds 30 --every 50"
 ```
 
 S4T LAB3, playing as it loads (2026-12-05): 74% on average, a floor near 72% with peaks of 84-92% about every 2 s, and an xrun every 4-16 s. What that showed:
@@ -246,11 +246,11 @@ So **in OS 2.2.0 a CLAP plugin runs but can't be controlled**: Pd patches are th
 **`clapcheck`** (`clap/clapcheck.c`) runs a CLAP plugin on the S-4 offline, the way `pdtest.py` runs a patch: it loads it as a host does, lists its parameters and ports, plays the test chord through it with a 120 BPM transport at the S-4's 256-frame blocks, and prints peak, RMS, f~ and CPU. The probe passed (2026-12-05): it loads from `/data/PLUGINS` (a FAT drive), and at Depth 1 the RMS fell to 0.61 of dry, as a full tremolo should; 0.7% of one core.
 
 ```powershell
-scp device/user-plugins/clap/clapcheck device/user-plugins/S4T_CLAPPROBE.torsoplugin/S4T_CLAPPROBE.clap root@192.168.1.55:/tmp/pdt/clap/
+scp device/user-plugins/clap/clapcheck device/user-plugins/S4T_CLAPPROBE.torsoplugin/S4T_CLAPPROBE.clap root@S4_IP:/tmp/pdt/clap/
 ```
 
 ```powershell
-ssh root@192.168.1.55 "cd /tmp/pdt/clap && chmod +x clapcheck && ./clapcheck ./S4T_CLAPPROBE.clap --seconds 3 --set 1=1 --set 2=3@1.5"
+ssh root@S4_IP "cd /tmp/pdt/clap && chmod +x clapcheck && ./clapcheck ./S4T_CLAPPROBE.clap --seconds 3 --set 1=1 --set 2=3@1.5"
 ```
 
 `--set ID=VALUE[@T]` sends a parameter value (at T seconds), `--tempo BPM`, `--input chord|silence`.
@@ -279,11 +279,11 @@ The test plugins stay in this folder and aren't part of the pack:
 The projects and the plugins are on the S-4 (copied 2026-12-05). To undo it, delete the `S4T_*.torsoplugin` folders in `/data/PLUGINS` and the `S4T PLUGIN`, `S4T HIDDEN`, `S4T PROBE`, `S4T FX`, `S4T LAB`, `S4T LAB2`, `S4T LAB3`, `S4T CLAP` and `S4T CLAP2` projects.
 
 ```powershell
-scp -r plugins/S4T_TREMOLO.torsoplugin root@192.168.1.55:/data/PLUGINS/
+scp -r plugins/S4T_TREMOLO.torsoplugin root@S4_IP:/data/PLUGINS/
 ```
 
 ```powershell
-ssh root@192.168.1.55 "grep -E 'Pd:|PureData|Plugin|parameter|Bound control' /tmp/torso/latest/torso.log | tail -40"
+ssh root@S4_IP "grep -E 'Pd:|PureData|Plugin|parameter|Bound control' /tmp/torso/latest/torso.log | tail -40"
 ```
 
 ## In s4tools, and what's next

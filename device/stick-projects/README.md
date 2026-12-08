@@ -22,20 +22,20 @@ Tried up and down on 2026-12-05: nothing left mounted, no folder left behind. Th
 
 ### Running the test
 
-The stick copy is already there: `/mnt/sda1/S4-STICK-TEST/STICKTEST.s4project` (on the SanDisk stick).
+The stick copy is already there: `/mnt/sda1/S4-STICK-TEST/STICKTEST.s4project` (on the SanDisk stick). In the commands, `S4_IP` stands for the S-4's address on your network.
 
 ```powershell
-scp -r device/stick-projects root@192.168.1.55:/tmp/
+scp -r device/stick-projects root@S4_IP:/tmp/
 ```
 
 ```powershell
-ssh root@192.168.1.55 "sh /tmp/stick-projects/stick-test.sh up"
+ssh root@S4_IP "sh /tmp/stick-projects/stick-test.sh up"
 ```
 
 On the S-4: open the project list, load **STICKTEST**, change a knob, save. Then record a short DISC clip on a track and save again. Load another project, then:
 
 ```powershell
-ssh root@192.168.1.55 "sh /tmp/stick-projects/stick-test.sh down"
+ssh root@S4_IP "sh /tmp/stick-projects/stick-test.sh down"
 ```
 
 Leave the stick in until `down` has run. If the app still has the project open, `down` stops with "can't unmount": load another project and run it again. Until it has worked, don't start storage mode; a reboot also clears the mount.
