@@ -43,7 +43,7 @@ jobs:
         run: |
           mkdir -p site/docs/img
           cp -r index.html css js plugins LICENSE site/
-          cp docs/guide.html docs/GUIDE.md docs/ghost-clips.html site/docs/
+          cp docs/guide.html docs/GUIDE.md docs/ghost-clips.html docs/privacy.html site/docs/
           cp docs/img/card.png site/docs/img/
           cp deploy/htaccess site/.htaccess
           # the version: in index.html (what a page is) and version.json (what the site has now; uploaded last)
