@@ -45,12 +45,13 @@ Runs in Chrome or Edge with the S-4 on USB. Nothing to install.
 - Per learned control: encoder type, invert, range, toggle or hold, and Catch, so nothing jumps.
 - A controller's unlearned keys play the picked track, and its program changes pick scenes.
 - A warning when the S-4 doesn't answer a start or stop.
-- With the MIDI bridge on the S-4, the S-4's own knob values.
+- With MIDI feedback on the S-4: a knob turned on the S-4 shows up in Live, and so does a scene or project loaded there (not yet checked on the S-4). Settings says whether the S-4 answers with it.
 
 ### Record
 
 - The S-4's main out to 24-bit, 48 kHz WAV.
 - Threshold: a take starts by itself when sound arrives, half a second early on the computer, or presses the S-4's own REC on T1-T4 or MAIN.
+- Threshold on the S-4 itself, armed from the recorder through MIDI feedback: the S-4 listens at its inputs and presses REC, with a pre-roll for T1-T4 (untested on the S-4).
 - Pre-click: one or two bars of click (on the computer, on the S-4, or counted on screen), then the S-4 starts on the beat; takes of a set number of bars.
 
 ### Build
@@ -68,7 +69,7 @@ Runs in Chrome or Edge with the S-4 on USB. Nothing to install.
 - A warning when a project needs more than the S-4's 36 sample buffers.
 - Finds deleted clips that would come back when opening a project, and leaves them out.
 - Zip export and backups.
-- USB sticks for the S-4: one for the auto-backup, or an S-4 USB installer from its release zip.
+- A USB stick set up for the S-4's auto-backup.
 
 ### Everywhere
 
@@ -84,12 +85,12 @@ Runs in Chrome or Edge with the S-4 on USB. Nothing to install.
 - A MIDI CC reference: what every CC sets on the S-4 across 0-127, measured on the hardware.
 - A self-test that runs the whole app against a fake S-4, a fake controller and a generated audio input.
 
-## On the S-4 itself (advanced, needs SSH)
+## On the S-4 itself (advanced)
 
-These run inside the S-4, and some add services to its system. Read the safety notes first: what each one changes, how to undo it, and how to recover (https://github.com/oneslywriter/s4tools/blob/main/docs/S4-SAFETY.md). An S-4 OS update removes them.
+These run inside the S-4. They are unofficial and unsupported, and some add services to its system. MIDI feedback, threshold REC and the auto-backup are packages for the Launcher, a third-party loader, and each is installed over SSH from a computer (threshold REC is built first). The Launcher's project (https://github.com/desolationjones/s4launcher) explains installing it, and s4tools doesn't support it or take responsibility for it. The others are developer tools that run over SSH. Read the safety notes first: what each one changes, how to undo it, and how to recover (https://github.com/oneslywriter/s4tools/blob/main/docs/S4-SAFETY.md). An S-4 OS update removes them.
 
-- MIDI bridge: CCs shared between the S-4's USB and TRS MIDI ports, and the S-4's own knob changes sent out as CCs.
-- Threshold REC on the S-4: presses REC from inside the S-4 when a sound arrives; with its pre-roll, no take missed the start of the sound (from the computer, a take misses about 45 ms).
+- MIDI feedback: the S-4 sends out what changes on it (its own knob turns, scene and project loads; loads not yet checked on the S-4), and CCs are shared between its USB and TRS MIDI ports, so s4tools and controllers keep up.
+- Threshold REC on the S-4: presses REC from inside the S-4 when a sound arrives; with its pre-roll (T1-T4), no take missed the start of the sound (from the computer, a take misses about 45 ms). s4tools' recorder can arm it (untested on the S-4).
 - Auto-backup: the S-4's projects copied to a USB stick with an S4-BACKUP folder, in the background, keeping older versions.
 - Panel shim: presses the S-4's buttons, turns its knobs, reads its LEDs and the text on its screen, and loads projects and plugins by name.
 - Screenshots and screen video of the S-4, recorded over SSH.

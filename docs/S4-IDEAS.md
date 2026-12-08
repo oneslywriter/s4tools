@@ -4,12 +4,12 @@ Notes from a night of digging, 2026-12-05 (OS 2.2.0). Each idea says what was ch
 
 ## Tests that need hands on the S-4
 
-Everything is in place for these. Each takes a few minutes.
+Everything is in place for 1-3, and each takes a few minutes. Test 4 needs setting up first.
 
 1. ~~**User plugins.**~~ **Done 2026-12-05: they work.** In experimental mode, a Pd patch runs as a USER device in any slot, and its knobs work (S4T TREMOLO). How to make one: [device/user-plugins](../device/user-plugins/README.md).
 2. ~~**Hidden devices.**~~ **Done 2026-12-05:** MODES and BLEND work in experimental mode. Without it they load but the audio skips them. The four experimental MOSAIC values make the app reject the project; where they go is still open.
 3. **Projects on the stick.** `stick-test.sh up`, load **STICKTEST**, change a knob, save, record a DISC clip, save, load another project, `stick-test.sh down` ([device/stick-projects](../device/stick-projects/README.md)).
-4. **Native threshold REC, for real.** `s4-thresh.py --target t1` with a test project playing and a sound into the input ([device/thresh](../device/thresh/README.md)).
+4. **Native threshold REC, for real.** Armed from s4tools' recorder, with a test project playing and a sound into the input ([device/thresh](../device/thresh/README.md#armed-from-s4tools-untested-on-the-s-4)). First build s4-thresh with zig and install MIDI feedback 1.1.0 and s4-thresh. The first-try list is in [S4-TODO.md](../S4-TODO.md#not-yet-confirmed-on-the-s-4).
 
 Left on the S-4: the `S4T_*.torsoplugin` folders in `/data/PLUGINS` (the tremolo, the probe and the effects pack), the projects `S4T PLUGIN`, `S4T HIDDEN`, `S4T PROBE` and `S4T FX`, and `S4-STICK-TEST/` on the SanDisk stick. Nothing is mounted. **Experimental mode is on** (`/data/__torso_experimental_mode__`, since 2026-12-05).
 
@@ -25,9 +25,11 @@ Left on the S-4: the `S4T_*.torsoplugin` folders in `/data/PLUGINS` (the tremolo
 
 ### 2. Threshold REC from the S-4 itself
 
-**Found:** a JACK client on the S-4 hears the input with no USB in between, and a sequencer event to client 32:0 reaches the app's MIDI input (the bridge doesn't need changing). A Python prototype ran 30 s with no xruns (447 µs mean, 2.0 ms worst per 5.3 ms period) and was ready to send 2.2 ms after the crossing: about **2-8 ms from sound to REC instead of ~45 ms**.
+**Found:** a JACK client on the S-4 hears the input with no USB in between, and a sequencer event to client 32:0 reaches the app's MIDI input (the bridge doesn't need changing). A Python prototype ran 30 s with no xruns (447 µs mean, 2.0 ms worst per 5.3 ms period) and was ready to send 2.2 ms after the crossing: about **2-8 ms from sound to REC instead of ~45 ms**. Measured on 2026-12-06, the app takes 1-6 periods to act on a REC, so takes without a pre-roll started 3-26 ms into the sound ([device/thresh](../device/thresh/README.md#real-takes-2026-12-06)).
 
 **Could be:** s4tools' Threshold gets an "on the S-4" option that arms this service over MIDI. Then a better version in C with **pre-roll**: it keeps the last second and writes its own WAV, so nothing is cut at all. The S-4's REC can't take a pre-roll; this take would be a sample in `SAMPLES/RECORDINGS`.
+
+**Built 2026-12-08, untested on the S-4:** s4tools' recorder arms s4-thresh (the C build) through MIDI feedback ([device/thresh](../device/thresh/README.md#armed-from-s4tools-untested-on-the-s-4)). Its pre-roll holds the track's input back instead, so a track's take on the S-4 has the whole sound (2026-12-06). MAIN has no pre-roll.
 
 ### 3. Projects on a USB stick
 
@@ -43,14 +45,14 @@ Left on the S-4: the `S4T_*.torsoplugin` folders in `/data/PLUGINS` (the tremolo
 
 **Could be:** a small service on the S-4 that s4tools talks to over Wi-Fi:
 - send a Build export straight into `/data/PROJECTS`, and back up or fetch projects, without storage mode and with the app running;
-- Live without a cable: knob moves as sequencer events (as in idea 2), and the S-4's own values back from the bridge's memory reader;
+- Live without a cable: knob moves as sequencer events (as in idea 2), and the S-4's own values back from MIDI feedback's memory reader;
 - storage mode, standby and "restart the app" buttons, free space, the app's log.
 
 With that, Live would work from a phone or tablet. Needs a pairing code, since anything on the network could reach the port, and timing over Wi-Fi is fine for knobs but not for tight rhythm.
 
 ### 5. Control maps that run without a computer
 
-The bridge already sits between a TRS controller and the app. It could apply s4tools' Learn mappings itself (curves, ranges, catch), saved from s4tools, so a controller set up once works with the laptop closed.
+MIDI feedback (the MIDI bridge) already sits between a TRS controller and the app. It could apply s4tools' Learn mappings itself (curves, ranges, catch), saved from s4tools, so a controller set up once works with the laptop closed.
 
 ### 6. The S-4 as a network MIDI device
 

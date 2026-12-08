@@ -134,7 +134,7 @@ A trial boot started by hand (`rebootp '0 tryboot'`, to try slot A) goes through
 
 **`mdev` hotplug** (`/etc/mdev.conf`):
 
-- A USB stick partition (`sd[a-z][0-9]`) is mounted by `/etc/mdev/mount.sh` at `/mnt/sdXN` (`noatime`, `bfq` scheduler) and linked to `/tmp/S-4/browser/SAMPLES/03_USB_DRIVE`. Then **`S4-test /mnt/sdXN` runs** (§16).
+- A USB stick partition (`sd[a-z][0-9]`) is mounted by `/etc/mdev/mount.sh` at `/mnt/sdXN` (`noatime`, `bfq` scheduler) and linked to `/tmp/S-4/browser/SAMPLES/03_USB_DRIVE`. Then Torso's stick hook runs (§16).
 - A new ALSA PCM other than card 0 runs `S4-jack-utils start`, which restarts the `alsa_in`/`alsa_out` bridges on an external "USB Audio" card if there is one, else on the UAC2 gadget.
 - USB MIDI devices are only logged.
 
@@ -248,7 +248,8 @@ The app opens **raw MIDI** ports by name (libremidi; the log says "Opening MIDI 
   - The module and the routing last until a reboot; `/bin/amidi` stays until deleted.
   - An `LD_PRELOAD` shim on `/usr/bin/S4` would be the other way in.
   - **Any local process can send MIDI to the app** (2026-12-05): with the bridge running, the app reads `VirMIDI 4-0` (sequencer client 32:0) as its USB MIDI, so an ALSA sequencer event sent straight to 32:0 reaches the app as if it came from the computer, without touching the bridge. [device/thresh](../device/thresh/README.md) does this with ctypes on `libasound`.
-- **Built on this:** [device/midi-bridge](../device/midi-bridge/README.md), a service that starts at boot (`S29midi-bridge`, before the app). It bridges both ports and sends each CC that comes in on one real port out of the other as well, so a TRS controller and s4tools see each other's changes.
+- **Built on this:** MIDI feedback ([device/midi-bridge](../device/midi-bridge/README.md)), a service that starts at boot (`S29midi-bridge`, before the app). It bridges both ports and sends each CC that comes in on one real port out of the other as well, so a TRS controller and s4tools see each other's changes.
+  - 1.1.0 (2026-12-08, untested on the S-4) answers s4tools with its state and arms threshold REC on the S-4: [Talking to s4tools](../device/midi-bridge/README.md#talking-to-s4tools-channel-14).
   - Installed on this unit 2026-11-29. After a reboot the app opens `midiC4D0` (USB) and `midiC4D1` (TRS).
   - App → bridge → TRS jack measured: Start, then clock at 48 bytes/s.
   - Tested end to end 2026-11-30 with s4tools on USB and an E-16 on TRS: each side follows the other's CCs. The E-16 uses running status, and the bridge sends whole messages.
@@ -270,7 +271,7 @@ The app opens **raw MIDI** ports by name (libremidi; the log says "Opening MIDI 
     - POLY, MOSAIC, RING, DEFORM, the resonator, the sends and most TAPEs are in the heap in track order.
     - VAST and one TAPE are in separate mmapped blocks, but each is pointed to from inside its track's heap block.
     - The four DISCs (mmapped) have no pointer to their marker. By address they seem to be allocated top-down like VAST (track 1 highest): unconfirmed.
-  - **Which material a track has loaded** (`track.material.selected` in `project.json`: 0 DISC, 1 TAPE, 2 POLY, 4 BYPASS). Each track has a uint32 in the heap that holds it, followed by the uint32 1, 8 zero bytes and the `std::string` `"octaves"` (the start of the track's settings). The four are 0x3F00 apart, track 1 first. Found on 2026-12-01 by watching the heap while the material was switched by hand: the word followed TAPE, POLY, BYPASS and DISC on track 1, and track 2's own word followed its switches while track 1's stayed put. `s4mem.find_materials()` finds them by that pattern; the MIDI bridge uses them to send only the loaded material's values.
+  - **Which material a track has loaded** (`track.material.selected` in `project.json`: 0 DISC, 1 TAPE, 2 POLY, 4 BYPASS). Each track has a uint32 in the heap that holds it, followed by the uint32 1, 8 zero bytes and the `std::string` `"octaves"` (the start of the track's settings). The four are 0x3F00 apart, track 1 first. Found on 2026-12-01 by watching the heap while the material was switched by hand: the word followed TAPE, POLY, BYPASS and DISC on track 1, and track 2's own word followed its switches while track 1's stayed put. `s4mem.find_materials()` finds them by that pattern; MIDI feedback (the bridge) uses them to send only the loaded material's values.
   - **Screen copies:** the GUI keeps its own objects (type `+0x8d72a0`, 2017 of them, with the displayed text and screen coordinates). These are not the parameters.
   - The probe scripts are in [device/memprobe](../device/memprobe). `refs.py` (who points at what) takes about 5 min, so it is for working out the layout only, not for use at run time.
 - **Watching the app:**
@@ -299,7 +300,7 @@ The app opens **raw MIDI** ports by name (libremidi; the log says "Opening MIDI 
 ## 11. Network
 
 - Interfaces (`/etc/network/interfaces`): `lo`, plus `eth0`, `usb0` and `wlan0` all on DHCP. Only `wlan0` was up, with an address and DNS from the router's DHCP.
-- Wi-Fi: `wpa_supplicant -i wlan0 -c /persistent/wpa_supplicant.conf`. If the file is missing, `S21init` writes one with Torso's factory network ("Torso Electronics"). The Launcher's Wireless Setup adds networks to it with `priority=100`.
+- Wi-Fi: `wpa_supplicant -i wlan0 -c /persistent/wpa_supplicant.conf`. If the file is missing, `S21init` writes a default one. The Launcher's Wireless Setup adds networks to it with `priority=100`.
 - mDNS: `avahi-daemon` announces `buildroot.local`. Every S-4 has the same hostname unless `/persistent/hostname` sets one.
 - `sshd`: `PermitRootLogin yes`, `AuthorizedKeysFile .ssh/authorized_keys`, SFTP available. Host keys are made on the device by `ssh-keygen -A` in `S50sshd` (dated the first boot of this slot), so each unit has its own. They live on the rootfs, so **they change after an OS update**, and `ssh` will warn about a changed host key the first time after one.
 - Ableton Link (UDP multicast) in the app, see §7.
@@ -367,7 +368,7 @@ On this unit: 31 projects (2.2 GB), 1.2 GB of samples, 344 WAV files. Folders a 
 
 ## 15. The Launcher (third-party, installed on this unit)
 
-**Not part of the stock S-4.** Launcher v1.0.0 was installed from a USB stick (`/mnt/sda1/launcher`) through the `S4-test` hook (§16) during this session's boot. Its install log shows it.
+**Not part of the stock S-4.** It is third-party: [its project](https://github.com/desolationjones/s4launcher) explains installing it, and s4tools doesn't support it or take responsibility for it. Launcher v1.0.0 was installed on this unit during this session's boot; its install log shows it.
 
 - **Files:** `/opt/launcher/` holds `bin/launcher` (C++, libdrm + FreeType, drives the screen and panel itself), `bin/launcher-pkg` (a shell package manager), `launcher.conf` (`default=factory`, `timeout=5`, `order=…`), `apps/<id>/`, `data/<id>/`, `log/`, `uninstall.sh` and `S30s4.factory`.
 - **Boot:** its own `/etc/init.d/S30s4` starts `launcher --boot` instead of `S4-service`. That shows a menu, and after the timeout it starts the default app ("factory", which runs the stock `S4-service` command). Holding CTRL at power-on still skips everything, as stock.
@@ -383,7 +384,7 @@ Since it lives on the root filesystem, the next OS update removes it (§5).
 | Way | How | Runs as | Survives an OS update | Notes |
 |---|---|---|---|---|
 | **SSH** | `scp` an aarch64 binary over and run it | root | No (unless kept in `/data` or `/persistent`) | Simplest for development. Stop the S-4 app first if you need the screen or panel |
-| **USB stick hook** | A FAT stick with an executable **`s4diagnostics`** at its root. `mount.sh` runs `S4-test`, which stops `S30s4` (and `S29jackd` too if an `s4peripherals` file is also there), runs `s4diagnostics [s4peripherals]`, then starts them again. `*.s4diagnostics.zip`/`.tar.gz` are meant to be unpacked first, but the script's glob is quoted, so that part never matches (inferred from the code) | root | Yes: it is stock behaviour, so it works on any S-4 | How the Launcher was installed. **Anyone with a stick gets root**: worth remembering in public places |
+| **USB stick hook** | A script on a USB stick, which the stock S-4 runs as root when the stick goes in. How isn't described here | root | Yes: it is stock behaviour, so it works on any S-4 | **Anyone with a stick gets root**: worth remembering in public places |
 | **Launcher app** | A package for `launcher-pkg` (§15) | root | No | Gives a menu entry and start/stop handling |
 | **Plugins inside the app** | A `.torsoplugin` (CLAP `.clap` or a Pd patch + `metadata.json`) in `/data/PLUGINS` | inside `S4`'s audio engine | Yes (`/data`) | The only way to add DSP to the S-4's own tracks. Needs experimental mode; the format: [device/user-plugins](../device/user-plugins/README.md) |
 | **JACK client in Python** | ctypes on `/usr/lib/libjack.so.0` (and `libasound.so.2` for MIDI) | root | No (unless kept in `/data`) | No compiler needed. Measured 2026-12-05: a 2-input level meter took 447 µs per 5.3 ms period on average, 2.0 ms at most, with no xruns ([device/thresh](../device/thresh/README.md)). Fine for tests; it runs inside the S-4's audio cycle |
