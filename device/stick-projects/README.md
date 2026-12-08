@@ -14,9 +14,11 @@ The idea: keep S-4 projects on a stick, so the S-4's 4.1 GB `/data` (88 % full o
 ## The test kit
 
 - `watch.py`: logs what happens to files under some folders (inotify through ctypes; it only reads). `OPEN-DIR /data/PROJECTS` shows the app reading its project list, `MOVED-FROM`/`MOVED-TO` pairs show renames, `WRITE` a file written and closed.
-- `stick-test.sh up|down|status [STICK_PROJECT]`: mounts one project folder from the stick into `PROJECTS` and starts `watch.py`; `down` unmounts it, removes the empty folder, and prints the file log and the app's log since `up`. It refuses anything not on `/mnt/sd*` and never copies or deletes project files.
+- `stick-test.sh up|down|status [STICK_PROJECT]`: mounts one project folder from the stick into `PROJECTS` and starts `watch.py`; `down` unmounts it, removes the empty folder, runs `sync`, and prints the file log and the app's log since `up`. It refuses anything not on `/mnt/sd*` and never copies or deletes project files.
 
-Tried up and down on 2026-12-05: nothing left mounted, no folder left behind.
+`up` also leaves a guard running: a loop that checks every second whether the stick is still there (its `/sys/class/block/sdXN` entry, which the kernel removes when the stick is pulled). If the stick goes before `down`, the guard unmounts the folder from `PROJECTS`, lazily if the app still has files open in it, so storage mode doesn't find a mount under `/data`. It stops by itself once the folder is unmounted.
+
+Tried up and down on 2026-12-05: nothing left mounted, no folder left behind. The guard, and `down` stopping on a busy unmount instead of detaching it, came later (2026-12-07) and haven't been tried on the S-4 yet.
 
 ### Running the test
 
@@ -36,7 +38,9 @@ On the S-4: open the project list, load **STICKTEST**, change a knob, save. Then
 ssh root@192.168.1.55 "sh /tmp/stick-projects/stick-test.sh down"
 ```
 
-Leave the stick in until `down` has run.
+Leave the stick in until `down` has run. If the app still has the project open, `down` stops with "can't unmount": load another project and run it again. Until it has worked, don't start storage mode; a reboot also clears the mount.
+
+If the stick comes out before `down`, run `status` before anything else: nothing under `/data/PROJECTS` should be listed. If something is, run `down` with the same STICK_PROJECT as `up`, or reboot, and only then start storage mode. Run `down` even when nothing is listed: it also stops the file-activity log, which keeps running otherwise.
 
 ## Ways to build it, once the test has run
 
