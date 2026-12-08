@@ -12,21 +12,18 @@ What's still open, then what's done. The S-4 project format is documented in [sc
 
 ### Release: what is left
 
-The release items of 2026-12-06 are done (see Done, 2026-12-07). Before it goes out:
+The release items of 2026-12-06 are done (see Done, 2026-12-07). It went out on 2026-12-07, before item 1 was done: `s4-experiments` was merged into main whole and the deploy put the Plugins view on the site. Left:
 
-1. **Install on the real drive:** Install and Check in the Plugins view, in Chrome, with the S-4 in USB storage mode, then a restart and a pick on the S-4. The selftest covers both against a folder in memory; the built-in test browser has no folder access.
+1. **Install on the real drive, first:** Install and Check in the Plugins view, in Chrome, with the S-4 in USB storage mode, then a restart and a pick on the S-4. The site already offers it. The selftest covers both only against a folder in memory; the built-in test browser has no folder access.
 2. **The demo video:** made by tools/demo_video.html (tools/uploads/s4tools-demo.webm, 2:35). Upload it, then link it from the README and the Plugins view.
-3. **main and the site:** merge `s4-experiments` (or the stages below) and let the deploy run; add the Ko-fi link to every page with the SITE_SNIPPET secret.
+3. **The Ko-fi link on the site:** add it to every page with the SITE_SNIPPET secret. The 2026-12-07 deploy ran without it.
 
 ### To do
 
-1. **Release, free and in stages** (decided 2026-12-06: selling plugins now would earn next to nothing; getting them out matters more). The `s4-experiments` branch is too much for one release, so each stage stands alone, newest risk last:
-   1. **The plugin pack:** the S4T effects and synths as a zip (no test plugins: PROBE, LAB, LFO, MODPROBE, CLAPPROBE), installed by hand in USB storage mode with no SSH: the experimental-mode file and the folders in `PLUGINS`. A short user guide: picking (CTRL + double press, select knob), swapping (CLEAR + triangle), defaults (CLEAR + knob), MIDI channels, CPU and clicks, known issues. MIT, like the repo; Freeverb is public domain and Pd's examples BSD. A page on the site.
-   2. **The format notes and the kit** for people making their own: device/user-plugins/README.md as a stand-alone write-up, `pdpatch.py`, `make_plugins.py`, `pdtest.py`, `jackload.py`. The two Torso bug reports (CLAP knobs get 0; a pick ignores the declared defaults) go to Torso first or alongside.
-   3. **s4tools features** that build on them, merged to main one at a time: the Plugins view, then USER devices in Build and Live (done on `s4-experiments`, 2026-12-07).
-   4. **The tools that need SSH** (MIDI bridge, threshold REC on the S-4, autobackup, stick projects), last: they change the S-4's root filesystem, so each needs its safety notes and an uninstall.
-2. **Calibration round 6**, to finish the CC reference: the mixer's and Perform's own modulators, TAPE LENGTH on grids other than 1/1 and in FREE, and MAIN (not stored in a project: measure it from the audio with the recorder).
-3. **A summary of the site's access logs** (visitors, session lengths from the version.json checks, guide reads, Build's stretch use), once archived logs exist. Kept out of the repo.
+1. **The two Torso bug reports:** CLAP knobs get 0, and a pick ignores the declared defaults ([device/user-plugins](device/user-plugins/README.md)). They are what is left of the release plan of 2026-12-06 (free, since selling plugins now would earn next to nothing; in stages, newest risk last), which the merge of the whole branch on 2026-12-07 overtook (see Done).
+2. **Stored knobs that look like a fresh pick:** the pack's gate (`FX` in device/user-plugins/make_plugins.py) drops a project's stored values when every one is at its minimum, 0 or its default, so Mix stored at 0 with the rest at their defaults plays the default Mix, from Build's export too (plugins/README.md, known issues). The picks measured on 2026-12-06 gave every knob its minimum or 0, and no default that wasn't also 0. On the S-4, check a fresh pick, a pick restored after a restart and a swap; if none gives a default other than 0, drop the default test from `FX._gated` and regenerate the pack, which leaves only all-minimum-or-0 sets ambiguous.
+3. **Calibration round 6**, to finish the CC reference: the mixer's and Perform's own modulators, TAPE LENGTH on grids other than 1/1 and in FREE, and MAIN (not stored in a project: measure it from the audio with the recorder).
+4. **A summary of the site's access logs** (visitors, session lengths from the version.json checks, guide reads, Build's stretch use), once archived logs exist. Kept out of the repo.
 
 ### Keep in mind
 
@@ -38,6 +35,7 @@ The release items of 2026-12-06 are done (see Done, 2026-12-07). Before it goes 
 
 ## Done
 
+- **2026-12-07, main and the site:** `s4-experiments` went to main whole (pull request #5), not in the stages planned on 2026-12-06: the plugin pack and its guide, the format notes and the kit, the Plugins view, USER devices in Build and Live, and the tools that run on the S-4 over SSH and install nothing (threshold REC, the stick-projects test kit, the panel shim, which drives the app). The MIDI bridge and the auto-backup, which install services, were on main already. The deploy put the app with the Plugins view and the pack on the site; the device tools stay in the repository. The real-drive Install check was still open ([above](#release-what-is-left)).
 - **2026-12-07, the design pass** ([docs/DESIGN.md](docs/DESIGN.md)): the app takes the S-4 screen's measured colours (Black is its exact palette), one accent per theme plus a red for errors, lighter type, filled for on and a ring for off, and a new mark (the four track keys); the Plugins view draws its steps as a chain; the guide follows Torso's pages. The README picture and the demo video were made again from the new look. The video's stills are now 1920 x 1080 (they were 1254 x 620, stretched to fit), and the S-4's debug line no longer shows through while its screens fade in. tools/selftest.js: 1435 checks pass; the same 2 fail.
 - **2026-12-07, drum machine mode** tried on the S-4 and put back: one empty file turns it on, nothing on the system partition changes, and on OS 2.2.0 it changes nothing you can see ([docs/S4-DEVICE-MAP.md](docs/S4-DEVICE-MAP.md), §7).
 - **2026-12-07, the plugin release:**

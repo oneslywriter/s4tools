@@ -65,7 +65,7 @@ The synths go in **MATERIAL**. The effects go in **GRANULAR, FILTER, COLOR or SP
 
 The S-4 starts every knob of a plugin picked from the browser at its minimum, whatever the plugin asks for. So the plugins (all but STEPS) keep their own starting values until a knob is turned: they sound right straight away. The screen shows each knob at its minimum until you turn it, and the first turn jumps the value to where the knob is, near the bottom of its range. Turn it on up from there.
 
-A project keeps the values you set. Projects from s4tools store every knob's value, so they open as set.
+A project keeps the values you set. Projects from s4tools store every knob's value, so they open as set, unless every stored value looks like a fresh pick ([known issues](#known-issues-and-limits)).
 
 ### Playing them from MIDI
 
@@ -84,7 +84,7 @@ Experimental mode also turns on two of the S-4's hidden devices: **MODES** in FI
 
 ## The plugins
 
-Knobs run 0-1 unless a range is shown. Every knob follows the S-4's stereo modulation on each side.
+Knobs run 0-1 unless a range is shown. With the S-4's stereo modulation, an effect's knobs follow each side, except these, which take one value for both sides: TREMOLO's Shape and Phase, RING's Shape, CHORUS's Width, SHIFT's Window, VERB's Width and Pre, DELAY's BPM, Div, Ping and Wobble, and CLOUD's knobs 1-7. VERB's Size and Damp and CLOUD's Feedback follow the left side only, as do all the knobs of SYNTH, WAVE and FM. DRUM and STEPS take one value for each knob.
 
 ### Synths (MATERIAL)
 
@@ -133,7 +133,7 @@ The S-4 computes its audio in cycles of 5.33 ms. A cycle that runs late drops ou
 
 - **No clock reaches a plugin.** The S-4 doesn't pass its tempo to plugins, so DELAY and STEPS have a BPM knob: set it to your tempo.
 - **Knobs picked by hand show their minimum** until turned, and STEPS really starts there: every knob at its minimum, Amount 0 included, so it moves nothing until you turn Amount up and set its BPM, Div and Length. The other plugins keep their own starting values ([above](#knobs-when-you-pick-a-plugin-by-hand)).
-- **Stored values that look like a fresh pick are ignored:** the plugins tell a fresh pick from a project by its values. If every stored knob is at its minimum, 0 or its default, they keep their own starting values, so Mix stored at 0 with every other knob at its default still plays at the default Mix. Move any other knob off its default, or set Mix just above 0.
+- **Stored values that look like a fresh pick are ignored:** the plugins tell a fresh pick from a project by its values. If every stored knob is at its minimum, 0 or its default, they keep their own starting values, so Mix stored at 0 with every other knob at its default still plays at the default Mix, while the screen shows 0. This holds for projects saved on the S-4 and from s4tools alike. Move any other knob to a value that is not its minimum, 0 or its default, or set Mix just above 0.
 - **A swap keeps the old knob values:** a plugin swapped in with CLEAR + triangle gets the previous one's. CLEAR + turn sets a knob to the plugin's default.
 - **A changed plugin needs a restart.** The S-4 keeps a loaded plugin until it restarts or the project is loaded again.
 - **Without experimental mode,** a project that uses plugins still loads, but those slots pass the sound through dry and their page stays blank.
