@@ -2,7 +2,7 @@
 # === LAUNCHER APP ===
 # id: s4-autobackup
 # name: s4tools USB stick backup
-# version: 1.0.0
+# version: 1.0.1
 # type: library
 # description: Copies projects to any USB stick with an S4-BACKUP folder, in the background.
 # requires: launcher>=1.0.0
