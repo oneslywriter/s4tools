@@ -242,5 +242,14 @@ S4T PROBE on T2's COLOR slot (channel 2, knobs on CC 94-96), sent CCs from insid
 
 ## Not verified on the S-4
 
-Nothing is left open from the sanity check (VERIFY to VERIFY6, 2026-10-16 to 2026-10-20).
+The sanity check (VERIFY to VERIFY6, 2026-10-16 to 2026-10-20) left nothing open. These are still unchecked on the hardware; [S4-TODO.md](S4-TODO.md#open) tracks each one:
+
+- **Play on, by ear:** the S-4's main out, and its tracks with all four in BYPASS. Only tested silently.
+- **The USB channel order on macOS and Linux:** there, Play on the S-4's tracks and the pre-click's click on the S-4 assume the main out on 1/2 and T1 on 3/4 … T4 on 9/10. Only Windows was measured: T1 on 1/2 … T4 on 7/8, the main out on 9/10, as in [Torso's USB audio table](https://docs.torsoelectronics.com/s4/miscellaneous/usb-audio-interface), which gives that order for Windows, macOS and Linux.
+- **Install on the real drive:** the Plugins view's Install and Check with the S-4 in USB storage mode, then a restart and a pick. The selftest covers them only against a folder in memory.
+- **Why ghost clips happen:** whether a save leaves a deleted clip's file behind and a load picks it up by its name.
+- **Projects on a USB stick,** and **threshold REC on the S-4 from a real sound at its input** (the takes above were played into a track inside JACK).
+- **Stored plugin knobs that look like a fresh pick:** what a fresh pick, a pick restored after a restart and a swap give each knob.
+- **Calibration round 6:** the mixer's and Perform's own modulators, TAPE LENGTH on grids other than 1/1 and in FREE, and MAIN.
+- **A dead MIDI port:** whether the app's fresh MIDI access, after an unanswered START / STOP, brings a dead port back.
 

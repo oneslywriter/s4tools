@@ -86,7 +86,8 @@ a.btn { text-decoration: none; }
 
 /* ---------- header ---------- */
 #hdr { height: 54px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 16px; background: var(--bg); }
-.brand { display: flex; align-items: center; gap: 9px; margin-right: 18px; }
+.brand { display: flex; align-items: center; gap: 9px; margin-right: 18px; } /* a click opens Settings > About */
+.hdr-break { display: none; }
 .brand .ico { width: 30px; height: 30px; border-radius: var(--r-sm); background: var(--ink); }
 .brand .ico svg { height: 19px; stroke: var(--bg); stroke-width: 1.7; }
 .wordmark { font: 300 19px var(--mono); letter-spacing: .02em; }
@@ -134,11 +135,29 @@ body[data-view="live"] .only-build, body[data-view="build"] .only-live { display
 #updateBar { flex: none; display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 6px 16px; background: var(--ok); color: var(--on-accent); }
 #updateBar b { font-weight: 500; }
 #updateBar .btn { background: transparent; color: var(--on-accent); }
+/* s4tools can't reach the S-4 here (app.js): a cell under the header, its dot a ring like the one on the gear */
+#connBar { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; min-height: 40px; margin: 0 16px 6px; padding: 6px 6px 6px 14px; border-radius: var(--r-sm); background: var(--card); color: var(--ink2); }
+#connBar .dot { margin-right: 2px; background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink2); }
+#connBar .btn { background: var(--sel); }
+.cb-txt { flex: 1 1 min(320px, 100% - 20px); min-width: 0; font: 400 13px/1.45 var(--sans); } /* on a phone too, beside the dot */
+.cb-txt b { font-weight: 500; color: var(--ink); }
 .lb-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--on-accent); animation: blink 1s steps(2) infinite; }
 .lb-cur { opacity: .8; }
 
 main { flex: 1; min-height: 0; display: flex; }
 .view { flex: 1; min-width: 0; min-height: 0; display: flex; }
+
+/* ---------- home: what a narrow screen opens on (app.js) ---------- */
+body[data-view="home"] :is(.only-live, .only-build) { display: none !important; }
+.home { flex: 1; min-width: 0; overflow-y: auto; }
+.home-in { max-width: 560px; margin: 0 auto; padding: 18px 16px 40px; display: flex; flex-direction: column; gap: 12px; }
+.home-title { margin: 6px 0 2px; font: 300 20px var(--mono); letter-spacing: .03em; text-transform: uppercase; }
+.home-text, .home-cell p, .home-small { margin: 0; font: 400 14px/1.55 var(--sans); }
+.home-text { color: var(--ink2); }
+.home-cell { display: flex; flex-direction: column; gap: 6px; padding: 11px 14px 13px; border-radius: var(--r-sm); background: var(--card); }
+.home-cell p { color: var(--ink); }
+.home-btns { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0; }
+.home-small { font-size: 12.5px; color: var(--mute); }
 
 /* ---------- knob: a value as the S-4's pages show one, its name and value over a bar ---------- */
 .knob { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label val" "bar bar"; align-items: center; gap: 8px 6px; width: 100%; min-width: 0; padding: 9px 10px 10px; border-radius: var(--r-sm); background: var(--card); user-select: none; touch-action: none; cursor: ew-resize; outline: none; }
@@ -565,6 +584,11 @@ select { width: 100%; height: 30px; padding: 0 8px; background: var(--field); bo
 .ctrl-list { display: flex; flex-direction: column; gap: 6px; width: 100%; }
 .chk { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .chk input { accent-color: var(--ink); }
+/* the dialog is a card: its buttons and About's links get a cell of their own, as on the recorder bar */
+.settings .btn:not(.on, .primary) { background: var(--sel); }
+/* About: its links, and the version to quote */
+.set-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.set-ver { color: var(--ink); font-variant-numeric: tabular-nums; user-select: all; }
 .set-mon { padding: 12px 0 14px; }
 .set-mon .mon-list { height: 320px; }
 @media (max-width: 720px) {
@@ -631,4 +655,22 @@ select { width: 100%; height: 30px; padding: 0 8px; background: var(--field); bo
   .lane .lane-name { height: 30px; font-size: 13px; }
   .tc0 .lane-no { top: 4px; }
   .lane-btns .tb.sq { height: 21px; }
+}
+
+/* narrow screens (a phone, a small tablet): the header wraps, Guide and Settings beside the views and Live's controls
+   on rows of their own; Live and Build, laid out for a computer, scroll sideways inside the page, not the page */
+@media (max-width: 900px) {
+  #hdr { flex-wrap: wrap; height: auto; min-height: 54px; gap: 6px; padding: 8px 12px; }
+  .brand { margin-right: 2px; }
+  .vtab { padding: 0 8px; } /* the gear stays on the first row down to 360 px */
+  .hdr-break { display: block; flex-basis: 100%; height: 0; order: 1; }
+  #hdr > .only-live:not(.hdr-break) { order: 2; }
+  .lv-top { margin-left: 0; }
+  .transport { margin-left: 0; padding-left: 0; }
+  #subbar { flex-wrap: wrap; height: auto; min-height: 46px; row-gap: 6px; padding: 8px 12px; }
+  #subbar .tbar-sep { display: none; } /* they'd end up at a row's end */
+  #listenBar, #updateBar { flex-wrap: wrap; height: auto; min-height: 38px; padding: 6px 12px; }
+  :is(#listenBar .lb-text, #updateBar > span:first-child) { flex: 1 1 200px; min-width: 0; }
+  #connBar { margin: 0 12px 6px; }
+  main { overflow: auto; }
 }

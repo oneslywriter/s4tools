@@ -51,12 +51,14 @@ zig cc -target aarch64-linux-gnu.2.36 -O2 -std=c11 -D_GNU_SOURCE -Wall -Wextra -
 
 thresh_check lines takes up on second differences: these keep the noisy part of a sound and all but drop low tones, which repeat every cycle and fit many places nearly as well (the first version, on the raw waveform, put two real takes 100 ms out).
 
+In the commands, `S4_IP` stands for the S-4's address on your network.
+
 ```powershell
-scp device/thresh/s4-thresh device/thresh/s4-thresh.py device/thresh/jackhit.py device/thresh/tapetest.sh device/thresh/reclat.py device/user-plugins/jackrec.py root@192.168.1.55:/tmp/pdt/
+scp device/thresh/s4-thresh device/thresh/s4-thresh.py device/thresh/jackhit.py device/thresh/tapetest.sh device/thresh/reclat.py device/user-plugins/jackrec.py root@S4_IP:/tmp/pdt/
 ```
 
 ```powershell
-ssh root@192.168.1.55 "sh /tmp/pdt/tapetest.sh 4 c 42"
+ssh root@S4_IP "sh /tmp/pdt/tapetest.sh 4 c 42"
 ```
 
 With the project saved instead, the take is a file: `thresh_check.py KEPT.wav '/data/PROJECTS/<project>.s4project/tapes/scene1_track1_tape.wav'`.

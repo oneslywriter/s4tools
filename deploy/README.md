@@ -4,6 +4,7 @@ Every push to `main` uploads the site to a web host over FTPS: [.github/workflow
 - `index.html`, `css/` and `js/`;
 - `plugins/`, the plugin pack the Plugins view installs (its `pack.json` and each plugin's folder);
 - `docs/guide.html`, `docs/GUIDE.md` and `docs/ghost-clips.html`;
+- `docs/img/card.png`, the picture a shared link shows (see [The link picture](#the-link-picture));
 - `LICENSE`;
 - [htaccess](htaccess), uploaded as `.htaccess` (for Apache-style hosts);
 - `version.json`, the commit, which it also writes into `index.html`. It goes up last; a page left open checks it every few minutes and asks for a reload when the site has a newer version.
@@ -48,3 +49,11 @@ Push to `main`, or open **Actions › Deploy to the website › Run workflow**. 
 - **"holds files that aren't part of s4tools":** the safety check stopped the upload before anything changed. Either the target is the wrong folder (point the FTP account at the site's own folder, or set `FTP_DIR`), or the folder has files you added. Move them out of it.
 - **The page shows an old version:** reload once. The `.htaccess` makes browsers check for new files on each visit.
 - **A redirect loop** after the first deploy: the domain is behind a proxy that talks plain http to the server. Set the proxy to use https to the server too, or remove the https lines from `htaccess`.
+
+## The link picture
+
+`docs/img/card.png` is the picture a shared link shows. The three pages name it, and themselves, by full `https://slywriter.net/s4tools/` addresses in their `<head>`: change those to serve the site elsewhere.
+
+It is a screenshot of the app itself, 1200 × 630 and under 300 KB: the Plugins view in the Black theme, cut down to six cards' pictures and names (S4T SYNTH, FM, DRUM, TAPE, RING and VERB) under the app's mark, the name and one line, "Free browser tools and 16 plugins for the Torso S-4". Only s4tools' own artwork goes in it, never Torso's photos. The title and `og:title` of `index.html` and the three pages' `og:image:alt` say 16 too, so when the pack or the app's look changes, take the picture again and change those.
+
+To take it, serve the repository (`python tools/devserver.py 8765 .`) and open the Plugins view in Chrome at 1200 × 630, in the Black theme. With the developer tools, hide everything but those six cards, and in each card everything but its picture and name. Set the cards in three columns, in that order, 8 px apart, with their names at 17 px. Above them, 40 px up, put the mark at 62 px square beside the name in Plex Mono Light at 50 px, and under that, 22 px down, the line in Plex Sans at 30 px in the second ink colour (`--ink2`). Keep 52 px left and right, centre it all top to bottom, and capture the page once every picture is drawing.

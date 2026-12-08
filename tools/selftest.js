@@ -124,10 +124,10 @@
   function overflow() {
     const bad = [];
     ['#hdr', '#subbar', '.lv-top', '.pane-head', '.lane', '.tiles', '.lane-head', '.lane-mix', '.recbar', '.lv-insp', '.lv-mac', '.insp-head', '.bd-pads', '.pads-head',
-      '.blane', '.bl-info', '.bl-head', '.bd-insp', '.ibody', '.itabs', '.lib-head', '.modal', '.pg-bar', '.pg-step', '.pg-card', '.pg-chead', '.pk'].forEach(sel => $$(sel).forEach(el => {
+      '.blane', '.bl-info', '.bl-head', '.bd-insp', '.ibody', '.itabs', '.lib-head', '.modal', '.pg-bar', '.pg-step', '.pg-card', '.pg-chead', '.pk', '#connBar', '.home-in'].forEach(sel => $$(sel).forEach(el => {
       if (el.offsetParent && el.scrollWidth > el.clientWidth + 1) bad.push(`${sel} ${el.scrollWidth}>${el.clientWidth}`);
     }));
-    $$('#hdr > *, #subbar > *, .recbar > *, .lv-top > *, .pane-head > *').forEach(el => {
+    $$('#hdr > *, #subbar > *, .recbar > *, .lv-top > *, .pane-head > *, #connBar > *').forEach(el => {
       const r = el.getBoundingClientRect(), p = el.parentElement.getBoundingClientRect();
       if (el.offsetParent && r.right > p.right + 1) bad.push('clipped ' + (el.className || el.tagName));
     });
@@ -1170,7 +1170,20 @@
       // tick two and install them
       for (const id of ['S4T_TREMOLO', 'S4T_VERB']) $(`.pg-card[data-id="${id}"] .pg-tick`).click();
       ok(btn(/^Install 2 on the S-4$/) && btn(/^Download 2 \(zip\)$/) && $$('.pg-card.ticked').length === 2, 'ticked: Install takes only those');
-      btn(/^Install 2/).click();
+      // the first time, what installing means (S4.pack.notice): Cancel writes nothing
+      if (Pk.notice) {
+        localStorage.removeItem('s4tools.plugins.notice');
+        const notice = async () => { for (let k = 0; k < 100 && !$('.modal'); k++) await sleep(25); return $('.modal'); };
+        btn(/^Install 2/).click();
+        let m = await notice();
+        ok(m && /Before writing to the S-4/.test(m.textContent) && /experimental mode/.test(m.textContent), 'the first Install: what it means, first', m && m.textContent.slice(0, 120));
+        $$('.modal .btn').find(b => b.textContent === 'Cancel').click();
+        await settle();
+        ok(!$('.modal') && !drv.kids.get('PLUGINS') && !drv.kids.get(Pk.EXPERIMENTAL), 'Cancel writes nothing');
+        btn(/^Install 2/).click();
+        m = await notice();
+        $('.modal .btn.primary').click();
+      } else btn(/^Install 2/).click();
       await settle();
       const pl = drv.kids.get('PLUGINS');
       ok(pl && [...pl.kids.keys()].sort().join() === 'S4T_TREMOLO.torsoplugin,S4T_VERB.torsoplugin', 'the two folders in PLUGINS', pl && [...pl.kids.keys()]);
@@ -1231,7 +1244,7 @@
       ok(d && d.name === 's4tools-plugins.zip', 'the pack downloads', d && d.name);
       if (d) {
         const z = await S4.zip.read(new File([d.blob], d.name));
-        const want = [Pk.EXPERIMENTAL, ...list.flatMap(p => p.files.map(f => `PLUGINS/${p.id}.torsoplugin/${f}`))];
+        const want = [...['README.txt', 'LICENSE.txt'].filter(n => z.has(n)), Pk.EXPERIMENTAL, ...list.flatMap(p => p.files.map(f => `PLUGINS/${p.id}.torsoplugin/${f}`))];
         ok(want.every(n => z.has(n)) && z.size === want.length && z.get(Pk.EXPERIMENTAL).length === 0, 'the zip: the plugins and the experimental-mode file, ready for the drive', [z.size, want.length]);
       }
     } finally {
@@ -1443,7 +1456,7 @@
     ok($('.set-status').textContent.includes('Talking to MIDI function'), 'status names the S-4', $('.set-status').textContent);
     ok($$('.modal .swatch').length === S4.theme.LIST.length, 'a swatch per theme');
     ok($$('.modal select').length === 3, 'two ports and the scene channel');
-    ok($$('.modal .set-tab').length === 4 && $$('.modal .set-pane:not([hidden])').length === 1, 'one category shown at a time');
+    ok($$('.modal .set-tab').length === 5 && $$('.modal .set-pane:not([hidden])').length === 1, 'one category shown at a time');
     $('.modal .set-tab[data-tab="look"]').click();
     ok(!$('.modal .set-pane[data-pane="look"]').hidden && $('.modal .set-pane[data-pane="ports"]').hidden && S4.store.get('settingsTab') === 'look', 'a category opens its page and is remembered');
     const sw = $('.modal .swatch[data-pick="white"]');
@@ -1750,6 +1763,208 @@
       window.fetch = realFetch;
       Object.assign(U, was);
       bar.hidden = true;
+    }
+  });
+
+  // ---------- when s4tools can't reach the S-4, links, About, a narrow screen ----------
+  const THEMES = S4.theme.LIST.map(x => x.id).filter(id => id !== 'system');
+  await section('connection notice', async () => {
+    const bar = $('#connBar'), KEY = 's4tools.connBar', was = { status: M.status, out: M.out, init: M.init, hid: sessionStorage.getItem(KEY) };
+    const set = (status, out) => { M.status = status; M.out = out; S4.emit('midi-ports'); };
+    const btnIn = text => $$('.btn', bar).find(b => b.textContent === text);
+    let inits = 0;
+    M.init = async () => { inits++; };
+    sessionStorage.removeItem(KEY);
+    try {
+      view('live');
+      ok(bar && bar.hidden && M.connected(), 'the S-4 answering: no notice');
+      set('init', null);
+      ok(bar.hidden, 'while MIDI is being asked for: none');
+      // no Web MIDI: Safari, Firefox without its add-on, a phone
+      set('unsupported', null);
+      ok(!bar.hidden && /Chrome or Edge on a computer/.test(bar.textContent) && /connected over USB/.test(bar.textContent) && /Plugins view works anyway/.test(bar.textContent) && /zip/.test(bar.textContent),
+        'no Web MIDI: the notice says what s4tools needs, and that Plugins works', bar.textContent);
+      const guide = $('a[href="docs/guide.html#1-getting-set-up"]', bar);
+      ok(guide && guide.target === '_blank', 'and links the guide\'s setting up');
+      ok(!$('.set-dot').classList.contains('ok') && /no MIDI in this browser/.test($('.gear').title), 'the dot on the gear as before', $('.gear').title);
+      S4.settings.open();
+      ok(/needs Chrome or Edge on a computer/.test($('.set-status').textContent) && !/Opera/.test($('.set-status').textContent), 'Settings gives the same answer', $('.set-status').textContent);
+      key(document, 'Escape');
+      ok(overflow().length === 0, 'the notice: nothing overflows', overflow());
+      for (const th of THEMES) {
+        S4.theme.set(th);
+        ok(audit(3).length === 0, `${th}: the notice is readable`, audit(3).slice(0, 5));
+      }
+      S4.theme.set('system');
+      view('build');
+      ok(!bar.hidden, 'Build shows it too');
+      view('plugins');
+      ok(bar.hidden, 'Plugins works without MIDI: no notice there');
+      view('live');
+      btnIn('Plugins').click();
+      ok(S4.app.view === 'plugins' && !$('#view-plugins').hidden, 'its Plugins button opens the Plugins view');
+      view('live');
+      // MIDI blocked for the page
+      set('denied', null);
+      ok(!bar.hidden && /blocked/.test(bar.textContent) && /site settings/.test(bar.textContent), 'MIDI blocked: said plainly', bar.textContent);
+      ok(/In Firefox, use Chrome or Edge/.test(bar.textContent), 'and Firefox, which asks too, is named', bar.textContent);
+      btnIn('Try again').click();
+      ok(inits === 1, 'Try again asks for MIDI again');
+      // no S-4: not for a moment's drop (a replug), and not in Build, which works without the S-4
+      set('ready', fakeOut);
+      ok(bar.hidden, 'the S-4 back: the notice goes');
+      set('ready', null);
+      ok(bar.hidden, 'the S-4 dropped off: not at once');
+      await sleep(1700);
+      ok(!bar.hidden && /No S-4 found/.test(bar.textContent) && !btnIn('Try again'), 'then: no S-4 found', bar.textContent);
+      view('build');
+      ok(bar.hidden, 'Build works without the S-4: no notice');
+      view('live');
+      // its X: hidden until the tab is closed
+      $('.ib', bar).click();
+      ok(bar.hidden && JSON.parse(sessionStorage.getItem(KEY) || '[]').includes('missing'), 'its X hides it for the visit');
+      S4.emit('midi-ports'); view('plugins'); view('live');
+      ok(bar.hidden, 'and it stays hidden');
+      set('unsupported', null);
+      ok(!bar.hidden, 'another reason still shows');
+    } finally {
+      Object.assign(M, { status: was.status, init: was.init });
+      if (was.hid == null) sessionStorage.removeItem(KEY); else sessionStorage.setItem(KEY, was.hid);
+      M.refresh();
+    }
+    ok(bar.hidden && M.out === fakeOut, 'the S-4 again: no notice');
+  });
+
+  await section('direct links', async () => {
+    const n = history.length;
+    view('plugins');
+    ok(location.hash === '#plugins' && S4.store.get('view') === 'plugins', 'a view names itself in the address', location.hash);
+    view('build');
+    ok(location.hash === '#build', 'Build too', location.hash);
+    view('live');
+    ok(location.hash === '#live' && S4.store.get('view') === 'live', 'Live too, and still remembered for a visit without one', location.hash);
+    history.replaceState(null, '', '#plugins');
+    dispatchEvent(new HashChangeEvent('hashchange'));
+    ok(S4.app.view === 'plugins' && !$('#view-plugins').hidden && $('#view-live').hidden, 'an address changed to #plugins opens Plugins');
+    history.replaceState(null, '', '#nothing');
+    dispatchEvent(new HashChangeEvent('hashchange'));
+    ok(S4.app.view === 'plugins', 'one that names no view changes nothing');
+    view('live');
+    ok(history.length === n, 'no history entries: Back still leaves the page', [n, history.length]);
+  });
+
+  await section('about', async () => {
+    S4.settings.open('about');
+    const pane = $('.modal .set-pane[data-pane="about"]');
+    ok(pane && !pane.hidden && $('.modal .set-tab.on').dataset.tab === 'about', 'Settings opens on About');
+    const hrefs = $$('a', pane).map(a => a.getAttribute('href'));
+    for (const [what, re] of [['the source', /^https:\/\/github\.com\/oneslywriter\/s4tools$/], ['Report a problem', /^https:\/\/github\.com\/oneslywriter\/s4tools\/issues\/new$/],
+      ['the guide', /^docs\/guide\.html$/], ['the licence', /^LICENSE$/], ['Ko-fi', /^https:\/\/ko-fi\.com\/slywriter$/]]) ok(hrefs.some(x => re.test(x)), `About links ${what}`, hrefs);
+    ok($$('a', pane).every(a => a.target === '_blank' && /noopener/.test(a.rel)), 'each in a new tab');
+    ok($$('a.btn', pane).some(a => a.textContent === 'Report a problem'), 'Report a problem, by name');
+    const txt = pane.textContent;
+    ok(/not affiliated with or endorsed by Torso Electronics/.test(txt) && /no warranty \(MIT licence\)/.test(txt) && /experimental mode/.test(txt), 'unofficial, no warranty, and experimental mode', txt.slice(0, 300));
+    ok($('.set-ver', pane).textContent === (S4.update.mine || 'dev'), 'the version this page runs', $('.set-ver', pane).textContent);
+    ok((await fetch('LICENSE', { cache: 'no-store' })).ok, 'the licence is there to link to');
+    ok(/^## 1\. Getting set up$/m.test(await (await fetch('docs/GUIDE.md', { cache: 'no-store' })).text()), 'the guide has the setting-up section the notice links to');
+    ok(overflow().length === 0, 'About: nothing overflows', overflow());
+    for (const th of THEMES) {
+      S4.theme.set(th);
+      ok(audit(3).length === 0, `${th}: About readable`, audit(3).slice(0, 5));
+      await sleep(150); // the buttons' colours ease in
+      const card = getComputedStyle($('.modal')).backgroundColor, flat = $$('a.btn', pane).filter(a => getComputedStyle(a).backgroundColor === card);
+      ok(!flat.length, `${th}: About's links are cells, not words on the dialog`, flat.map(a => a.textContent));
+    }
+    S4.theme.set('system');
+    key(document, 'Escape');
+    $('.brand').click();
+    ok($('.modal .set-tab.on') && $('.modal .set-tab.on').dataset.tab === 'about', 'the s4tools mark opens About');
+    key(document, 'Escape');
+  });
+
+  // a phone's width, in a frame of the page (no MIDI in it): it opens on a short page about s4tools, the header
+  // wraps, and no view makes the page wider than the screen
+  await section('a narrow screen', async () => {
+    const keepView = S4.app.view;
+    const load = async (hash, W = 390) => {
+      const f = document.createElement('iframe');
+      f.setAttribute('allow', "midi 'none'");
+      Object.assign(f.style, { position: 'fixed', left: '-2000px', top: '0', width: W + 'px', height: '844px', border: '0' });
+      const loaded = new Promise(r => { f.onload = r; });
+      f.src = 'index.html' + hash;
+      document.body.append(f);
+      await loaded;
+      for (let k = 0; k < 40 && !(f.contentWindow.S4 && f.contentWindow.S4.app && f.contentDocument.getElementById('view-home')); k++) await sleep(50);
+      f.contentWindow.addEventListener('error', onErr);
+      return f;
+    };
+    const fits = (d, name, W = 390) => {
+      const hdr = [...d.querySelectorAll('#hdr > *')].filter(e => e.offsetParent && !e.matches('.sp, .hdr-break')).map(e => [e, e.getBoundingClientRect()]);
+      const out = hdr.filter(([, r]) => r.left < -1 || r.right > W + 1).map(([e]) => e.className);
+      const hit = [];
+      hdr.forEach(([a, p], i) => hdr.slice(i + 1).forEach(([b, q]) => { if (p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1) hit.push(`${a.className} / ${b.className}`); }));
+      ok(!out.length && !hit.length, `${name}: every header button on screen, none on another`, { out, hit });
+      ok(d.documentElement.scrollWidth <= W + 1, `${name}: no sideways scroll`, d.documentElement.scrollWidth);
+    };
+    let f = await load('');
+    try {
+      const w = f.contentWindow, d = f.contentDocument;
+      ok(w.S4.app.view === 'home' && !d.getElementById('view-home').hidden && d.getElementById('view-live').hidden, 'a narrow screen opens on the page about s4tools', w.S4.app.view);
+      const home = d.getElementById('view-home');
+      ok(/Chrome or Edge on a computer/.test(home.textContent) && /USB/.test(home.textContent) && /listen/.test(home.textContent), 'it says what s4tools needs, and what works here');
+      ok($$('a', home).some(a => a.getAttribute('href') === 'docs/guide.html'), 'it links the guide');
+      ok(w.location.hash === '' && $$('.vtab', d).length === 3, 'the views are still a tab away');
+      // a phone's browser would ask to connect to MIDI devices over a page that says it needs a computer: Live asks
+      await sleep(200);
+      ok(w.S4.midi.status === 'init' && /MIDI starts in Live and Build/.test(d.querySelector('.gear').title), 'home asks for no MIDI', [w.S4.midi.status, d.querySelector('.gear').title]);
+      fits(d, 'home');
+      for (const v of ['live', 'build', 'plugins']) {
+        d.querySelector(`.vtab[data-view=${v}]`).click();
+        if (v === 'live') {
+          for (let k = 0; k < 40 && w.S4.midi.status === 'init'; k++) await sleep(50);
+          ok(w.S4.midi.status !== 'init', 'Live asks for it', w.S4.midi.status);
+        }
+        if (v === 'plugins') for (let k = 0; k < 100 && !d.querySelector('.pg-card'); k++) await sleep(50);
+        await sleep(100);
+        fits(d, v);
+        if (v === 'build') ok(!$$('#subbar .tbar-sep', d).some(e => e.offsetParent), 'build: no dividers left at the end of a row');
+      }
+      d.querySelector('.vtab[data-view=live]').click();
+      ok(!d.getElementById('connBar').hidden, 'Live without MIDI: the notice', w.S4.midi.status);
+      fits(d, 'live with the notice');
+      w.S4.settings.open('about');
+      fits(d, 'About');
+      ok(d.querySelector('.modal').getBoundingClientRect().right <= 391, 'About fits', d.querySelector('.modal').getBoundingClientRect().right);
+      f.remove();
+      f = await load('#plugins');
+      ok(f.contentWindow.S4.app.view === 'plugins', 'a link to #plugins opens Plugins, on a narrow screen too', f.contentWindow.S4.app.view);
+      ok(f.contentWindow.S4.midi.status === 'init', 'and asks for no MIDI', f.contentWindow.S4.midi.status);
+      const b = [...f.contentDocument.querySelectorAll('#view-home .btn')].find(x => x.textContent === 'Plugins');
+      f.contentWindow.S4.app.setView('home');
+      ok(!f.contentDocument.getElementById('view-home').hidden && f.contentWindow.location.hash === '', 'the page about s4tools has no address of its own');
+      b.click();
+      ok(f.contentWindow.S4.app.view === 'plugins' && f.contentWindow.location.hash === '#plugins', 'its Plugins button opens Plugins');
+      // 360 px, the narrowest common phone: the gear stays beside the views, the notice's dot beside its words
+      f.remove();
+      f = await load('#live', 360);
+      for (let k = 0; k < 40 && f.contentWindow.S4.midi.status === 'init'; k++) await sleep(50);
+      await sleep(100);
+      const d360 = f.contentDocument, top = sel => Math.round(d360.querySelector(sel).getBoundingClientRect().top);
+      ok(top('.gear') === top('.vtabs') && top('#hdr > a.btn') === top('.vtabs'), '360 px: the views, Guide and the gear on one row', [top('.vtabs'), top('#hdr > a.btn'), top('.gear')]);
+      const dot = d360.querySelector('#connBar .dot').getBoundingClientRect(), txt = d360.querySelector('#connBar .cb-txt').getBoundingClientRect();
+      ok(!d360.getElementById('connBar').hidden && dot.top >= txt.top && dot.bottom <= txt.bottom && dot.right <= txt.left, '360 px: the notice\'s dot beside its words, not on a row of its own', [dot.top, txt.top, txt.bottom]);
+      fits(d360, '360 px', 360);
+      // a computer: a link to #plugins (an ad for the plugins) asks for no MIDI either, until Live
+      f.remove();
+      f = await load('#plugins', 1440);
+      await sleep(200);
+      ok(f.contentWindow.S4.app.view === 'plugins' && f.contentWindow.S4.midi.status === 'init', 'a computer, linked to #plugins: no MIDI asked for', f.contentWindow.S4.midi.status);
+      f.contentDocument.querySelector('.vtab[data-view=live]').click();
+      for (let k = 0; k < 40 && f.contentWindow.S4.midi.status === 'init'; k++) await sleep(50);
+      ok(f.contentWindow.S4.midi.status !== 'init', 'until Live', f.contentWindow.S4.midi.status);
+    } finally {
+      f.remove();
+      S4.store.set('view', keepView); // the frame shares this page's storage
     }
   });
 

@@ -1,16 +1,19 @@
 'use strict';
 // The s4tools plugin pack (plugins/ on the site; written by device/user-plugins/make_plugins.py): its manifest,
-// putting plugins onto the S-4's drive (USB storage mode) with experimental mode on, and a plugin's `user` block
-// for a project. On the S-4, plugins live in /data/PLUGINS/<ID>.torsoplugin; /data is the drive's top folder.
+// putting plugins onto the S-4's drive (USB storage mode) with experimental mode on, the notice before that, and a
+// plugin's `user` block for a project. On the S-4, plugins live in /data/PLUGINS/<ID>.torsoplugin; /data is the
+// drive's top folder.
 (function (S4) {
   const BASE = 'plugins/';
   const EXPERIMENTAL = '__torso_experimental_mode__';
+  const FORMAT = 'v14'; // the project format S-4 OS 2.2.0 saves, where the plugins were made and tested
+  const SITE = 'https://slywriter.net/s4tools/', REPO = 'https://github.com/oneslywriter/s4tools';
   // the slots a plugin of each kind goes in
   const SLOTS = { material: ['material'], effect: ['granular', 'filter', 'color', 'space'], modulator: ['mod'] };
   let manifest = null, loading = null;
   const cache = new Map(); // id -> [{ name, data: Uint8Array }]
 
-  const P = S4.pack = { BASE, EXPERIMENTAL, SLOTS, list: [] };
+  const P = S4.pack = { BASE, EXPERIMENTAL, FORMAT, SLOTS, list: [] };
 
   // The manifest: { name, plugins: [{ id, name, kind, about, description, files, params, actions, hash }] }.
   // Each param: { label, index, min, max, default, unit?, step?, states? } (a stepped choice has states and no
@@ -141,12 +144,105 @@
     return { written, experimental };
   };
 
-  // The pack (or some of it) as a zip to unpack onto the drive by hand: PLUGINS/<ID>.torsoplugin/... and the
-  // experimental-mode file, so the zip's contents go to the drive's top folder as they are.
+  // The project format of the S-4's projects, as a hint of its OS, which MIDI can't tell: the newest "version" in
+  // the 4 latest PROJECTS/<NAME>.s4project/project.json ("v14"), or null when none can be read in 2 s.
+  P.format = function (root) {
+    const read = (async () => {
+      const dir = await root.getDirectoryHandle('PROJECTS'), dirs = [];
+      for await (const [name, d] of dir.entries()) {
+        if (d.kind === 'directory' && /\.s4project$/i.test(name)) dirs.push(d);
+        if (dirs.length >= 200) break;
+      }
+      // every project's date first (only a stat): a FAT drive lists them about in the order they were made
+      const found = (await Promise.all(dirs.map(d => d.getFileHandle('project.json').then(f => f.getFile()).catch(() => null))))
+        .filter(Boolean);
+      let top = 0; // "version" comes first in the file
+      for (const f of found.sort((a, b) => b.lastModified - a.lastModified).slice(0, 4)) {
+        const m = /"version"\s*:\s*"v(\d+)"/.exec(await f.slice(0, 200).text());
+        if (m) top = Math.max(top, +m[1]);
+      }
+      return top ? 'v' + top : null;
+    })();
+    return Promise.race([read, new Promise(r => setTimeout(r, 2000, null))]).catch(() => null);
+  };
+
+  // Before s4tools first writes plugins and experimental mode to an S-4 (Install in Plugins, Export to the S-4 in
+  // Build): what that means, to go ahead or not. Asked once in a browser, and again for a drive whose projects show
+  // a format other than 2.2.0's that wasn't accepted before. root: the drive's top folder; action: 'Install' or
+  // 'Export'. Resolves true to go ahead.
+  const AGREED = 'plugins.notice'; // '' once accepted, or the other format it was accepted with
+  P.notice = async function (root, action) {
+    const seen = S4.store.get(AGREED, null);
+    const fmt = await P.format(root), other = fmt && fmt !== FORMAT ? fmt : '';
+    if (seen !== null && (!other || other === seen)) return true;
+    const h = S4.h, code = t => h('code', null, t);
+    const row = (label, ...text) => h('div', { class: 'pg-nt-row' }, h('span', { class: 'lbl' }, label), h('p', null, ...text));
+    return new Promise(resolve => {
+      let ok = false;
+      const m = S4.modal('Before writing to the S-4', h('div', { class: 'report pg-notice' },
+        row('Unofficial', 's4tools is free and unofficial. It is not affiliated with or endorsed by Torso Electronics.'),
+        row('Experimental mode', 'The plugins run in the S-4\'s hidden experimental mode, so s4tools turns it on: one empty file, ',
+          code(EXPERIMENTAL), ', at the top of the drive. Torso doesn\'t document or support that mode.'),
+        row('Tested on', 'S-4 OS 2.2.0, where the plugins were made.', other ? h('span', { class: 'pg-nt-warn' },
+          ` This S-4's projects are in format ${other}, and 2.2.0 saves ${FORMAT}: it may run another OS, where the plugins are untested.`) : null),
+        row('What it writes', action === 'Export' ? ['The project in ', code('PROJECTS'), ', its plugins in '] : 'Only the plugins in ',
+          code('PLUGINS'), ' (', code('S4T_*'), ' folders) and that file. Nothing else.'),
+        row('To undo it', 'Delete that file and the ', code('S4T_*'), ' folders in ', code('PLUGINS'), ', then restart the S-4.'),
+        row('No warranty', 'MIT licence: s4tools comes as it is, with no warranty of any kind.'),
+        h('div', { class: 'pg-nt-btns' },
+          h('a', { class: 'btn sm', href: 'LICENSE', target: '_blank', rel: 'noopener' }, 'Licence'),
+          h('span', { class: 'sp' }),
+          h('button', { class: 'btn', onclick: () => m.close() }, 'Cancel'),
+          h('button', { class: 'btn primary', onclick: () => { ok = true; S4.store.set(AGREED, other); m.close(); } }, action))),
+      { onClose: () => resolve(ok) });
+    });
+  };
+
+  // README.txt for the zip: what the pack is, putting it on by hand, and taking it off again
+  function readme(ids) {
+    return [
+      's4tools plugin pack for the Torso S-4',
+      '',
+      ids.length === 1
+        ? '1 plugin for the S-4 (a Pure Data patch), which it runs as a USER device in its hidden experimental mode.'
+        : `${ids.length} plugins for the S-4 (Pure Data patches), which it runs as USER devices in its hidden experimental mode.`,
+      `Made and tested on S-4 OS 2.2.0; another OS may change or break ${ids.length === 1 ? 'it' : 'them'}.`,
+      '',
+      's4tools is free and unofficial. It is not affiliated with or endorsed by Torso Electronics, and Torso',
+      'doesn\'t document or support experimental mode. MIT licence, with no warranty: see LICENSE.txt.',
+      '',
+      'Installing by hand',
+      '1. Put the S-4 in USB storage mode and connect it to the computer.',
+      `2. Copy the PLUGINS folder and the empty file ${EXPERIMENTAL} from this zip to the top`,
+      '   of the S-4\'s drive, next to PROJECTS and SAMPLES. If the drive has a PLUGINS folder already, copy',
+      `   only the S4T_* folders into it, and still put ${EXPERIMENTAL} at the top.`,
+      '3. Eject the drive, leave USB storage mode, and switch the S-4 off and on.',
+      '',
+      'Turning it off',
+      `In USB storage mode, delete ${EXPERIMENTAL} from the top of the drive and the S4T_* folders`,
+      'from PLUGINS, then restart the S-4. Projects that use the plugins then play those slots dry.',
+      '',
+      `s4tools: ${SITE}`,
+      `Source and problems: ${REPO}`,
+      '',
+    ].join('\r\n');
+  }
+  let licence = null;
+  async function licenceText() {
+    if (licence) return licence;
+    const r = await fetch('LICENSE', { cache: 'no-cache' });
+    if (!r.ok) throw new Error(`LICENSE: ${r.status}`);
+    return (licence = new Uint8Array(await r.arrayBuffer()));
+  }
+
+  // The pack (or some of it) as a zip to unpack by hand: README.txt and LICENSE.txt, then the experimental-mode file
+  // and PLUGINS/<ID>.torsoplugin/..., laid out as they go at the top of the drive.
   P.zip = async function (ids) {
     await P.load();
-    const files = [{ name: EXPERIMENTAL, data: new Uint8Array(0) }];
-    for (const id of ids || P.list.map(p => p.id)) {
+    ids = ids || P.list.map(p => p.id);
+    const files = [{ name: 'README.txt', data: readme(ids) }, { name: 'LICENSE.txt', data: await licenceText() },
+      { name: EXPERIMENTAL, data: new Uint8Array(0) }];
+    for (const id of ids) {
       for (const f of await P.files(id)) files.push({ name: `PLUGINS/${id}.torsoplugin/${f.name}`, data: f.data });
     }
     return S4.zip.write(files); // a Blob

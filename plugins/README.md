@@ -22,7 +22,7 @@ They are free, under the MIT licence, like s4tools. Experimental mode is not doc
 3. Press **Install**. The first time, choose the S-4's drive itself (the one with PROJECTS and SAMPLES) and let the browser edit it. s4tools writes each plugin into the drive's `PLUGINS` folder and switches on experimental mode: an empty file, `__torso_experimental_mode__`, at the top of the drive. Each plugin then shows as installed, update (the drive has another version) or not installed.
 4. Eject the drive, leave storage mode, and **switch the S-4 off and on**. It reads the plugins and the mode only when it starts.
 
-The same view also downloads the pack as a zip, for a browser without folder access. Its contents are laid out as on the drive: unzip it into the drive's top folder. Build installs plugins too: a project written to the S-4 brings the plugins it uses.
+The same view also downloads the pack as a zip, for a browser without folder access. Unzip it, then copy its `PLUGINS` folder and the experimental-mode file to the top of the drive (its README.txt and LICENSE.txt stay on the computer). Build installs plugins too: a project written to the S-4 brings the plugins it uses.
 
 ### By hand
 

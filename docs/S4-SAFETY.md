@@ -6,8 +6,34 @@ What could break, what is backed up, and how to get back to a working S-4. Detai
 
 - **The services s4tools installs on the S-4 are added files, with an uninstall script and an off switch.** None of them touches the boot partitions, `autoboot.txt` or the app. On `/data` s4tools only adds files: plugins, test projects and the experimental-mode file; deleting them is the undo ([below](#what-s4tools-has-changed-on-this-s-4)).
 - **Every one of those services starts after the S-4's recovery check**, and skips itself when CTRL is held at power-on. So recovery mode can't be blocked by them.
-- **A full copy of the eMMC is on the PC** (see [Backups](#backups)). Keep it private, because it holds Torso's update key.
+- **A full copy of the eMMC is on the PC** (see [Backups](#backups)). Keep it private: it holds the Wi-Fi password, Torso's update key and the S-4's SSH host keys.
 - **Keep the official OS zip on the PC.** With it, CTRL-at-power-on recovery can reinstall the S-4 OS even when the installed system is broken.
+- **On Wi-Fi, root password login is open to anyone on that network.** Use a key and turn password login off ([SSH and Wi-Fi](#ssh-and-wi-fi)).
+
+## SSH and Wi-Fi
+
+The tools in `device/` work over SSH, as root. The S-4's own `sshd` allows root login with a password (`PermitRootLogin yes`), and every S-4 announces itself on the network as `buildroot.local` ([S4-DEVICE-MAP.md](S4-DEVICE-MAP.md#11-network), §11). That password comes with the OS image (an update puts it back), so it is most likely the same on every S-4. So an S-4 on Wi-Fi is open to anyone on that network who knows it, and root can read, change or delete everything on it. Join only networks you trust, and switch to a key. In the commands, `S4_IP` stands for the S-4's address on your network.
+
+1. Make a key on the computer if you have none (`ssh-keygen -t ed25519`), and add its public half to `/persistent/authorized_keys`. At every boot `S21init` copies that file over `/root/.ssh/authorized_keys`, and `/persistent` survives OS updates ([§2 of the map](S4-DEVICE-MAP.md#2-getting-in)).
+
+   ```powershell
+   scp $HOME/.ssh/id_ed25519.pub root@S4_IP:/tmp/key.pub
+   ```
+
+   ```powershell
+   ssh root@S4_IP "cat /tmp/key.pub >> /persistent/authorized_keys && mkdir -p /root/.ssh && cp /persistent/authorized_keys /root/.ssh/authorized_keys && sync"
+   ```
+
+2. Check that `ssh root@S4_IP` now logs in without asking for the password.
+3. Turn root password login off and restart `sshd`. The original is saved as `sshd_config.factory` first, and `sshd -t` checks the changed file before the restart:
+
+   ```powershell
+   ssh root@S4_IP "[ -e /etc/ssh/sshd_config.factory ] || cp /etc/ssh/sshd_config /etc/ssh/sshd_config.factory; sed -i 's/^PermitRootLogin yes/PermitRootLogin prohibit-password/' /etc/ssh/sshd_config && sync && /usr/sbin/sshd -t && /etc/init.d/S50sshd restart"
+   ```
+
+   Then `ssh -o PubkeyAuthentication=no root@S4_IP` should be refused. This step hasn't been tried on this S-4 yet. If `sshd -t` reports an error, or to undo the step, copy `sshd_config.factory` back over `sshd_config`, `sync` and restart `sshd`.
+
+`/etc` is on the root filesystem, so an OS update brings back the stock `sshd_config` with password login: do step 3 again after one. The key in `/persistent` stays. Until step 3 is done, give root a strong password with `passwd` (an update puts the stock one back too).
 
 ## What s4tools has changed on this S-4
 
@@ -46,14 +72,14 @@ From the gentlest to the most drastic:
 1. **A service misbehaves:** create its off file in `/persistent` over SSH or with the Launcher's Terminal app (USB storage mode shows only `/data`), then reboot. Or run its `uninstall.sh`.
 2. **The app won't start, SSH still works:** `ls /etc/init.d`, check `/var/log/messages`, and remove what was added. The stock `S30s4` is saved as `/opt/launcher/S30s4.factory`.
 3. **The S-4 boots to a broken state and SSH doesn't work: CTRL recovery.**
-   1. Hold **CTRL** while switching on.
+   1. Hold **CTRL** while switching on ([Torso's steps](https://docs.torsoelectronics.com/s4/system-management/recovery-mode/)).
    2. `S25recovery` runs `S4-recovery`, which puts the S-4 in USB storage mode.
    3. Copy the official `S-4-OS-*.zip` onto the drive, then eject it.
    4. It installs the zip into the other slot, then tries it.
 
    This works as long as the kernel and the root filesystem up to `S25recovery` are intact. Nothing s4tools adds runs before it.
 
-   The zip comes from `https://torsoelectronics.com/downloads/s-4/images/S-4-OS-latest.zip` (Torso's site). **Keep a copy on the PC.** `/data` and `/persistent` are kept.
+   The zip comes from Torso's [S-4 support page](https://torsoelectronics.com/support/s4), which links the current one (now `https://downloads.torsoelectronics.com/s-4/images/S-4-OS-latest.zip`). **Keep a copy on the PC.** `/data` and `/persistent` are kept.
 4. **The other slot:** slot A (`p2` + `p5`) holds an older stock S-4 OS (no Launcher, no s4tools). `rebootp '0 tryboot'` gives it a trial boot. **Once slot A gets as far as `S21init`, it most likely stays the default:** on slot B, `verify-update` in `S21init` makes a slot that came up from a trial boot permanent (§5 of the map), and slot A's OS probably does the same (its scripts weren't read). `S21init` runs early, before recovery mode, the app and SSH (§6 of the map). So if slot A's app or SSH then fails, slot A is most likely the default already, and switching off and on brings it up again. Switching off and on returns to slot B only if slot A stops before `verify-update`, for example when its kernel doesn't start. There are two likely ways back to B, and neither is checked: another trial boot, this time from A, which needs SSH to work on slot A; or CTRL recovery (step 3), if slot A's OS has the same recovery mode, which would install the zip into B without the Launcher and s4tools. If neither works, step 5 is what's left. Don't try it casually.
 
    **Caution:** the older app may not read projects saved by OS 2.2.0 (project format v14). Slot A's version isn't recorded. A 1.x OS expects the 1.x `/data` (an ext4 partition holding `usbdisk.img`, §7 of the map), and what it does with the FAT32 one isn't known. Back up `/data` first; it is backed up already.
@@ -68,10 +94,10 @@ From the gentlest to the most drastic:
 
 ## Backups
 
-`device/backup/s4-backup.sh` copies the whole eMMC to the PC over SSH and checks each piece. It changes nothing on the S-4. Run it from Git Bash:
+`device/backup/s4-backup.sh` copies the whole eMMC to the PC over SSH and checks each piece. It changes nothing on the S-4. Run it from Git Bash, with the S-4's address in place of `S4_IP`:
 
 ```powershell
-sh device/backup/s4-backup.sh root@192.168.1.55
+sh device/backup/s4-backup.sh root@S4_IP
 ```
 
 It writes to `~/S4-backup/<date>/`:
@@ -82,12 +108,15 @@ It writes to `~/S4-backup/<date>/`:
 | `partition-table.hex` | The raw MBR and EBR sectors (`LBA hex` per line) |
 | `mmcblk0p1.img.gz` … `p7` | `/persistent`, boot A and B, root A and B, `/factory` |
 | `mmcblk0boot0/1.img.gz` | The eMMC's two boot areas (empty on the S-4, kept for completeness) |
+| `rootfs-files.tar.gz` | The files of the running root filesystem, which a mounted partition's image can't copy consistently |
 | `data.tar` | Every file on `/data`: projects, samples, settings |
 | `SHA256SUMS`, `backup.log` | The S-4's own checksums and what matched |
 
 Partitions mounted read-write (`/`, `/persistent`, `/factory`) can change while being read. The log says so when a checksum differs; such a copy is still usable.
 
-**First full backup:** 2026-11-30, in `C:\Users\a\S4-backup\2026-11-30` (outside the repository; never commit it).
+**The backup holds secrets.** `mmcblk0p1` (`/persistent`) has the Wi-Fi password in `wpa_supplicant.conf`. The root filesystem images and `rootfs-files.tar.gz` have Torso's update key (`/etc/update.key`), the S-4's SSH host keys and the root password's hash. Keep the backup private: don't upload it, share it or attach it to an issue. `data.tar` alone holds only projects, samples and settings.
+
+**First full backup:** 2026-11-30, in `~/S4-backup/2026-11-30` on the PC (outside the repository; never commit it).
 
 Day to day, projects are covered by:
 - the USB-stick auto-backup;

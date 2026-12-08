@@ -1,10 +1,10 @@
 #!/bin/sh
 # s4-backup.sh: copies everything on the S-4's eMMC to this computer over SSH, and checks the copies.
 #
-#   sh device/backup/s4-backup.sh [root@192.168.1.55] [folder]
+#   sh device/backup/s4-backup.sh root@S4_IP [folder]
 #
-# Needs key login to the S-4 (see docs/S4-DEVICE-MAP.md §2). Writes to FOLDER (default
-# ~/S4-backup/<date>):
+# S4_IP is the S-4's address on your network. Needs key login to the S-4 (see docs/S4-DEVICE-MAP.md §2).
+# Writes to FOLDER (default ~/S4-backup/<date>):
 #   partitions.txt      the partition table as text, sizes, mounts and autoboot.txt
 #   partition-table.hex the raw MBR and EBR sectors ("LBA hex" per line), so the table itself can be rewritten
 #   pN.img.gz           partitions 1, 2, 3, 5, 6, 7 (persistent, boot A/B, rootfs A/B, factory) and the two
@@ -16,10 +16,15 @@
 # The partition in use as root (/) and /data can change while they are read; their copies are still usable,
 # and the script says so if a checksum differs. Nothing on the S-4 is changed.
 #
-# The rootfs images contain Torso's update key (/etc/update.key): keep the backup private.
+# The backup holds secrets: the Wi-Fi password (/persistent/wpa_supplicant.conf, in p1), and in the rootfs images
+# and files Torso's update key (/etc/update.key) and the S-4's SSH host keys. Keep it private; never share it.
 set -u
+if [ -z "${1:-}" ]; then
+  echo "usage: sh $0 root@S4_IP [folder]   (S4_IP: the S-4's address on your network)" >&2
+  exit 2
+fi
 HERE=$(cd "$(dirname "$0")" && pwd)
-HOST=${1:-root@192.168.1.55}
+HOST=$1
 DEST=${2:-$HOME/S4-backup/$(date +%Y-%m-%d)}
 SSH="ssh -o BatchMode=yes -o ServerAliveInterval=15 $HOST"
 mkdir -p "$DEST" || exit 1
@@ -66,3 +71,4 @@ else
 fi
 
 say "done: $ok partitions verified, $bad problems"
+say "this backup holds the S-4's Wi-Fi password, Torso's update key and its SSH host keys: keep it private"

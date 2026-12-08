@@ -1,12 +1,12 @@
 """Record the S-4 app's screen as video through s4shim, and save it as an animated PNG (no extra software needed).
 
-    python s4video.py OUT.png [--secs 10] [--fps 10] [--full] [--host root@192.168.1.55]
+    python s4video.py OUT.png --host root@S4_IP [--secs 10] [--fps 10] [--full]
     python s4video.py OUT.png --from IN.s4v
 
-The shim streams the frames the app draws (its "v" command) to the FIFO /tmp/s4shim/video, read here over SSH. The
-stream is kept as OUT.s4v, so it can be converted again. The animated PNG plays in web browsers; it is upright and
-half size (480 x 320) unless --full (960 x 640). Only the part of each frame that changed is stored, so a still
-screen costs almost nothing.
+S4_IP is the S-4's address on your network. The shim streams the frames the app draws (its "v" command) to the FIFO
+/tmp/s4shim/video, read here over SSH. The stream is kept as OUT.s4v, so it can be converted again. The animated PNG
+plays in web browsers; it is upright and half size (480 x 320) unless --full (960 x 640). Only the part of each
+frame that changed is stored, so a still screen costs almost nothing.
 """
 import argparse
 import os
@@ -168,10 +168,12 @@ def main():
     ap.add_argument('--full', action='store_true', help='full size (960 x 640) instead of half')
     ap.add_argument('--from', dest='src', help='convert this .s4v stream instead of recording')
     ap.add_argument('--debug', action='store_true', help="keep the app's debug line (fps, xruns, cpu ...) if it's on")
-    ap.add_argument('--host', default='root@192.168.1.55')
+    ap.add_argument('--host', help="root@ and the S-4's address on your network: root@S4_IP (to record)")
     o = ap.parse_args()
     src = o.src
     if not src:
+        if not o.host:
+            ap.error("recording needs --host root@S4_IP, with the S-4's address on your network")
         src = os.path.splitext(o.out)[0] + '.s4v'
         t0 = time.time()
         n = record(o.host, src, o.secs, o.fps, not o.full)

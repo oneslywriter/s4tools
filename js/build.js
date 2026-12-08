@@ -391,7 +391,7 @@
       { label: 'Export to the S-4', hint: S4.drive.label, action: exportToS4 },
       { label: 'Open a project from the S-4…', action: openFromS4 },
       { label: 'Choose the S-4 folder…', action: chooseS4Folder },
-      { label: 'USB stick for the S-4…', hint: 'backup, installer', action: S4.stick.open },
+      { label: 'USB stick for the S-4…', hint: 'backup, runs as root', action: S4.stick.open },
       { sep: true },
     ] : [];
     S4.menu(anchor, [
@@ -1794,6 +1794,8 @@
       if (root) { try { dir = await root.getDirectoryHandle('PROJECTS'); } catch (e) { /* not the drive's top folder */ } }
       if (!dir) dir = await S4.drive.projects();
       if (!dir) return;
+      // with plugins, the first time: what installing them means (S4.pack.notice)
+      if (root && !(await S4.pack.notice(root, 'Export'))) return S4.toast('Cancelled, nothing was written');
       S4.toast('Writing onto the S-4…');
       const r = await S4.s4p.build(CR.proj);
       const name = await S4.drive.write(r, dir);

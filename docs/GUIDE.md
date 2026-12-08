@@ -23,7 +23,7 @@ It is a free, independent project. Torso Electronics didn't make it and doesn't 
 
 ## 1. Getting set up
 
-Use **Chrome or Edge on a computer**. s4tools needs Web MIDI, folder access and audio input, and other browsers lack at least one of them.
+Use **Chrome or Edge on a computer**. s4tools needs Web MIDI, folder access and audio input, and is built and tested on Chrome and Edge. Firefox and Safari have no folder access, and Safari has no Web MIDI. Other browsers built on Chromium, such as Opera, may work but aren't tested.
 
 Connect the S-4 with a USB cable. On Windows it appears twice: as **MIDI function** for MIDI and as **Source/Sink** for audio.
 
@@ -43,6 +43,8 @@ The browser asks before s4tools may use:
 - **a folder's files**: only when you export to the S-4's drive, open a project from it, or install plugins on it.
 
 Open s4tools and allow MIDI. At the top right, a blue dot on the Settings button (the sliders) means it found the S-4. An empty ring means something in Settings needs a look; hover over the button to see what.
+
+**Links to a view.** [slywriter.net/s4tools/#plugins](https://slywriter.net/s4tools/#plugins) opens the Plugins view, and `#live` and `#build` open Live and Build. The address follows the view you pick, so you can copy it.
 
 **Your work stays in this browser.** Build projects, samples and control maps are kept for this web address in this browser. Clearing the site's data removes them, and they don't follow you to another computer. **Project › Back up for s4tools…** saves a copy you can keep.
 
@@ -158,6 +160,8 @@ The take starts after a pre-click of one or two bars, in time with the S-4.
 
 The tempo is the Build project's. On the first beat the S-4 starts (and records, for an S-4 take). Both commands are sent ahead of time so they land on the beat, and a take with a length ends on the bar (a take on the PC runs a moment longer, so the bar's end is all there). With the click on the S-4, its bar 1 lands within a few milliseconds of the click's beat.
 
+The click on the S-4 goes to the USB channels of its main out. On a Mac or Linux, check the channel order first: see [Hearing it on the S-4](#7-hearing-it-on-the-s-4).
+
 ---
 
 ## 5. Building a project
@@ -249,6 +253,8 @@ The first time, the browser may ask for the microphone, only so it can show the 
 
 Nothing from the S-4? While the preview plays on it, **Test** in the menu beeps on T1 to T4 and then the main out. If the beeps land on the wrong tracks, choose the other channel order below it.
 
+**On a Mac or Linux, run Test before you rely on it.** [Torso's USB audio table](https://docs.torsoelectronics.com/s4/miscellaneous/usb-audio-interface) gives two orders. What the S-4 sends to the computer: the main out on 1/2, T1 on 3/4 … T4 on 9/10. What it takes from the computer, which is what Play on the S-4 uses: T1 on 1/2 … T4 on 7/8, the main out on 9/10. s4tools measured that second order on Windows and uses it there. On a Mac or Linux it assumes the S-4's own numbering instead (the main out on 1/2, T1 on 3/4 … T4 on 9/10), which nobody has measured there and which Torso's table makes unlikely. If the beeps land one track off, choose **T1 = 1/2 … T4 = 7/8, master 9/10**. The pre-click's click on the S-4 uses the same setting, so choosing the order here sets it for both.
+
 Keep your speakers, not the S-4, as the computer's default output: system sounds would go to the S-4 too, and a sound that stops abruptly can leave it buzzing on track 1.
 
 ---
@@ -278,7 +284,7 @@ Samples are written as 48 kHz, 24-bit WAV. TAPE and POLY tracks share the S-4's 
 
 ## 9. Plugins
 
-The **Plugins** view puts the s4tools plugin pack onto the S-4: three synths and a drum synth, eleven effects, and a modulator. They are Pure Data patches that the S-4 runs as **USER** devices once its experimental mode is on. Torso hasn't documented that mode and doesn't support it. It is one empty file on the S-4's drive, and deleting it turns it off. The [plugin guide](https://github.com/oneslywriter/s4tools/blob/main/plugins/README.md) lists every plugin's knobs.
+The **Plugins** view puts the s4tools plugin pack onto the S-4: three synths and a drum synth, eleven effects, and a modulator. They are Pure Data patches that the S-4 runs as **USER** devices once its experimental mode is on. Torso hasn't documented that mode and doesn't support it. It is one empty file on the S-4's drive, and deleting it turns it off. The [plugin guide](https://github.com/oneslywriter/s4tools/blob/main/plugins/README.md) lists every plugin's knobs. [slywriter.net/s4tools/#plugins](https://slywriter.net/s4tools/#plugins) opens this view.
 
 ### Installing
 
@@ -287,7 +293,7 @@ The **Plugins** view puts the s4tools plugin pack onto the S-4: three synths and
 3. s4tools writes each plugin into the drive's `PLUGINS` folder and adds the experimental-mode file at its top. Each plugin then shows **installed**, **update** (the drive has another version) or **not installed**.
 4. Eject the drive, leave USB storage mode, and switch the S-4 off and on. It looks for plugins only when it starts.
 
-The view shows each plugin's picture as the S-4 draws it, and **Listen** on the picture plays a few seconds of it, rendered on the S-4 by the plugin itself (an effect's demo plays its loop dry for 4 seconds, then through the effect). In a browser without folder access, download the pack as a zip instead and unzip it into the drive's top folder.
+The view shows each plugin's picture as the S-4 draws it, and **Listen** on the picture plays a few seconds of it, rendered on the S-4 by the plugin itself (an effect's demo plays its loop dry for 4 seconds, then through the effect). In a browser without folder access (Firefox and Safari), download the pack as a zip instead. Unzip it and copy its `PLUGINS` folder and the experimental-mode file to the drive's top folder; if the drive has a `PLUGINS` folder already, copy the `S4T_*` folders into it.
 
 ### On the S-4
 
@@ -321,6 +327,23 @@ Picked by hand, a plugin's knobs show their minimum on the S-4's screen, since t
 
 **The S-4 clicks.** For about 20 seconds after it starts it does anyway. If it keeps clicking, take a plugin off the busiest track. The S-4's debug mode shows its load.
 
+### Turning them off and removing them
+
+- **Experimental mode off:** put the S-4 in USB storage mode, delete `__torso_experimental_mode__` from the top of the drive, eject it, and switch the S-4 off and on. USER, MODES and BLEND are gone then, and projects that use plugins play those slots dry until the file is back.
+- **Removing the plugins:** delete the `S4T_*.torsoplugin` folders from `PLUGINS` the same way. Installing changes nothing else on the S-4.
+
+**If the S-4 app won't start after installing:**
+
+1. Switch the S-4 off and on once more.
+2. If it still doesn't start, reach the drive without the app through Torso's [recovery mode](https://docs.torsoelectronics.com/s4/system-management/recovery-mode/): with the power cable out, connect the S-4 to the computer over USB, hold **CTRL** and plug the power in. It shows Recovery Mode and goes into USB storage mode. Delete the file and the `S4T_*` folders as above, eject the drive, and switch the S-4 off and on.
+3. If it still won't start, [Getting back to a working S-4](https://github.com/oneslywriter/s4tools/blob/main/docs/S4-SAFETY.md#getting-back-to-a-working-s-4) has the further steps, down to installing the S-4 OS again, and [Getting help](#getting-help) says where to ask.
+
+### After an S-4 OS update
+
+An update normally keeps the S-4's drive, so the plugins and the experimental-mode file stay and the S-4 loads them again. A major update can ask you to clear the drive first, as the one from OS 1 to OS 2 did: then they go with everything else, and you install them again. The pack was made and tested on S-4 OS 2.2.0, and an update may change experimental mode or the plugin format. Before you update, copy the `PROJECTS` and `SAMPLES` folders off the S-4 in storage mode. If plugins stop working afterwards, or projects that use them won't open, [report it](#getting-help) with the new OS version.
+
+The tools that run on the S-4 over SSH ([Inside the S-4](https://github.com/oneslywriter/s4tools#inside-the-s-4) in the README) live on its system partition. An update removes them, the Launcher and any change to the SSH settings; a key in `/persistent/authorized_keys` stays. Install them again if you need them.
+
 ---
 
 ## 10. Settings
@@ -333,6 +356,7 @@ The sliders button at the top right. The categories down the left side each open
 | **Scenes and transport** | **Scene channel**: the channel for program changes (16 unless you changed it on the S-4). **Start / stop**: note C0 on channel 16 (the default), or MIDI start / stop. **Follow the project**: picking a scene in Live shows its values from the Build project. **Resend**: sends every value in Live to the S-4. |
 | **Theme** | s4tools is drawn like the S-4's display. The four tracks are told apart by the shapes of the S-4's track keys: triangle, square, hexagon and circle. **Colours:** Black and White (the S-4's screen and its white theme), Paper (light), Night (dark), Mono and Chalk (shades of grey), Slate and Meadow. System picks Black or White to match your computer. |
 | **MIDI monitor** | What went out and came in, newest first. |
+| **About** | What s4tools is, that it is unofficial and comes without warranty, the version this page runs, and links to the guide, the license, the source, the issue tracker and Ko-fi. The s4tools name at the top left opens it too. |
 
 **Keys:** **Space** starts and stops the S-4 in Live and the preview in Build. In Live, **L** toggles Learn and **1–4** pick a track. **Esc** ends Learn and closes menus and windows.
 
@@ -342,7 +366,7 @@ The sliders button at the top right. The categories down the left side each open
 
 **No S-4 found** (an empty ring on Settings). The S-4 isn't plugged in, or another program holds its MIDI port. Close your DAW and other MIDI software, check the cable, and if needed choose the port under **Settings › MIDI ports › S-4 output**.
 
-**MIDI blocked or missing** (an empty ring on Settings). The browser blocked MIDI. Allow it in the site settings (the icon left of the address), then press **Try again** in Settings. Firefox and Safari have no Web MIDI.
+**MIDI blocked or missing** (an empty ring on Settings). The browser blocked MIDI. Allow it in the site settings (the icon left of the address), then press **Try again** in Settings. Safari has no Web MIDI. Firefox has had it since version 108, but asks you to install a site-permission add-on first. s4tools is built and tested for Chrome and Edge. Installing plugins also needs folder access, which Firefox and Safari lack, so there the Plugins view offers the pack as a zip.
 
 **The S-4 didn't reply** (an empty ring on Settings). The S-4 didn't answer a start or stop. This happens after it has dropped off USB: the browser can hold on to a dead connection that still looks alive. s4tools reopens MIDI by itself, so try once more; if it still fails, reload the page. Otherwise make sure the S-4 isn't in USB storage mode, plug it in again, or restart the browser.
 
@@ -364,7 +388,20 @@ The sliders button at the top right. The categories down the left side each open
 
 **A plugin is missing, silent or out of time.** See [When a plugin doesn't work](#when-a-plugin-doesnt-work).
 
+**The S-4 won't start after installing plugins, or plugins act up after an S-4 OS update.** See [Turning them off and removing them](#turning-them-off-and-removing-them) and [After an S-4 OS update](#after-an-s-4-os-update).
+
 **A clip you deleted on the S-4 keeps coming back.** The S-4 can leave a deleted clip's file in the project and load it again. When you open such a project, the report says so and Build leaves the file out, so exporting the project under a new name fixes it. [More ways to fix it](ghost-clips.html).
+
+### Getting help
+
+If nothing here helps, look through the [open issues](https://github.com/oneslywriter/s4tools/issues) on GitHub, or [open one](https://github.com/oneslywriter/s4tools/issues/new/choose). Say:
+
+- the browser and its version, and the computer's OS;
+- the S-4's OS version (**CONFIG › SYSTEM › FIRMWARE VERSION** on the S-4) and the s4tools version (**Settings › About**);
+- which view, what you did, what happened and what you expected;
+- whether experimental mode and the plugins are installed on the S-4.
+
+Torso Electronics doesn't support s4tools, so Torso's support can't help with it. A security problem goes to the owner privately: see [SECURITY.md](https://github.com/oneslywriter/s4tools/blob/main/SECURITY.md).
 
 ---
 
@@ -380,4 +417,4 @@ The sliders button at the top right. The categories down the left side each open
 
 ---
 
-s4tools is free and open source under the MIT license.
+s4tools is free and open source under the MIT license. The source is on [GitHub](https://github.com/oneslywriter/s4tools).

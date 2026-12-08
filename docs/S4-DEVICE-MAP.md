@@ -47,7 +47,7 @@ Unless a line says otherwise, everything here was read on the device. **Inferred
 
 ## 2. Getting in
 
-- `ssh root@<ip>`. This unit is on Wi-Fi at 192.168.1.55. `sshd` allows root login with a password or a key.
+- `ssh root@S4_IP`, with the S-4's address on your network for `S4_IP` (the router's list of devices shows it, and mDNS names it `buildroot.local`, §11). This unit is on Wi-Fi. `sshd` allows root login with a password or a key. On Wi-Fi that is open to anyone on the network who has the password: use a key and turn password login off ([S4-SAFETY.md](S4-SAFETY.md#ssh-and-wi-fi)).
 - `/root/.ssh/authorized_keys` is read the normal way. **At every boot, `/persistent/authorized_keys` (if present) is copied over it** (`/etc/init.d/S21init`). `/persistent` survives firmware updates and the root filesystem doesn't (§5), so a key meant to last belongs in `/persistent/authorized_keys`. On this unit the s4tools-pc key is in both places (copied 2026-11-29). Because the boot copy overwrites the rootfs file, add new keys to `/persistent/authorized_keys` too, or they're lost at the next boot.
 - `/persistent/hostname`, if present, replaces `/etc/hostname` at boot the same way.
 - Tools on the device: BusyBox, `vim`, `htop`, `rsync`, `scp`/`sftp-server`, `wget`, `python3` (3.13), `lua`, `sqlite3`, `gdbserver`, `perf`, `strace`-style `trace`, ALSA utilities, JACK utilities, `gpio*`, `i2c*`, `parted`, `fdisk`, `xxd`, `pv`, `flac`. No compiler: build on a computer and copy the binaries over.
@@ -104,7 +104,7 @@ boot_partition=2        <- a "tryboot" reboot tries slot A (p2, root on p5)
 
 The slot that booted can be read from `/proc/device-tree/chosen/bootloader/partition` (a big-endian u32), and `.../tryboot` says whether this is a trial boot.
 
-**An update** (`S-4-OS-*.zip`, from `/data`, a USB stick, or downloaded from `https://torsoelectronics.com/downloads/s-4/images/S-4-OS-latest.zip`):
+**An update** (`S-4-OS-*.zip`, from `/data`, a USB stick, or downloaded; Torso's [S-4 support page](https://torsoelectronics.com/support/s4) links the current zip, on 2026-12-08 `https://downloads.torsoelectronics.com/s-4/images/S-4-OS-latest.zip`):
 
 1. `install-update` writes the *inactive* slot: `boot_a.bin` or `boot_b.bin` to its boot partition and `rootfs.bin` to its root partition, plus `factory-samples.bin` to `/factory/samples` if the zip has it. Each one goes `unzip | decrypt-update | xz -d | dd`. `decrypt-update` is `openssl enc -d -aes-256-cbc -pbkdf2` with the key in `/etc/update.key` (Torso's; not copied here).
 2. It reboots with `rebootp '0 tryboot'`, a trial boot of the new slot.
@@ -298,7 +298,7 @@ The app opens **raw MIDI** ports by name (libremidi; the log says "Opening MIDI 
 
 ## 11. Network
 
-- Interfaces (`/etc/network/interfaces`): `lo`, plus `eth0`, `usb0` and `wlan0` all on DHCP. Only `wlan0` was up (192.168.1.55/24, DNS 192.168.1.1).
+- Interfaces (`/etc/network/interfaces`): `lo`, plus `eth0`, `usb0` and `wlan0` all on DHCP. Only `wlan0` was up, with an address and DNS from the router's DHCP.
 - Wi-Fi: `wpa_supplicant -i wlan0 -c /persistent/wpa_supplicant.conf`. If the file is missing, `S21init` writes one with Torso's factory network ("Torso Electronics"). The Launcher's Wireless Setup adds networks to it with `priority=100`.
 - mDNS: `avahi-daemon` announces `buildroot.local`. Every S-4 has the same hostname unless `/persistent/hostname` sets one.
 - `sshd`: `PermitRootLogin yes`, `AuthorizedKeysFile .ssh/authorized_keys`, SFTP available. Host keys are made on the device by `ssh-keygen -A` in `S50sshd` (dated the first boot of this slot), so each unit has its own. They live on the rootfs, so **they change after an OS update**, and `ssh` will warn about a changed host key the first time after one.
@@ -420,7 +420,7 @@ Things to keep in mind whatever the port does:
 
 - **`/persistent/autoboot.txt`, the boot partitions p2/p3 and their `config.txt`:** a mistake can leave the S-4 unable to boot. A broken trial boot falls back after a power cycle, but a broken *default* slot needs a reflash.
 - **`factory-reset`, `echo s4_factory_reset > /tmp/s4_service`, `migrate-filesystem --test`:** they erase `/data`.
-- **`/etc/update.key`:** Torso's key for decrypting updates. Don't copy it off the device or publish it.
+- **`/etc/update.key`:** Torso's key for decrypting updates. Don't publish it. The full-disk backup (`device/backup`) copies it with the root filesystem, so keep backups private ([S4-SAFETY.md](S4-SAFETY.md#backups)).
 - **`/tmp/torso/pipes/*`:** they change the running app's internals, with no known defaults.
 - **Writing to `/data` while the computer has it in storage mode:** two writers on one FAT32 filesystem will corrupt it.
 - **I2C/SPI probing** (`i2cdetect`, raw `spidev` writes) while the app runs: it shares those buses.

@@ -1,9 +1,10 @@
 """Take a screenshot of the S-4 app through s4shim and save it as a PNG on this computer (no Pillow needed).
 
-    python screenshot.py OUT.png [--host root@192.168.1.55] [--full]
+    python screenshot.py OUT.png --host root@S4_IP [--full]
 
-The shim writes the next frame the app draws to /tmp/s4shim/screen.ppm: 640 x 960, because the app draws the
-screen turned a quarter. This fetches it over SSH and saves it upright (960 x 640), at half size unless --full.
+S4_IP is the S-4's address on your network. The shim writes the next frame the app draws to /tmp/s4shim/screen.ppm:
+640 x 960, because the app draws the screen turned a quarter. This fetches it over SSH and saves it upright
+(960 x 640), at half size unless --full.
 """
 import argparse
 import struct
@@ -35,7 +36,7 @@ def png(path, rows):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('out')
-    ap.add_argument('--host', default='root@192.168.1.55')
+    ap.add_argument('--host', required=True, help="root@ and the S-4's address on your network: root@S4_IP")
     ap.add_argument('--full', action='store_true', help='full size (960 x 640)')
     o = ap.parse_args()
     run = subprocess.run(['ssh', '-o', 'BatchMode=yes', o.host,

@@ -7,7 +7,7 @@
   (Chrome or Edge), so nothing plays aloud and nothing needs installing. Serve the repo with tools/devserver.py. Inputs,
   in tools/uploads/ (not in the repo):
     demos/<name>.wav       the plugins' demos, from device/user-plugins/make_demos.sh
-    video/s4/<NAME>.png    each plugin's page on the S-4 (device/panel-shim/screenshot.py OUT.png - -full), e.g. CHORUS.png
+    video/s4/<NAME>.png    each plugin's page on the S-4 (device/panel-shim/screenshot.py OUT.png --host root@S4_IP --full), e.g. CHORUS.png
     video/app_*.png        stills of s4tools at 1920 x 1080 (plugins_top, plugins_fx, build, live, learn)
   The pictures are the plugins' own .glsl from plugins/, moved by their demo sound as the S-4 moves them.
   /tools/demo_video.html PUTs the video to tools/uploads/s4tools-demo.webm; ?preview=12,40.5 saves those frames as PNGs.
