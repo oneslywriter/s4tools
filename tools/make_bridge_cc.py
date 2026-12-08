@@ -1,6 +1,6 @@
-"""Builds device/midi-bridge/s4cc-bridge.json from schema/s4cc.json: for each parameter the MIDI bridge reads
-from the S-4 app's memory (device.key as s4mem names it), its CC and the stored value at each of CC 0-127,
-so the bridge can turn a value back into the nearest CC.
+"""Builds device/midi-bridge/s4cc-bridge.json from schema/s4cc.json: for each parameter MIDI feedback (the MIDI
+bridge, device/midi-bridge) reads from the S-4 app's memory (device.key as s4mem names it), its CC and the stored
+value at each of CC 0-127, so it can turn a value back into the nearest CC.
 
 Parameters with modes: the row for the default mode is used (the S-4's memory doesn't say the mode). Rows
 whose values depend on the sample (DISC START / LENGTH, TAPE LENGTH) are left out.

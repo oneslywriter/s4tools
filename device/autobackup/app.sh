@@ -12,7 +12,8 @@
 # A background service with no screen of its own, so it is a library: Options > Installed libraries and
 # Options > Boot services list it, and it can be removed there. It changes nothing outside its folder apart
 # from the service, which launcher-pkg adds and removes. Backups already on sticks stay when it is removed.
-# Off for good without removing: create /persistent/s4-autobackup.off. Off for one boot: hold CTRL at power-on.
+# Off without removing: create /persistent/s4-autobackup.off, then reboot. Holding CTRL at power-on starts Torso's
+# recovery mode, which doesn't start it.
 case "$1" in
   install)
     # an older copy installed by install.sh (/opt/s4tools/autobackup): remove it first, or launcher-pkg

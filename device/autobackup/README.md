@@ -10,6 +10,9 @@ A small service for the S-4 itself. **Plug in a USB stick that has a folder name
 - **It runs once per plug-in**, at the lowest CPU priority. Plug the stick in again for another backup.
 - A stick without `S4-BACKUP` is left alone. The S-4 still offers its samples as `03_USB_DRIVE`, as always.
 - **exFAT and NTFS sticks** work as well as FAT32: the service loads those drivers, which the S-4 doesn't do by itself.
+- **A stick ready for it:** Build's **Project › USB stick for the S-4…** in s4tools makes the `S4-BACKUP` folder, with `samples` in `options.txt` if wanted.
+
+**Unofficial and unsupported.** Torso doesn't make or support it. It runs as root and adds a service to the S-4's system, so use it at your own risk.
 
 ## Plugging a stick into the S-4
 
@@ -27,7 +30,9 @@ The S-4 shows nothing while a backup runs. The backup script in version 1.0.0 wa
 
 ## Install, turn off, remove
 
-The folder is a Launcher package (`app.sh`): id `s4-autobackup`, type `library`, since it has no screen. The Launcher lists it under **Options › Installed libraries** and **Options › Boot services**. `install.sh` runs `launcher-pkg install` when the Launcher is there, and otherwise installs into `/opt/s4tools/autobackup`. In the commands, `S4_IP` stands for the S-4's address on your network.
+It is a Launcher package, so it needs the Launcher on the S-4, a third-party loader: [its project](https://github.com/desolationjones/s4launcher) explains installing it. s4tools doesn't support the Launcher or take responsibility for it.
+
+The package (`app.sh`): id `s4-autobackup`, type `library`, since it has no screen. The Launcher lists it under **Options › Installed libraries** and **Options › Boot services**. Copy the folder to the S-4 and run `install.sh` on it, which runs `launcher-pkg install`. In the commands, `S4_IP` stands for the S-4's address on your network.
 
 ```powershell
 scp -r device/autobackup root@S4_IP:/tmp/
@@ -38,7 +43,8 @@ ssh root@S4_IP "sh /tmp/autobackup/install.sh"
 ```
 
 - **Off without removing:** create `/persistent/s4-autobackup.off`, then reboot.
-- **Remove:** Launcher › Options › Installed libraries, or `/opt/launcher/bin/launcher-pkg remove s4-autobackup` (`sh /opt/s4tools/autobackup/uninstall.sh` without the Launcher).
+- **CTRL at power-on:** holding CTRL at power-on starts Torso's recovery mode, which doesn't start it.
+- **Remove:** Launcher › Options › Installed libraries, or `/opt/launcher/bin/launcher-pkg remove s4-autobackup`. An older copy installed without the Launcher is removed with `sh /opt/s4tools/autobackup/uninstall.sh`.
 - **Testing it:** point it at a small folder with `S4AB_DATA`. Never mount a RAM disk as a stand-in stick for the real `/data`: `PROJECTS` alone can be bigger than the S-4's RAM.
 
 An S-4 OS update removes it, like everything on the root filesystem.

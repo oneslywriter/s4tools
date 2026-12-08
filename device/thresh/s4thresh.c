@@ -2,10 +2,17 @@
  * inside the audio callback (no wait for a second thread) and a callback of a few microseconds.
  *
  *   s4-thresh [--thresh -30] [--target t1|t2|t3|t4|main] [--hold 2] [--in PORT,PORT] [--dry-run]
- *             [--seconds N] [--once] [--keep WAV] [--delay MS]
+ *             [--seconds N] [--once] [--keep WAV] [--delay MS] [--parent PID] [--rec-dest CLIENT:PORT]
+ *   s4-thresh --version
  *
- * The options mean what they mean in s4-thresh.py (its docstring and README.md). JACK and ALSA are opened with
- * dlopen, so it builds with no Linux libraries:
+ * The options mean what they mean in s4-thresh.py (its docstring and README.md). Three are in this build only,
+ * for MIDI feedback (device/midi-bridge), which starts it for one take when s4tools arms threshold REC:
+ *   --parent PID            stop (as on SIGTERM) when the process that started it, PID, ends; if PID has gone
+ *                           already, exit before changing any connection
+ *   --rec-dest CLIENT:PORT  the ALSA sequencer port the REC notes go to (32:0, the app's USB MIDI input while
+ *                           the bridge runs on this S-4)
+ *   --version               print the version and exit, without loading JACK or ALSA (a check that it runs)
+ * JACK and ALSA are opened with dlopen, so it builds with no Linux libraries:
  *
  *   zig cc -target aarch64-linux-gnu.2.36 -O2 -std=c11 -D_GNU_SOURCE -Wall -Wextra -o s4-thresh s4thresh.c
  */
@@ -18,11 +25,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
 #include <time.h>
 #include <unistd.h>
 
 #define MAXP 4
 #define REC_CH 16
+#define VERSION "1.0.0"
 
 /* ---------- JACK, by dlopen ---------- */
 typedef int (*process_fn)(uint32_t, void *);
@@ -98,6 +107,7 @@ static void load_alsa(void)
 /* ---------- state ---------- */
 static void *client, *seq, *in_port[MAXP], *out_port[MAXP];
 static int seq_port, nports, note, dry;
+static int rec_client = 32, rec_port = 0;  /* --rec-dest */
 static uint32_t sr, bs;
 static float thr;
 static long quiet_frames;
@@ -131,7 +141,8 @@ static void tap(int on)
     ev[0] = on ? 6 : 7;              /* NOTEON / NOTEOFF */
     ev[3] = 253;                     /* SND_SEQ_QUEUE_DIRECT */
     ev[13] = (unsigned char)seq_port;
-    ev[14] = 32; ev[15] = 0;         /* client 32:0, the app's USB MIDI input while the bridge runs */
+    ev[14] = (unsigned char)rec_client;  /* 32:0 by default: the app's USB MIDI input while the bridge runs */
+    ev[15] = (unsigned char)rec_port;
     ev[16] = REC_CH - 1; ev[17] = (unsigned char)note; ev[18] = on ? 127 : 0;
     if (A.event_output_direct(seq, ev) < 0) atomic_store(&send_err, 1);
 }
@@ -248,7 +259,9 @@ static void write_keep(const char *pattern, int take_no)
 static void usage(void)
 {
     fprintf(stderr, "s4-thresh [--thresh -30] [--target t1|t2|t3|t4|main] [--hold 2] [--in PORT,PORT] [--dry-run]\n"
-                    "          [--seconds N] [--once] [--keep WAV] [--delay MS]\n");
+                    "          [--seconds N] [--once] [--keep WAV] [--delay MS] [--parent PID]\n"
+                    "          [--rec-dest CLIENT:PORT]\n"
+                    "s4-thresh --version\n");
     exit(2);
 }
 
@@ -257,6 +270,7 @@ int main(int argc, char **argv)
     double thresh_db = -30, hold = 2, seconds = 0, delay_ms = 0;
     const char *target = "t1", *ins = "system:capture_1,system:capture_2", *keep = NULL;
     int once = 0;
+    long parent = 0;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
         const char *v = i + 1 < argc ? argv[i + 1] : NULL;
@@ -269,7 +283,18 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--delay") && v) delay_ms = atof(argv[++i]);
         else if (!strcmp(a, "--dry-run")) dry = 1;
         else if (!strcmp(a, "--once")) once = 1;
-        else usage();
+        else if (!strcmp(a, "--version")) { puts("s4-thresh " VERSION); return 0; }
+        else if (!strcmp(a, "--parent") && v) {
+            char *end;
+            parent = strtol(argv[++i], &end, 10);
+            if (*end || parent <= 0) usage();
+        } else if (!strcmp(a, "--rec-dest") && v) {
+            int c, p;
+            char extra;
+            if (sscanf(argv[++i], "%d:%d%c", &c, &p, &extra) != 2 || c < 0 || c > 255 || p < 0 || p > 255) usage();
+            rec_client = c;
+            rec_port = p;
+        } else usage();
     }
     if (!strcmp(target, "main")) note = 36;
     else if (target[0] == 't' && target[1] >= '1' && target[1] <= '4' && !target[2]) note = 36 + target[1] - '0';
@@ -294,7 +319,12 @@ int main(int argc, char **argv)
         if (seq_port < 0) { fprintf(stderr, "snd_seq_create_simple_port failed\n"); return 1; }
     }
     int status = 0;
-    client = J.client_open("s4-thresh", 0x01 /* JackNoStartServer */, &status);
+    /* the exact name: JACK would rename a second copy, whose ports below would then be another copy's */
+    client = J.client_open("s4-thresh", 0x01 | 0x02 /* JackNoStartServer | JackUseExactName */, &status);
+    if (!client && (status & 0x04 /* JackNameNotUnique */)) {
+        fprintf(stderr, "jack_client_open failed: another s4-thresh (or s4-thresh.py) is running\n");
+        return 1;
+    }
     if (!client) { fprintf(stderr, "jack_client_open failed (status %#x): is jackd running?\n", status); return 1; }
     sr = J.get_sample_rate(client);
     bs = J.get_buffer_size(client);
@@ -330,6 +360,14 @@ int main(int argc, char **argv)
     /* when ssh without a terminal drops, nothing sends SIGHUP; the next fflush gets SIGPIPE, which would kill it
      * before the swaps are put back and a running take is stopped */
     signal(SIGPIPE, on_signal);
+    /* --parent: SIGTERM when the parent ends (MIDI feedback killed hard, say), so the cleanup below still runs.
+     * The check after it catches a parent that ended before the request. */
+    if (parent) {
+        prctl(PR_SET_PDEATHSIG, SIGTERM);
+        if (getppid() != (pid_t)parent) stop_now = 1;
+    }
+    /* stopped already (the parent has gone, or a signal): leave JACK's connections and the track alone */
+    if (stop_now) { fprintf(stderr, "stopped before it started listening\n"); J.client_close(client); return 0; }
     if (J.activate(client)) { fprintf(stderr, "jack_activate failed\n"); return 1; }
     for (int p = 0; p < nports; p++) {
         char dst[32];
@@ -362,6 +400,7 @@ int main(int argc, char **argv)
             printf("pre-roll: %s now hears %s %ld periods (%.1f ms) late; if this is killed hard, reconnect them"
                    " with jack_connect %s %s\n", swaps[k].dst, srcs[swaps[k].p], dp, dp * bs * 1000.0 / sr,
                    srcs[swaps[k].p], swaps[k].dst);
+            fflush(stdout);  /* at once: MIDI feedback reads these to put the input back if this dies hard */
         }
         if (!nswaps) fprintf(stderr, "pre-roll: none of %s feeds %.*s, so nothing is delayed\n", ins,
                              (int)strlen(track) - 1, track);
@@ -386,6 +425,7 @@ int main(int argc, char **argv)
         if (e != seen_stop) {
             seen_stop = e;
             printf("stop: REC %s%s\n", target, dry ? " (not sent: dry run)" : "");
+            fflush(stdout);  /* before the cleanup: MIDI feedback reads it to know the take has ended */
             if (keep && atomic_load(&keeping) == 2) {
                 write_keep(keep, take_no++);
                 ring_pos = 0;
@@ -406,7 +446,7 @@ int main(int argc, char **argv)
     }
     J.deactivate(client);
     J.client_close(client);
-    if (taking && !dry) { tap(1); tap(0); printf("stop: REC %s, at exit\n", target); }
+    if (taking && !dry) { tap(1); tap(0); printf("stop: REC %s, at exit\n", target); fflush(stdout); }
     if (keep && atomic_load(&keeping) == 1) { write_keep(keep, take_no); printf("(the take was still running)\n"); }
     printf("callbacks %ld, mean %.1f us, max %.1f us (period %.0f us), xruns %d, loudest %.1f dB\n", t_n,
            t_n ? t_sum / t_n * 1e6 : 0, t_max * 1e6, bs * 1e6 / sr, atomic_load(&xruns),

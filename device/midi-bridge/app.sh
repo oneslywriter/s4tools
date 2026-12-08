@@ -1,10 +1,10 @@
 #!/bin/sh
 # === LAUNCHER APP ===
 # id: s4-midi-bridge
-# name: s4tools MIDI bridge
-# version: 1.0.3
+# name: s4tools MIDI feedback
+# version: 1.1.0
 # type: library
-# description: Sits between the S-4 app and its MIDI ports, so s4tools and TRS controllers see the S-4's values.
+# description: MIDI feedback for the S-4, which sends out what changes on it, so s4tools and controllers keep up. Also arms threshold REC on the S-4 for s4tools. Version 1.1.0 is untested on the S-4.
 # requires: launcher>=1.0.0
 # services: S29midi-bridge
 # install: sh app.sh install
@@ -15,7 +15,12 @@
 # /etc/init.d and starts it after "install"; the service restarts the S-4 app onto the bridge's ports, and
 # "uninstall" restarts it on the real ones. Either restart loses an unsaved project.
 # Outside the app folder this adds /bin/amidi (see the amidi file), which "uninstall" removes.
-# Off for good without removing: create /persistent/s4-midi-bridge.off. Off for one boot: hold CTRL at power-on.
+# The user-facing name is MIDI feedback. The package id, the folder, the service, the log and the off file keep the
+# bridge's names, so a 1.0.x install can update in place (not tried yet); amidi and S29midi-bridge keep the
+# "s4tools MIDI bridge" marker that ours() and S29midi-bridge look for, so a /bin/amidi from an older version still
+# counts as ours.
+# Off without removing: create /persistent/s4-midi-bridge.off, then reboot. Holding CTRL at power-on starts Torso's
+# recovery mode, which doesn't start it. Threshold REC on the S-4 (package s4-thresh) stops with it.
 ours() { grep -q "s4tools MIDI bridge" "$1" 2>/dev/null; }
 case "$1" in
   install)
