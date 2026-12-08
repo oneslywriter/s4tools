@@ -17,16 +17,19 @@ from its memory (s4mem.py, read-only) and sends a CC out of both ports when one 
 
 DISC, TAPE and POLY share their CC numbers, so only the material a track has loaded sends its values. The
 bridge reads each track's choice as well and tells s4tools on USB, never on TRS, with a CC of its own:
-channel 14 (MATERIAL_CH), CC 102-105 for tracks 1-4, value 0 DISC, 1 TAPE, 2 POLY, 4 BYPASS. A switch sends
-that, then the new material's values.
+channel 14 (MATERIAL_CH), CC 102-105 for tracks 1-4, value 0 DISC, 1 TAPE, 2 POLY, 3 USER, 4 BYPASS. A switch
+sends that, then the new material's values. The other slots' choice isn't read: MOSAIC, RING, DEFORM and VAST
+values are sent even while a plugin, MODES or BYPASS is in their slot.
 
 A Tune Request (0xF6) from either real port asks for everything at once: the bridge answers on that port with
-the current value of every parameter it knows, as CCs, and the app never sees the request. s4tools sends it
-when it connects, so it shows the S-4's real settings straight away. (Web MIDI can send 0xF6 without SysEx
-permission, and the S-4 has no use for it.)
+the current value of every parameter it reads from the app's memory, as CCs, and the app never sees the request.
+s4tools sends it when it connects, so it shows the S-4's real settings straight away. CCs that came in from a
+controller aren't repeated: a scene or project load on the S-4 may have changed them since, unseen by the bridge.
+(Web MIDI can send 0xF6 without SysEx permission, and the S-4 has no use for it.)
 
-Options (environment): S4MB_ECHO=0 turns the feedback off, S4MB_MEM=0 the memory reading. S4MB_USB / S4MB_TRS
-replace the real ports and S4MB_APP_USB / S4MB_APP_TRS the bridge's virtual ports (device paths, for testing).
+Options (environment): S4MB_ECHO=0 turns the feedback off (values read from memory still go out of both ports),
+S4MB_MEM=0 the memory reading. S4MB_USB / S4MB_TRS replace the real ports and S4MB_APP_USB / S4MB_APP_TRS the
+bridge's virtual ports (device paths, for testing).
 """
 import json
 import os
@@ -253,7 +256,7 @@ def nearest_cc(values, v):
 
 MATERIAL_CH = 14     # the bridge's own message to s4tools: a track's material
 MATERIAL_CC = 102    # + track - 1
-MATERIAL_VALUE = {"disc": 0, "tape": 1, "poly": 2, "bypass": 4}
+MATERIAL_VALUE = {"disc": 0, "tape": 1, "poly": 2, "user": 3, "bypass": 4}
 
 
 def material_msg(track, material):
@@ -277,6 +280,8 @@ class MemWatcher(threading.Thread):
     POLL = 0.02        # seconds between reads
     SETTLE = 8.0       # seconds to let a freshly started app build its project before looking
     CHECK_EVERY = 2.0  # seconds between checks that the objects are still there
+    RETRY = 10.0       # seconds before looking again after a failure; doubled up to RETRY_MAX while looks fail
+    RETRY_MAX = 300.0
 
     def __init__(self, router, out, wake):
         super().__init__(daemon=True)
@@ -288,6 +293,11 @@ class MemWatcher(threading.Thread):
     def run(self):
         import s4mem
         self.s4mem = s4mem
+        # A look runs at main()'s real-time priority, like the rest of this thread, and keeps a CPU busy for seconds.
+        # It isn't lowered: the MIDI thread waits for the GIL while this thread scans, and at normal priority any
+        # other task could hold the scan up. A look in a process of its own would avoid both. Neither cost has been
+        # measured on the S-4.
+        self.retry = self.RETRY
         while True:
             try:
                 pid = s4mem.app_pid()
@@ -299,11 +309,13 @@ class MemWatcher(threading.Thread):
                     continue
                 self.watch(pid)
             except Exception as e:  # noqa: BLE001 - keep MIDI running whatever happens here
-                log("memory:", type(e).__name__, e)
-                time.sleep(10)
+                log("memory:", type(e).__name__, e, f"(looking again in {self.retry:.0f} s)")
+                time.sleep(self.retry)
+                self.retry = min(self.retry * 2, self.RETRY_MAX)  # a layout that doesn't match fails every time
 
     def loaded(self, w):
-        """Whether w's device is in use: always, except a material the track hasn't loaded."""
+        """Whether w's device is in use: always, except a material the track hasn't loaded. (The other slots'
+        choice isn't read, so their devices count as in use.)"""
         mat = getattr(self, "mat", {})
         return w.material is None or not mat or mat.get(w.track) == w.material
 
@@ -328,6 +340,7 @@ class MemWatcher(threading.Thread):
         mem = s4mem.Memory(pid)
         try:
             params = s4mem.locate(mem, log=lambda *a: log("memory:", *a))
+            self.retry = self.RETRY  # the look worked, so whatever ends this watch waits RETRY at most
             watched = []
             for p in params:
                 name = f"{p.device}.{p.key}"
@@ -354,14 +367,14 @@ class MemWatcher(threading.Thread):
                 try:
                     self.poll_materials(mem, mat_addrs)
                     self.poll(mem, spans)
-                except OSError:
+                    if time.monotonic() >= next_check:
+                        next_check = time.monotonic() + self.CHECK_EVERY
+                        if s4mem.app_pid() != pid or any(mem.read(w.addr, 8) != w.vt for w in watched[::25]):
+                            log("memory: the app restarted or its parameters moved; looking again")
+                            return
+                except OSError:  # s4mem.Memory.read raises it once the app has exited
                     log("memory: the app went away")
                     return
-                if time.monotonic() >= next_check:
-                    next_check = time.monotonic() + self.CHECK_EVERY
-                    if s4mem.app_pid() != pid or any(mem.read(w.addr, 8) != w.vt for w in watched[::25]):
-                        log("memory: the app restarted or its parameters moved; looking again")
-                        return
         finally:
             self.watched = []
             self.mat = {}
@@ -439,12 +452,9 @@ def main():
         watcher.start()
 
     def dump(port):
-        """Every known value out of one port: the S-4's parameters, then CCs from controllers it doesn't cover."""
+        """Every value read from the S-4's memory out of one port. Not the CCs in router.values: a scene or project
+        load may have changed those on the S-4 since, and s4tools would show them over the scene's own."""
         msgs = watcher.snapshot(materials=port == "usb") if watcher else []
-        seen = {(m[0], m[1]) for m in msgs}
-        for (ch, cc), v in list(router.values.items()):
-            if (0xB0 | (ch - 1), cc) not in seen:
-                msgs.append(bytes([0xB0 | (ch - 1), cc, v]))
         for m in msgs:
             ports[port].write(m)
         log(f"sent {len(msgs)} values to {port}")

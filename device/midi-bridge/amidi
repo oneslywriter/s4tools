@@ -2,7 +2,9 @@
 # s4tools MIDI bridge: the S-4 app finds its MIDI ports with "amidi -l" (by name). While the bridge runs,
 # this stand-in lists the first two virtual MIDI ports under the real ports' names, so the app opens those
 # and the bridge sits in the middle. Anything else, or with the bridge stopped, goes to the real amidi.
-# Installed at /bin/amidi (before /usr/bin in PATH); deleting it undoes it.
+# Installed at /bin/amidi (before /usr/bin in PATH). Deleting it doesn't turn the bridge off: the running bridge
+# keeps the real ports, so a restarted app has no MIDI until the next boot (S29midi-bridge doesn't start without
+# this file). Use /persistent/s4-midi-bridge.off or the uninstall instead.
 PIDFILE=/var/run/s4-midi-bridge.pid
 running() {  # the bridge, not another process that got its old PID
   pid=$(cat "$PIDFILE" 2>/dev/null) && [ -n "$pid" ] && grep -q s4-midi-bridge "/proc/$pid/cmdline" 2>/dev/null

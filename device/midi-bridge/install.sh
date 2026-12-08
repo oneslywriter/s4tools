@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs the s4tools MIDI bridge on the S-4 (run as root on the S-4, from this folder).
 # With the Launcher (/opt/launcher) it installs as a Launcher package; otherwise into /opt/s4tools/midi-bridge.
-# Either way the S-4 app restarts onto the bridge's ports. An OS update removes it.
+# Either way the S-4 app restarts onto the bridge's ports, which loses an unsaved project. An OS update removes it.
 set -e
 cd "$(dirname "$0")"
 if [ -x /opt/launcher/bin/launcher-pkg ]; then
