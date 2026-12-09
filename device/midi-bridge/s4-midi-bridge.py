@@ -35,20 +35,33 @@ and none below CC 14 on any channel. README.md has the details and the timing.
 
     out of USB, never TRS, never into the app
       CC 102-105  track 1-4 material: 0 DISC, 1 TAPE, 2 POLY, 3 USER, 4 BYPASS
-      CC 106      hello: the protocol version (1)
+      CC 106      hello: the protocol version (2; 1 before MIDI feedback 1.2.0)
       CC 107      memory reading: 0 off, 1 the S-4 app isn't running, 2 looking, 3 reading, 4 couldn't read
       CC 108      threshold REC: 0 not installed (or MIDI feedback is stopping), 1 switched off, 2 ready,
                   3 armed, 4 recording
       CC 109      the run's target, 0 MAIN, 1-4 T1-T4 (before 108, while it is 3 or 4)
       CC 110      an event (threshctl.py), before the 109/108 it led to
-    into USB, from s4tools: commands as register writes (threshctl.Control)
-      CC 3        select register 0-3
+      CC 111      audio routing: 0 unavailable (or MIDI feedback is stopping), 1 switched off, 2 the Launcher's
+                  Audio Routing service is running, 3 factory, 4 keeping the table, 5 waiting, 6 paused
+      CC 112      audio routing: the rules not in place (0-20, in state 4)
+      CC 113/114  audio routing: a channel (0-9 USB out 1-10, 10-19 USB in 1-10), then its value (0-21)
+      CC 115      audio routing: an event (routectl.py), before the routing block it led to
+    into USB, from s4tools: commands as register writes (threshctl.Control, routectl.Control)
+      CC 3        select register 0-3 (threshold REC), 4 or 10-29 (audio routing)
       CC 9        write the selected register: 1 target, 2 threshold (-dB), 3 Stops after (half seconds);
-                  register 0 is the command: 1 arm, 2 stop, 3 keepalive
+                  register 0 is the command: 1 arm, 2 stop, 3 keepalive. 10-19 USB out 1-10, 20-29 USB in 1-10
+                  (values 0-21, 0-19 for a USB in); register 4 is the routing command: 1 apply
 
-The hello block is 106, 107, then 109 (while armed or recording) and 108. It leads the USB answer to 0xF6, and
-goes out unasked whenever the bridge opens the real USB port. 107 goes out on every change, and 109/108 whenever
-a run starts, starts recording or ends (an install or a switch-off shows in the next hello).
+The hello block is 106, 107, then 109 (while armed or recording) and 108, then the routing block: 113/114 for each
+of the 20 channels, 112, and 111 last. It leads the USB answer to 0xF6, and goes out unasked whenever the bridge
+opens the real USB port. 107 goes out on every change, 109/108 whenever a run starts, starts recording or ends (an
+install or a switch-off shows in the next hello), and 112/111 whenever the routing state changes.
+
+Audio routing (routectl.py, s4-routing.py; untested on the S-4): s4tools chooses what each of the S-4's ten USB
+audio channels carries, each way, and the helper s4-routing.py keeps it so, also after a restart. The table is
+routing.conf in the package's data folder. Nothing is applied while the Launcher's own Audio Routing service runs.
+Ported from Audio Routing in s4launcher by desolationjones (https://github.com/desolationjones/s4launcher), under the
+MIT License (LICENSE-s4launcher.txt).
 
 What the bridge keeps and passes on:
 - from USB: 0xF6 is answered, never passed. Channel-14 CC 3 and 9 are commands: not into the app, not echoed,
@@ -64,6 +77,9 @@ S4MB_APP_TRS the bridge's virtual ports (device paths, for testing). Threshold R
 the s4-thresh program (/opt/launcher/apps/s4-thresh/s4-thresh), S4MB_THRESH_OFF its off file
 (/persistent/s4-thresh.off), S4MB_THRESH_DELAY the pre-roll for T1-T4 in ms (42; 0 for none), S4MB_THRESH_IN its
 --in ports (for tests with jackhit.py), S4MB_UDC the USB gadget's state file (the first /sys/class/udc/*/state).
+Audio routing (routectl.py): S4MB_ROUTING_CONF is the table (/opt/launcher/data/s4-midi-bridge/routing.conf),
+S4MB_ROUTING_OFF its off file (/persistent/s4-routing.off), S4MB_ROUTING_HELPER the helper (s4-routing.py here),
+S4MB_LAUNCHER_PID the Launcher's Audio Routing pid file (/var/run/audio-routing.pid), S4MB_PROC /proc.
 """
 import json
 import os
@@ -153,8 +169,9 @@ DUMP_REQUEST = bytes([0xF6])  # Tune Request
 FB_CH = MATERIAL_CH = 14  # MIDI feedback's own messages to and from s4tools (the docstring's table)
 FB_STATUS = 0xB0 | (FB_CH - 1)
 MATERIAL_CC = 102         # + track - 1
-HELLO_CC, PROTO = 106, 1
+HELLO_CC, PROTO = 106, 2   # 2: audio routing is there (CC 111-115, registers 4 and 10-29)
 MEM_CC, THRESH_CC, TARGET_CC, EVENT_CC = 107, 108, 109, 110
+ROUTE_CC, ROUTE_MISSING_CC, ROUTE_CH_CC, ROUTE_VALUE_CC, ROUTE_EVENT_CC = 111, 112, 113, 114, 115
 CTL_SELECT, CTL_WRITE = 3, 9  # s4tools' commands; MIDI 1.0 leaves both undefined, and the S-4 maps neither
 REPORTS = range(102, 120)     # kept for the bridge's reports to s4tools
 
@@ -506,18 +523,29 @@ def guarded(f, *a, default=None):
         return default
 
 
-def hello(watcher, thresh):
+def route_guarded(f, *a, default=None):
+    """Calls into audio routing (routectl.py). Whatever goes wrong there, MIDI goes on."""
+    try:
+        return f(*a)
+    except Exception as e:  # noqa: BLE001
+        log("audio routing:", type(e).__name__, e)
+        return default
+
+
+def hello(watcher, thresh, route=None):
     """The hello block for s4tools on USB: 106 (the protocol), 107 (memory reading), then threshold REC's state
-    (109 and 108, or 108 = 0 when threshctl.py didn't load)."""
+    (109 and 108, or 108 = 0 when threshctl.py didn't load), then the routing block (or 111 = 0 when routectl.py
+    didn't load)."""
     block = (guarded(thresh.status_block) if thresh else None) or [fb_msg(THRESH_CC, 0)]
-    return [fb_msg(HELLO_CC, PROTO), fb_msg(MEM_CC, watcher.state if watcher else 0)] + block
+    rblock = (route_guarded(route.block) if route else None) or [fb_msg(ROUTE_CC, 0)]
+    return [fb_msg(HELLO_CC, PROTO), fb_msg(MEM_CC, watcher.state if watcher else 0)] + block + rblock
 
 
-def dump_msgs(port, watcher, thresh):
+def dump_msgs(port, watcher, thresh, route=None):
     """The answer to a Tune Request on one port: on USB the hello block and each track's material first, then every
     value read from the S-4's memory. Not the CCs in router.values: a scene or project load may have changed those
     on the S-4 since, and s4tools would show them over the scene's own."""
-    return ((hello(watcher, thresh) if port == "usb" else [])
+    return ((hello(watcher, thresh, route) if port == "usb" else [])
             + (watcher.snapshot(materials=port == "usb") if watcher else []))
 
 
@@ -564,8 +592,18 @@ def main():
         log("threshold REC: off:", e)
         thresh = control = None
 
+    # audio routing for s4tools (routectl.py): the same register writes, and the helper s4-routing.py
+    try:
+        import routectl
+        route = routectl.Routing(send=lambda msgs: [ports["usb"].write(m) for m in msgs])
+        rcontrol = routectl.Control()
+        log("audio routing:", routectl.STATE_NAMES.get(route.state()[0], "?"), route.conf)
+    except Exception as e:  # noqa: BLE001
+        log("audio routing: off:", e)
+        route = rcontrol = None
+
     def dump(port):
-        msgs = dump_msgs(port, watcher, thresh)
+        msgs = dump_msgs(port, watcher, thresh, route)
         for m in msgs:
             ports[port].write(m)
         log(f"sent {len(msgs)} CCs to {port}")
@@ -574,14 +612,15 @@ def main():
         while True:
             for p in ports.values():
                 if p.open() and p.name == "usb":
-                    for m in hello(watcher, thresh):  # s4tools may be listening already
+                    for m in hello(watcher, thresh, route):  # s4tools may be listening already
                         p.write(m)
             live = {p.fd: p for p in ports.values() if p.fd is not None}
             tfd = guarded(thresh.fileno) if thresh else None
-            busy = bool(thresh and guarded(thresh.running))
+            rfd = route_guarded(route.fileno) if route else None
+            busy = bool(thresh and guarded(thresh.running)) or bool(route and route_guarded(route.busy))
             try:
-                ready, _, _ = select.select(list(live) + [wake_r] + ([tfd] if tfd is not None else []), [], [],
-                                            0.25 if busy else 1.0)
+                ready, _, _ = select.select(list(live) + [wake_r] + [fd for fd in (tfd, rfd) if fd is not None],
+                                            [], [], 0.25 if busy else 1.0)
             except OSError:
                 continue
             if wake_r in ready:
@@ -597,7 +636,7 @@ def main():
                     for d in dsts:
                         ports[d].write(msg)
             for fd in ready:
-                if fd in (wake_r, tfd):
+                if fd in (wake_r, tfd, rfd):
                     continue
                 p = live[fd]
                 if p.fd != fd:
@@ -605,10 +644,13 @@ def main():
                 data = p.read()
                 if data:
                     for dst, msg in router.handle(p.name, data):
-                        if dst == "ctl":
+                        if dst == "ctl":  # both read every command: each acts on its own registers only
                             got = guarded(control.feed, msg[1], msg[2]) if control else None
                             if got:
                                 guarded(thresh.command, *got)
+                            rgot = route_guarded(rcontrol.feed, msg[1], msg[2]) if rcontrol else None
+                            if rgot:
+                                route_guarded(route.command, *rgot)
                         elif msg == "dump":
                             dump(dst)
                         else:
@@ -617,9 +659,16 @@ def main():
                 guarded(thresh.read)
             if thresh:
                 guarded(thresh.tick)
-    finally:  # SIGTERM ends up here too: let s4-thresh put the input back and end its take, then tell s4tools
+            if rfd is not None and rfd in ready:
+                route_guarded(route.read)
+            if route:
+                route_guarded(route.tick)
+    finally:  # SIGTERM ends up here too: let s4-thresh put the input back and end its take, then tell s4tools;
+        # then the routing helper stops (leaving the connections as they are) and s4tools hears routing has gone
         if thresh:
             guarded(thresh.stop, 1.5)
+        if route:
+            route_guarded(route.stop, 0.3)
 
 
 if __name__ == "__main__":
