@@ -14,10 +14,13 @@
 //     timestamped, and the take begins; it ends by hand or after a set number of bars, exactly on the bar.
 //     Measured with a click at the start of bar 1 (2026-10-22): with the click on the S-4, its bar 1 lands
 //     about 7 ms after the click's beat (-8 to +30 ms over 6 runs).
+// With audio routing on the S-4 (js/routing.js, untested there) USB 1/2 can carry something other than the main out:
+// the bar then names what they carry, and the click on the S-4 warns when the USB inputs have moved. Nothing remaps.
 (function (S4) {
   const h = S4.h;
   const R = S4.rec = {
     on: false, armed: false, device: '',
+    inS4: false, // the input listened to is the S-4 (found by its name): only then does its audio routing apply
     level: 0, // the meter's level (peak, 0-1, falling 24 dB/s) while listening; Plugins' screens move with it
     settings: Object.assign({
       inId: null, thresh: -30, target: 'pc', hold: 2,
@@ -77,6 +80,9 @@
     }
     R.on = true;
     R.device = dev.label;
+    R.inS4 = isS4(dev);
+    const heard = routed();
+    if (heard) S4.toast(`Audio routing on the S-4${routeU()} sends ${heard.l} / ${heard.r} on USB 1/2, which is what s4tools hears, not the main out.`);
     const track = stream.getAudioTracks()[0];
     track.addEventListener('ended', () => R.stop());
     pump(new MediaStreamTrackProcessor({ track }).readable.getReader());
@@ -389,6 +395,7 @@
     if (mode === 'visual') return null;
     let sinkId = R.settings.localOut || '';
     if (mode === 's4') {
+      if (S4.route.inMoved()) S4.toast(`Audio routing on the S-4${routeU()} has moved some of its USB inputs, so the click on the S-4 may not reach its main out.`, 'err');
       const out = (await devices('audiooutput')).find(isS4);
       if (!out) { S4.toast('The S-4\'s audio output isn\'t there, so the pre-click is silent', 'err'); return null; }
       sinkId = out.deviceId;
@@ -513,8 +520,18 @@
     return s.click === 'visual' ? 'no click' : s.click === 's4' ? 'click on the S-4' : 'click here';
   };
   const setStatus = () => { els.status.textContent = els.status.title = statusText(); };
+  // audio routing on the S-4: ' (untested)' while it is
+  const routeU = () => (S4.midi.ROUTE_UNTESTED ? ' (untested)' : '');
+  // what audio routing on the S-4 makes USB 1/2 carry (S4.route.heard), for the input listened to: nothing when that
+  // isn't the S-4 (Listen to can be any input). While a hello's routing block is on its way (S4.route.settling) it
+  // stays as it was, so the bar doesn't flicker.
+  let heardWas = null;
+  const routed = () => {
+    const heard = S4.route.settling() ? heardWas : (heardWas = S4.route.heard());
+    return R.on && !R.inS4 ? null : heard;
+  };
   function statusText() {
-    const s = R.settings, tg = s.target, rm = R.remote;
+    const s = R.settings, tg = s.target, rm = R.remote, heard = routed();
     if (rm) {
       const tl = targetLabel(rm.target);
       if (rm.stopping) return 'Stopping threshold REC on the S-4…';
@@ -526,10 +543,12 @@
     if (count) return `Pre-click: ${countLeft()} · ${R.bpm()} bpm`;
     if (take) {
       const sec = ((Date.now() - take.date) / 1000).toFixed(1) + ' s';
-      return take.target === 'pc' ? `Recording the main out here · ${sec}` : `The S-4 is recording ${targetLabel(take.target)} · ${sec}`;
+      return take.target === 'pc' ? `Recording ${heard ? heard.l + ' / ' + heard.r : 'the main out'} here · ${sec}` : `The S-4 is recording ${targetLabel(take.target)} · ${sec}`;
     }
     if (R.armed) return `Waiting for sound above ${s.thresh} dB, then ${tg === 'pc' ? 'recording here' : 'REC on ' + targetLabel(tg)}`;
     if (!R.on) return 'Not listening. Click the meter to start.';
+    // listening, nothing under way: a routing on the S-4 sends something else than the main out on USB 1/2
+    if (heard) return `Hearing ${heard.l} / ${heard.r}, not the main out (audio routing on the S-4${S4.midi.ROUTE_UNTESTED ? ', untested' : ''})`;
     if (s.mode === 'count') return `${R.bpm()} bpm, from the Build project. Then START${tg === 'pc' ? '' : ' and REC on ' + targetLabel(tg)}`;
     if (tg === 'pc') return R.device;
     return tg === 'main' ? 'On the S-4: MAIN RECORD quantisation at NONE' : `On the S-4: MON on for ${targetLabel(tg)}, TRACK RECORD quantisation at NONE`;
@@ -606,7 +625,7 @@
 
     function render() {
       const tg = s.target, cnt = s.mode === 'count', pcTake = take && take.target === 'pc' && !take.auto && !take.count;
-      const rm = R.remote, busy = !!(take || R.armed || count || rm);
+      const rm = R.remote, busy = !!(take || R.armed || count || rm), heard = routed();
       const remote = !!rm || (!busy && onS4()); // the go button is threshold REC on the S-4's
       el.classList.toggle('on-s4', remote); // the S-4 listens itself: the meter gives up the width its labels take
       modeSeg.replaceChildren(...[['thresh', 'Threshold'], ['count', 'Pre-click']].map(([v, label]) => h('button', {
@@ -615,13 +634,16 @@
       thrMark.style.display = cnt ? 'none' : '';
       thrMark.style.left = ((s.thresh + 60) / 60) * 100 + '%';
       meter.classList.toggle('on', R.on);
+      meter.title = heard ? `What the S-4 sends on USB 1/2: ${heard.l} / ${heard.r}, set by audio routing on the S-4${routeU()}. -60 to 0 dB. Click to start or stop listening.`
+        : 'The S-4\'s main out, -60 to 0 dB. Click to start or stop listening.';
       slotA.replaceChildren(cnt ? countBtn : thr);
       slotB.replaceChildren(cnt ? len : hold);
       countBtn.replaceChildren(`${s.bars} bar${s.bars > 1 ? 's' : ''} · ${clickText()}`, S4.icon('chev'));
       recBtn.replaceChildren(h('i', { class: 'dot rec' }), pcTake ? 'Stop' : 'Record to PC');
       recBtn.classList.toggle('recording', !!pcTake);
       recBtn.disabled = busy && !pcTake;
-      recBtn.title = pcTake ? 'Stop, and save the WAV' : 'Record the S-4\'s main out into a WAV on this computer, starting now';
+      recBtn.title = pcTake ? 'Stop, and save the WAV' : heard ? `Record what the S-4 sends on USB 1/2 (${heard.l} / ${heard.r}, set by audio routing on the S-4) into a WAV on this computer, starting now`
+        : 'Record the S-4\'s main out into a WAV on this computer, starting now';
       tgtBtn.replaceChildren('→ ' + targetLabel(rm ? rm.target : tg) + (remote ? ' · S-4' : ''), S4.icon('chev'));
       tgtBtn.disabled = !!rm;
       tgtBtn.title = remote ? `Where the take is recorded. The S-4 listens for the sound itself (threshold REC on the S-4${S4.midi.FB_UNTESTED ? ', untested' : ''}).`
@@ -653,6 +675,9 @@
       thr._update && thr._update();
     }
     S4.on('rec', render);
+    // what USB 1/2 carry follows the routing the S-4 reports (and goes with MIDI feedback's answer)
+    S4.on('s4-route', render);
+    S4.on('s4-feedback', render);
     render();
     return el;
   };

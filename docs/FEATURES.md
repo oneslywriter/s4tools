@@ -46,6 +46,7 @@ Runs in Chrome or Edge with the S-4 on USB. Nothing to install.
 - A controller's unlearned keys play the picked track, and its program changes pick scenes.
 - A warning when the S-4 doesn't answer a start or stop.
 - With MIDI feedback on the S-4: a knob turned on the S-4 shows up in Live, and so does a scene or project loaded there (not yet checked on the S-4). Settings says whether the S-4 answers with it.
+- Settings › Experimental › Audio routing (untested on the S-4), with MIDI feedback 1.2.0 on the S-4: which signal each of the S-4's ten USB audio channels carries to the computer, and where each channel from the computer goes, with the presets Tracks first, Main first and Factory. The S-4 keeps it, also after a restart. It applies nothing while the Launcher's own Audio Routing service runs, and says how to turn that off. Audio routing is ported from Audio Routing in [s4launcher](https://github.com/desolationjones/s4launcher) by desolationjones (MIT License).
 
 ### Record
 
@@ -89,7 +90,7 @@ Runs in Chrome or Edge with the S-4 on USB. Nothing to install.
 
 These run inside the S-4. They are unofficial and unsupported, and some add services to its system. MIDI feedback, threshold REC and the auto-backup are packages for the Launcher, a third-party loader, and each is installed over SSH from a computer (threshold REC is built first). The Launcher's project (https://github.com/desolationjones/s4launcher) explains installing it, and s4tools doesn't support it or take responsibility for it. The others are developer tools that run over SSH. Read the safety notes first: what each one changes, how to undo it, and how to recover (https://github.com/oneslywriter/s4tools/blob/main/docs/S4-SAFETY.md). An S-4 OS update removes them.
 
-- MIDI feedback: the S-4 sends out what changes on it (its own knob turns, scene and project loads; loads not yet checked on the S-4), and CCs are shared between its USB and TRS MIDI ports, so s4tools and controllers keep up.
+- MIDI feedback: the S-4 sends out what changes on it (its own knob turns, scene and project loads; loads not yet checked on the S-4), and CCs are shared between its USB and TRS MIDI ports, so s4tools and controllers keep up. It also keeps the audio routing s4tools sets for the S-4's ten USB channels, as the S-4 app reconnects its audio and after a restart (untested on the S-4). Audio routing is ported from Audio Routing in [s4launcher](https://github.com/desolationjones/s4launcher) by desolationjones (MIT License).
 - Threshold REC on the S-4: presses REC from inside the S-4 when a sound arrives; with its pre-roll (T1-T4), no take missed the start of the sound (from the computer, a take misses about 45 ms). s4tools' recorder can arm it (untested on the S-4).
 - Auto-backup: the S-4's projects copied to a USB stick with an S4-BACKUP folder, in the background, keeping older versions.
 - Panel shim: presses the S-4's buttons, turns its knobs, reads its LEDs and the text on its screen, and loads projects and plugins by name.

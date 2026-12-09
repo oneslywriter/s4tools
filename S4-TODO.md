@@ -14,7 +14,7 @@ What's still open, then what's done. The S-4 project format is documented in [sc
 
    **MIDI feedback 1.1.0 and threshold REC armed from s4tools** (built 2026-12-08, only run on a computer: device/midi-bridge/test_bridge.py and the selftest's "midi feedback" section). Build s4-thresh with zig first ([device/thresh](device/thresh/README.md#build)). First try:
    1. Before updating, with the 1.0.x on the S-4: **Settings › MIDI ports › MIDI feedback › Check** says "an older MIDI feedback". Only 1.0.2 and later can say so, once their memory reading has found the track materials: with 1.0.0 or 1.0.1, or no reading, it says "No answer". Which 1.0.x is on this S-4 isn't recorded. With `/persistent/s4-midi-bridge.off` and a reboot it says "No answer".
-   2. Save on the S-4, then install MIDI feedback 1.1.0 and s4-thresh. Check says the S-4 answers with MIDI feedback and that threshold REC on the S-4 is installed. Then, with s4tools still connected and **Settings › MIDI monitor** open, restart the service (`/etc/init.d/S29midi-bridge restart`): `CC 106 = 1 · CH 14 · MIDI feedback` comes in with no `f6` sent before it (the hello when the service opens the USB port). Pulling USB doesn't show this, because s4tools asks again by itself when the port comes back.
+   2. Save on the S-4, then install MIDI feedback (1.1.0 or later; the repo now has 1.2.0) and s4-thresh. Check says the S-4 answers with MIDI feedback and that threshold REC on the S-4 is installed. Then, with s4tools still connected and **Settings › MIDI monitor** open, restart the service (`/etc/init.d/S29midi-bridge restart`): `CC 106 = 2 · CH 14 · MIDI feedback` (1 with 1.1.0) comes in with no `f6` sent before it (the hello when the service opens the USB port). Pulling USB doesn't show this, because s4tools asks again by itself when the port comes back.
    3. Turn a knob on the S-4, load a scene there, then a project: Live follows each (no load has been checked for any version).
    4. S4T THRESH4, T1, **Listen for sound › On the S-4, at its inputs**, Arm, then a sound into the input. The take should start before the sound: by ear, or as in [device/thresh](device/thresh/README.md#measuring-a-take). Then MAIN, which has no pre-roll and whose REC hasn't been tried.
    5. Pull USB while armed: it ends within seconds (`/tmp/s4-midi-bridge.log`, event 5), and s4tools says it lost contact after 5 s. Pulled and put back within 2 s, the run carries on, still kept alive from the window that armed.
@@ -22,6 +22,17 @@ What's still open, then what's done. The S-4 project format is documented in [sc
    7. `kill -9 $(pidof s4-thresh)` mid-take: the input is back (`jack_lsp -c`), one REC is sent, and the log says so (event 21).
    8. Then drop the untested labels: `M.FB_UNTESTED` in js/midi.js and the comment at the top of js/recorder.js, the guide (§4, §12, §13), docs/FEATURES.md, README.md, the device READMEs, docs/S4-SAFETY.md, docs/S4-DEVICE-MAP.md (§9), docs/S4-INTEGRATION.md, docs/S4-IDEAS.md, device/thresh/app.sh (its description and comment) and device/midi-bridge/threshctl.py's docstring. Move VERIFY.md's "MIDI feedback 1.1.0 and threshold REC armed from s4tools" bullet out of "Not verified on the S-4" into a dated result.
 4. **The USB channel order on macOS and Linux:** there, Play on the S-4's tracks and the pre-click's click on the S-4 assume the main out on 1/2 and T1 on 3/4 … T4 on 9/10 (js/hwpreview.js, `HW.order`). Only Windows was measured (T1 on 1/2 … T4 on 7/8, the main out on 9/10), and [Torso's USB audio table](https://docs.torsoelectronics.com/s4/miscellaneous/usb-audio-interface) gives that order for Windows, macOS and Linux. On a Mac: Test in Play on, and a pre-click with the click on the S-4. If the Windows order holds, make it the default everywhere.
+5. **Audio routing in MIDI feedback 1.2.0** (built 2026-12-09, only run on a computer: test_bridge.py and the selftest's "audio routing" section). Audio routing is ported from Audio Routing in [s4launcher](https://github.com/desolationjones/s4launcher) by desolationjones (MIT License). First try:
+   1. Update to 1.2.0: **Settings › Experimental** says Factory.
+   2. With the Launcher's Audio Routing service running, the warning shows and Apply is off. Remove that app or stop its service: the warning goes within seconds, and the connections it made stay (`jack_lsp -c`). With the app removed, save and restart the S-4 before step 3, and check that they are gone. (A restart would start a service that was only stopped again.)
+   3. Tracks first, Apply. tools/record10.ps1 shows T1-T4 on 1-8 and the main out on 9-10, and the recorder says it hears T1 L / T1 R.
+   4. `echo s4_app > /tmp/s4_service`, then a full restart: the routing comes back each time (`jack_lsp -c`).
+   5. No new xruns while it runs. The helper is idle in top.
+   6. Factory: the connections match [S4-DEVICE-MAP §8](docs/S4-DEVICE-MAP.md#8-audio).
+   7. /persistent/s4-routing.off puts back the factory connections within 2 s. Deleting it restores the routing.
+   8. With Tracks first kept, `kill -9` the helper (`s4-routing.py`): Experimental says it stopped and the routing may still be in place, and the controls stay usable. Then /persistent/s4-routing.off puts back the factory connections within 2 s (a helper starts once for that), and so does Factory and Apply.
+   9. Remove MIDI feedback: factory connections, and routing.conf gone.
+   10. Then drop the untested labels: `M.ROUTE_UNTESTED` and its comment in js/midi.js, the header comments of js/routing.js, js/settings.js, js/recorder.js and js/hwpreview.js, the comment at the top of the selftest's "audio routing" section, the guide (§4, §7, §10, §12, §13), device/midi-bridge/README.md, docs/S4-SAFETY.md, docs/S4-DEVICE-MAP.md (§8, §9, §15), docs/FEATURES.md, README.md, SECURITY.md, device/midi-bridge/app.sh (its description and comment), the docstrings of s4-midi-bridge.py, routectl.py and s4-routing.py, and the idea "Follow the audio routing" below. Move the VERIFY.md bullet into a dated result.
 
 ### Release: what is left
 
@@ -57,6 +68,7 @@ From the privacy notice (2026-12-08), for the owner:
 ### Ideas
 
 1. **More from the S-4, and more s4tools on it** ([docs/S4-IDEAS.md](docs/S4-IDEAS.md)): USER plugins and the hidden devices from Build, threshold REC from the S-4 itself (built 2026-12-08, untested from s4tools; with the pre-roll no test take missed the start, against ~45 ms from the PC), projects on a USB stick, s4tools over Wi-Fi, control maps without a computer, network MIDI, stems recorded on the S-4, projects as sound packs.
+2. **Follow the audio routing:** with audio routing on the S-4 (untested), Play on and the recorder only warn when a routing moves their USB channels. They could follow it instead: Play on and the click on the S-4 could send to the USB channel that now reaches each track and the main mix, and the recorder could name its takes after what it hears.
 
 ## Done
 

@@ -2,9 +2,9 @@
 # === LAUNCHER APP ===
 # id: s4-midi-bridge
 # name: s4tools MIDI feedback
-# version: 1.1.0
+# version: 1.2.0
 # type: library
-# description: MIDI feedback for the S-4, which sends out what changes on it, so s4tools and controllers keep up. Also arms threshold REC on the S-4 for s4tools. Version 1.1.0 is untested on the S-4.
+# description: MIDI feedback for the S-4, which sends out what changes on it, so s4tools and controllers keep up. Also arms threshold REC on the S-4 for s4tools, and keeps the audio routing s4tools sets for the USB channels (experimental, ported from Audio Routing in s4launcher by desolationjones). Version 1.2.0 is untested on the S-4.
 # requires: launcher>=1.0.0
 # services: S29midi-bridge
 # install: sh app.sh install
@@ -21,6 +21,11 @@
 # counts as ours.
 # Off without removing: create /persistent/s4-midi-bridge.off, then reboot. Holding CTRL at power-on starts Torso's
 # recovery mode, which doesn't start it. Threshold REC on the S-4 (package s4-thresh) stops with it.
+# Audio routing (experimental, untested on the S-4; ported from Audio Routing in s4launcher by desolationjones, MIT
+# License, LICENSE-s4launcher.txt): the table s4tools sets lives in $APP_DATA/routing.conf, which the Launcher keeps
+# across updates. Its helper, s4-routing.py (a JACK client without audio ports), runs only while a routing is set.
+# /persistent/s4-routing.off switches routing alone off, within 2 s and without a reboot; it stops with the rest too.
+# "uninstall" puts the S-4 app's own connections back for the channels in the table, then removes the table.
 ours() { grep -q "s4tools MIDI bridge" "$1" 2>/dev/null; }
 case "$1" in
   install)
@@ -28,6 +33,12 @@ case "$1" in
     # would refuse to replace its /etc/init.d/S29midi-bridge
     if [ -d /opt/s4tools/midi-bridge ]; then
       [ -x /etc/init.d/S29midi-bridge ] && /etc/init.d/S29midi-bridge stop
+      # its audio routing (1.2.0 and later) leaves its connections when it stops: put the S-4 app's own ones back
+      # before its table goes, with this package's helper
+      if [ -f /opt/s4tools/midi-bridge/routing.conf ] && [ -f "$APP_DIR/s4-routing.py" ]; then
+        /usr/bin/python3 "$APP_DIR/s4-routing.py" --restore --conf /opt/s4tools/midi-bridge/routing.conf ||
+          echo "s4-midi-bridge: couldn't put the audio connections back; restarting the S-4 does"
+      fi
       rm -rf /opt/s4tools/midi-bridge /etc/init.d/S29midi-bridge
       rmdir /opt/s4tools 2>/dev/null
       echo "s4-midi-bridge: removed the copy in /opt/s4tools"
@@ -45,7 +56,16 @@ case "$1" in
     sync
     ;;
   uninstall)
-    # launcher-pkg has stopped the service already: put the app back on the real ports
+    # launcher-pkg has stopped the service already (its routing helper with it, leaving the connections as they are):
+    # put the S-4 app's own audio connections back and remove the table
+    DATA=${APP_DATA:-/opt/launcher/data/s4-midi-bridge}
+    if [ -f "$DATA/routing.conf" ] && [ -f "$APP_DIR/s4-routing.py" ]; then
+      /usr/bin/python3 "$APP_DIR/s4-routing.py" --restore --conf "$DATA/routing.conf" ||
+        echo "s4-midi-bridge: couldn't put the audio connections back; restarting the S-4 does"
+    fi
+    rm -f "$DATA/routing.conf" "$DATA/routing.conf.tmp"
+    rmdir "$DATA" 2>/dev/null
+    # then put the app back on the real ports
     ours /bin/amidi && rm -f /bin/amidi
     if [ -p /tmp/s4_service ] && pidof S4 >/dev/null; then
       echo s4_app >/tmp/s4_service
