@@ -3,13 +3,19 @@
 //
 // MIDI feedback (device/midi-bridge), an unofficial add-on that runs on the S-4, makes the S-4 send out what changes
 // on it. s4tools talks to it on the S-4's USB port, on channel 14, without SysEx. A stock S-4 answers none of it.
-//   s4tools -> S-4   0xF6 (Tune Request)   asks for everything: CC 106, 107, the threshold REC block, then the values
+//   s4tools -> S-4   0xF6 (Tune Request)   asks for everything: CC 106, 107, the threshold REC block, the routing
+//                                          block (version 2), then the values
 //                    CC 3 = r, CC 9 = v    writes v to register r. 1: target (0 MAIN, 1-4 T1-T4); 2: threshold
 //                                          (-v dB, 0-60); 3: Stops after (v half seconds, 0-20). Writing register 0
 //                                          runs a command and clears 1-3: 1 arm threshold REC, 2 stop, 3 keepalive.
 //                                          Sent only after a hello on this connection.
+//                                          Audio routing (js/routing.js): 10-19 USB out 1-10, 20-29 USB in 1-10,
+//                                          values 0-21 (0-19 for a USB in); writing 1 to register 4 applies them and
+//                                          clears 10-29. Sent only after a hello of version 2 or more: all 20, then
+//                                          the apply.
 //   S-4 -> s4tools   CC 102-105            tracks 1-4's material: 0 DISC, 1 TAPE, 2 POLY, 3 USER, 4 BYPASS
-//                    CC 106                hello: the protocol version (1)
+//                    CC 106                hello: the protocol version (1; 2 from MIDI feedback 1.2.0, with audio
+//                                          routing)
 //                    CC 107                reading the knobs: 0 off, 1 no S-4 app, 2 looking, 3 reading, 4 can't
 //                    CC 108                threshold REC: 0 not installed (or MIDI feedback stopping), 1 switched
 //                                          off, 2 ready, 3 armed, 4 recording
@@ -21,6 +27,16 @@
 //                                          or not installed, 13 no S-4 app; 20 s4-thresh failed; 21 it died and MIDI
 //                                          feedback put the input back (and ended the take); 22 the same, but the
 //                                          input isn't back, or it can't tell
+//                    CC 111                audio routing: 0 unavailable, 1 switched off, 2 the Launcher's own Audio
+//                                          Routing service is running (nothing applied), 3 factory, 4 keeping the
+//                                          table, 5 waiting, 6 paused. Last in the routing block, after 112
+//                    CC 112                routing channels not in place yet (only in state 4)
+//                    CC 113, 114           the routing block's 20 pairs: a channel (0-9 USB out 1-10, 10-19 USB in
+//                                          1-10), then its value (0-21)
+//                    CC 115                an apply's answer, ahead of the block: 1 applied; refused: 10 the table
+//                                          incomplete, 11 the Launcher's service, 12 switched off, 13 not saved, 14
+//                                          can't run here, 15 another apply under way; 20 the routing helper stopped
+//                                          (also unasked)
 (function (S4) {
   const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   // S-4 docs number notes so that 24 = C0.
@@ -35,9 +51,10 @@
     log: [],
     answer: null, // null | 'ok' | 'none': whether the S-4 answered the last START / STOP (see expectAnswer)
     // MIDI feedback on the S-4 (see above). status: unknown | asking | none (no answer) | old (1.0.x: materials, no
-    // hello) | on. mem, thresh, target: its CC 107, 108 and 109, null until reported. helloAt: when its last hello
-    // came (performance.now()).
-    fb: { status: 'unknown', version: 0, mem: null, thresh: null, target: null, helloAt: 0 },
+    // hello) | on. mem, thresh, target: its CC 107, 108 and 109, null until reported. route, routeMissing: its CC
+    // 111 and 112; routeTable: the 20 values of its last whole routing block (js/routing.js). helloAt: when its last
+    // hello came (performance.now()).
+    fb: { status: 'unknown', version: 0, mem: null, thresh: null, target: null, route: null, routeMissing: null, routeTable: null, helloAt: 0 },
     reopened: 0, // fresh MIDI accesses tried since the S-4 last answered
     settings: Object.assign({ outId: null, inId: null, ctrlIds: null, pcCh: 16, transport: 'note' }, S4.store.get('midi', {})),
   };
@@ -80,7 +97,7 @@
     if (newOut) M.answer = null; // another port: nothing known about it yet
     if (newOut || newIn) { // nor about MIDI feedback, which answers on the S-4's input
       clearTimeout(fbTimer);
-      Object.assign(M.fb, { status: 'unknown', version: 0, mem: null, thresh: null, target: null });
+      Object.assign(M.fb, { status: 'unknown', version: 0, mem: null, thresh: null, target: null, route: null, routeMissing: null, routeTable: null });
       S4.emit('s4-feedback');
     }
     for (const inp of M.inputs()) inp.onmidimessage = e => onMessage(inp, e);
@@ -97,6 +114,8 @@
   M.FB_WAIT = 1500; // ms
   // threshold REC on the S-4 hasn't run on an S-4; every label says so until it has
   M.FB_UNTESTED = true;
+  // audio routing on the S-4 hasn't run on an S-4; every label says so until it has
+  M.ROUTE_UNTESTED = true;
   let fbTimer = 0, askedAt = 0, matAt = -1;
   M.requestState = function (force) {
     askedAt = performance.now();
@@ -106,7 +125,7 @@
     clearTimeout(fbTimer);
     fbTimer = setTimeout(() => {
       if (M.fb.status !== 'asking') return;
-      Object.assign(M.fb, { status: matAt >= askedAt ? 'old' : 'none', version: 0, mem: null, thresh: null, target: null });
+      Object.assign(M.fb, { status: matAt >= askedAt ? 'old' : 'none', version: 0, mem: null, thresh: null, target: null, route: null, routeMissing: null, routeTable: null });
       S4.emit('s4-feedback');
     }, M.FB_WAIT);
   };
@@ -166,6 +185,12 @@
     fbWrite([[1, FB_TARGET[target]], [2, S4.clamp(Math.round(-db), 0, 60)], [3, S4.clamp(Math.round(hold * 2), 0, 20)], [0, 1]]);
   M.stopOnS4 = now => fbWrite([[0, 2]], now);
   M.keepS4 = () => fbWrite([[0, 3]]);
+  // Audio routing on the S-4 (js/routing.js), through MIDI feedback 1.2.0: the whole table, registers 10-29, then
+  // the apply. Only once the S-4 said hello with version 2 or more, and only values its lists have (0-21 for a USB
+  // out, 0-19 for a USB in); false, and nothing sent, otherwise.
+  M.routeOk = () => M.fbOn() && M.fb.version >= 2;
+  M.routeApply = values => Array.isArray(values) && values.length === 20 && values.every((v, i) => Number.isInteger(v) && v >= 0 && v <= (i < 10 ? 21 : 19)) &&
+    M.routeOk() && fbWrite([...values.map((v, i) => [10 + i, v]), [4, 1]]);
 
   // ---------- receiving ----------
   let lastTick = 0, ticks = [], lastTempoEmit = 0;
@@ -190,16 +215,35 @@
     }
     if (M.isController(port)) S4.emit('ctrl-midi', port, d);
   }
-  // MIDI feedback's own CCs on channel 14 (see above)
+  // MIDI feedback's own CCs on channel 14 (see above). The routing block's pairs collect in routePending until its
+  // 111, which takes them as the table only when all 20 came.
+  let routeCh = -1, routePending = [];
   function feedback(cc, v) {
     const fb = M.fb;
     if (cc === 106) {
       clearTimeout(fbTimer);
-      Object.assign(fb, { status: 'on', version: v, mem: null, thresh: null, target: null, helloAt: performance.now() });
+      routeCh = -1;
+      routePending = [];
+      Object.assign(fb, { status: 'on', version: v, mem: null, thresh: null, target: null, route: null, routeMissing: null, routeTable: null, helloAt: performance.now() });
     } else if (cc === 107) fb.mem = v;
     else if (cc === 108) fb.thresh = v;
     else if (cc === 109) { fb.target = v; return; }
     else if (cc === 110) { S4.emit('s4-thresh-event', v); return; }
+    else if (cc === 111) {
+      fb.route = v;
+      const t = Array.from(routePending);
+      if (t.length === 20 && t.every(Number.isInteger)) fb.routeTable = t;
+      routePending = [];
+      routeCh = -1;
+      S4.emit('s4-route');
+      return;
+    } else if (cc === 112) { fb.routeMissing = v; return; }
+    else if (cc === 113) { routeCh = v < 20 ? v : -1; return; }
+    else if (cc === 114) {
+      if (routeCh >= 0 && v <= 21) routePending[routeCh] = v;
+      routeCh = -1;
+      return;
+    } else if (cc === 115) { S4.emit('s4-route-event', v); return; }
     else { if (cc >= 102 && cc <= 105) matAt = performance.now(); return; }
     S4.emit('s4-feedback');
   }
@@ -280,7 +324,7 @@
     if (s === 0xFB) return 'CONTINUE';
     if (s === 0xFC) return 'STOP';
     const ch = (s & 15) + 1, t = s & 0xF0;
-    if (t === 0xB0) return `CC ${d[1]} = ${d[2]} · CH ${ch}` + (ch === 14 && (d[1] === 3 || d[1] === 9 || (d[1] >= 102 && d[1] <= 110)) ? ' · MIDI feedback' : '');
+    if (t === 0xB0) return `CC ${d[1]} = ${d[2]} · CH ${ch}` + (ch === 14 && (d[1] === 3 || d[1] === 9 || (d[1] >= 102 && d[1] <= 115)) ? ' · MIDI feedback' : '');
     if (t === 0x90 && d[2]) return `NOTE ON ${d[1]} ${S4.noteName(d[1])} · VEL ${d[2]} · CH ${ch}`;
     if (t === 0x90 || t === 0x80) return `NOTE OFF ${d[1]} ${S4.noteName(d[1])} · CH ${ch}`;
     if (t === 0xC0) return `PROGRAM ${d[1]} · CH ${ch}`;

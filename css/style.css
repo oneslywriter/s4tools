@@ -594,10 +594,23 @@ select { width: 100%; height: 30px; padding: 0 8px; background: var(--field); bo
 .mo-desc .fb-status { color: var(--ink2); }
 .set-mon { padding: 12px 0 14px; }
 .set-mon .mon-list { height: 320px; }
+/* Experimental › Audio routing: a picker per USB channel, out on the left, in on the right */
+.route-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.route-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.route-head { padding-bottom: 4px; font: 400 12px var(--mono); letter-spacing: .03em; text-transform: uppercase; color: var(--ink2); }
+.route-ch { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px; align-items: center; }
+.route-ch .lbl { font: 400 12px var(--mono); letter-spacing: .03em; text-transform: uppercase; color: var(--ink2); white-space: nowrap; }
+.route-ch select { height: 27px; min-width: 0; }
+.route-ch.changed select { box-shadow: inset 0 0 0 1.5px var(--ink2); } /* not applied yet */
+.route-ch select:disabled { opacity: .4; cursor: default; } /* as .btn:disabled */
+.mo-desc .route-status { color: var(--ink2); }
+.route-warn[hidden] { display: none; }
+.route-warn > span { color: var(--ink); }
 @media (max-width: 720px) {
   .set-split { grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 0; }
   .set-nav { flex-direction: row; flex-wrap: wrap; padding: 10px 0; }
   .settings .set-row { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .route-grid { grid-template-columns: minmax(0, 1fr); }
 }
 .mon-list { height: 220px; overflow-y: auto; background: var(--card); border-radius: var(--r-sm); font-size: 11px; }
 .mon-row { display: grid; grid-template-columns: 50px minmax(0, 1fr) auto; gap: 10px; padding: 3px 10px; border-bottom: 1px solid var(--rule); }

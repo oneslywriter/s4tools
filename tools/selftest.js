@@ -40,8 +40,14 @@
   // stop is lost on the way); and counts keepalives. Its run (run: 0 none, 3 armed, 4 recording; t: the target) also
   // follows what a test reports in its name with say(). gone: it answers nothing (removed, or held up). null: a stock
   // S-4, which answers none of it.
-  let fakeBridge = null, fbSel = null;
-  const fbRegs = {};
+  // Audio routing, as device/midi-bridge/routectl.py does it (version 2 and up; its hello says version, 1 by default):
+  // route (its state, 3 by default), routeTable (20 values, zeros by default), missing, launcher (the Launcher's own
+  // service running: state 2), routeOff (switched off: state 1). Its hello ends with the routing block. An apply
+  // (registers 10-29, then 4 = 1; counted in applies) is refused with event 10 if a register is missing or above 21,
+  // 11 with launcher, 12 with routeOff, applyCode if set; with applyAnswer false it gets no answer; otherwise the table
+  // is kept (state 4, or 3 for all factory) and answered with event 1. Every answer is followed by the routing block.
+  let fakeBridge = null, fbSel = null, fbRSel = null;
+  const fbRegs = {}, fbRRegs = {};
   const fakeS4in = { id: 'fake-s4-in', name: 'MIDI function', type: 'input', state: 'connected', onmidimessage: null, close: async () => {} };
   const inject = (...bytes) => fakeS4in.onmidimessage && fakeS4in.onmidimessage({ data: new Uint8Array(bytes), timeStamp: performance.now() });
   const say = (...bytes) => {
@@ -54,9 +60,34 @@
     const fb = fakeBridge, later = (ms, ...msgs) => setTimeout(() => msgs.forEach(m => inject(...m)), ms);
     if (fb.gone) return;
     const block = () => (fb.run ? [[0xBD, 109, fb.t], [0xBD, 108, fb.run]] : [[0xBD, 108, fb.thresh]]);
-    if (a[0] === 0xF6) return later(5, ...(fb.hello === false ? [] : [[0xBD, 106, 1], [0xBD, 107, fb.mem], ...block()]), [0xBD, 102, 1]);
+    const version = fb.version || 1;
+    const routeBlock = () => (version >= 2 ? [...(fb.routeTable || Array(20).fill(0)).flatMap((v, i) => [[0xBD, 113, i], [0xBD, 114, v]]),
+      [0xBD, 112, fb.missing || 0], [0xBD, 111, fb.launcher ? 2 : fb.routeOff ? 1 : fb.route == null ? 3 : fb.route]] : []);
+    if (a[0] === 0xF6) return later(5, ...(fb.hello === false ? [] : [[0xBD, 106, version], [0xBD, 107, fb.mem], ...block(), ...routeBlock()]), [0xBD, 102, 1]);
     if (a[0] !== 0xBD) return;
-    if (a[1] === 3) fbSel = a[2] <= 3 ? a[2] : null;
+    if (a[1] === 3) {
+      fbSel = a[2] <= 3 ? a[2] : null;
+      fbRSel = a[2] === 4 || (a[2] >= 10 && a[2] <= 29) ? a[2] : null;
+    }
+    if (a[1] === 9 && fbRSel !== null) { // audio routing's registers (threshold REC's never clear them, nor these its)
+      const r = fbRSel;
+      fbRSel = null;
+      if (r >= 10) fbRRegs[r] = a[2];
+      else {
+        if (a[2] === 1 && version >= 2) {
+          fb.applies = (fb.applies || 0) + 1;
+          const regs = Array.from({ length: 20 }, (_, i) => fbRRegs[10 + i]);
+          const code = !regs.every(v => Number.isInteger(v) && v <= 21) ? 10 : fb.launcher ? 11 : fb.routeOff ? 12 : fb.applyCode || 0;
+          if (code) later(5, [0xBD, 115, code], ...routeBlock());
+          else if (fb.applyAnswer !== false) {
+            fb.routeTable = regs;
+            fb.route = regs.some(v => v) ? 4 : 3;
+            later(5, [0xBD, 115, 1], ...routeBlock());
+          }
+        }
+        for (const k in fbRRegs) delete fbRRegs[k];
+      }
+    }
     if (a[1] !== 9 || fbSel === null) return;
     const r = fbSel;
     fbSel = null;
@@ -1497,7 +1528,7 @@
     ok($('.set-status').textContent.includes('Talking to MIDI function'), 'status names the S-4', $('.set-status').textContent);
     ok($$('.modal .swatch').length === S4.theme.LIST.length, 'a swatch per theme');
     ok($$('.modal select').length === 3, 'two ports and the scene channel');
-    ok($$('.modal .set-tab').length === 5 && $$('.modal .set-pane:not([hidden])').length === 1, 'one category shown at a time');
+    ok($$('.modal .set-tab').length === 6 && $$('.modal .set-pane:not([hidden])').length === 1, 'one category shown at a time');
     $('.modal .set-tab[data-tab="look"]').click();
     ok(!$('.modal .set-pane[data-pane="look"]').hidden && $('.modal .set-pane[data-pane="ports"]').hidden && S4.store.get('settingsTab') === 'look', 'a category opens its page and is remembered');
     const sw = $('.modal .swatch[data-pick="white"]');
@@ -2299,6 +2330,394 @@
       take();
     }
     ok(!R.remote && $('.rec-tgt').textContent === '→ PC', 'put back');
+  });
+
+  // Audio routing on the S-4 (Settings › Experimental), faked (fakeBridge with version 2): what the S-4 reports shows in
+  // place, the table goes out only to a MIDI feedback that said hello with version 2, and the recorder and Play on say
+  // so when a routing changes what they assume. Nothing of it has run on an S-4 (S4.midi.ROUTE_UNTESTED).
+  await section('audio routing', async () => {
+    const RT = S4.route, R = S4.rec, U = M.ROUTE_UNTESTED, times = { FB_WAIT: M.FB_WAIT, WAIT: RT.WAIT, HOLD: RT.HOLD }, wasRec = Object.assign({}, R.settings);
+    M.FB_WAIT = 100;
+    RT.WAIT = 300;
+    const pane = () => $('.modal .set-pane[data-pane="experimental"]');
+    const rstatus = () => ($('.modal .route-status') || {}).textContent || '';
+    const sels = () => $$('.modal .route-sel');
+    const values = () => sels().map(x => +x.value);
+    const presetBtn = id => $(`.modal .route-presets [data-preset="${id}"]`);
+    const applyBtn = () => $('.modal .route-apply'), revertBtn = () => $('.modal .route-revert');
+    const controls = () => [...sels(), ...$$('.modal .route-presets .btn'), revertBtn(), applyBtn()];
+    const changed = () => $$('.modal .route-ch.changed');
+    const check = async (fb, ms = 250) => { fakeBridge = fb; $('.modal .route-check').click(); await sleep(ms); };
+    // an unasked status from the S-4: 112, then 111
+    const sayRoute = (state, missing = 0) => {
+      if (fakeBridge) Object.assign(fakeBridge, { route: state, missing });
+      inject(0xBD, 112, missing);
+      inject(0xBD, 111, state);
+    };
+    const toast = () => $('#toast').textContent;
+    const zeros = n => Array(n || 20).fill(0);
+    // the hello the S-4 sends, as the separate MIDI messages it is (the fake sends it all at once)
+    const helloParts = () => {
+      const fb = fakeBridge;
+      return [[0xBD, 106, 2], [0xBD, 107, fb.mem], [0xBD, 108, fb.thresh], ...(fb.routeTable || zeros()).flatMap((v, i) => [[0xBD, 113, i], [0xBD, 114, v]]),
+        [0xBD, 112, fb.missing || 0], [0xBD, 111, fb.launcher ? 2 : fb.routeOff ? 1 : fb.route == null ? 3 : fb.route]];
+    };
+    // a couple of rendering frames (where a disabled element loses its focus)
+    const frames = () => Promise.race([new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))), sleep(200)]);
+    const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const choose = (i, v) => { const x = sels()[i]; x.value = String(v); x.dispatchEvent(new Event('change')); };
+    const TRACKS = [4, 5, 6, 7, 8, 9, 10, 11, 2, 3];
+    // the protocol's example: Tracks first, with the ins factory
+    const BURST = ('BD 03 0A, BD 09 04, BD 03 0B, BD 09 05, BD 03 0C, BD 09 06, BD 03 0D, BD 09 07, BD 03 0E, BD 09 08, BD 03 0F, BD 09 09, '
+      + 'BD 03 10, BD 09 0A, BD 03 11, BD 09 0B, BD 03 12, BD 09 02, BD 03 13, BD 09 03, BD 03 14, BD 09 00, BD 03 15, BD 09 00, BD 03 16, BD 09 00, '
+      + 'BD 03 17, BD 09 00, BD 03 18, BD 09 00, BD 03 19, BD 09 00, BD 03 1A, BD 09 00, BD 03 1B, BD 09 00, BD 03 1C, BD 09 00, BD 03 1D, BD 09 00, '
+      + 'BD 03 04, BD 09 01').toLowerCase().split(', ');
+    const WARN = 'The Launcher\'s own Audio Routing service is running on the S-4, so s4tools\' routing changes nothing there. Its routing can also change what s4tools records and where Play on the S-4 lands. To use s4tools\' routing, turn that service off: remove the Audio Routing app in the Launcher\'s menu (MOD + HEXAGON on it), or stop it over SSH with /etc/init.d/S29zaudio-routing stop (until the S-4 restarts). s4tools notices within a few seconds. Either way, the connections that service made stay until the S-4 restarts, so after removing the app, save and restart the S-4 (the guide says more).';
+    try {
+      S4.settings.open('experimental');
+      const tabs = $$('.modal .set-tab');
+      ok(tabs.length === 6 && tabs[3].dataset.tab === 'monitor' && tabs[4].dataset.tab === 'experimental' && tabs[4].textContent === 'Experimental' && tabs[5].dataset.tab === 'about',
+        'Settings has Experimental, after the MIDI monitor and before About', tabs.map(t => t.dataset.tab));
+      ok(pane() && !pane().hidden && $('.modal .set-tab.on').dataset.tab === 'experimental', 'it opens there');
+      const titles = () => $$('.set-row .mo-title', pane()).map(x => x.textContent);
+      ok(titles()[0] === 'Audio routing' && titles()[titles().length - 1] === 'Credit', 'Audio routing first, the credit last', titles());
+      const credit = $$('.set-row', pane()).find(r => $('.mo-title', r).textContent === 'Credit');
+      ok(credit && credit.textContent.includes('Ported from Audio Routing in s4launcher by desolationjones (MIT License).'), 'the credit names s4launcher and desolationjones', credit && credit.textContent);
+      const cl = credit && $('a.btn', credit);
+      ok(cl && cl.getAttribute('href') === 'https://github.com/desolationjones/s4launcher' && cl.textContent === 's4launcher' && cl.target === '_blank' && /noopener/.test(cl.rel),
+        'and links s4launcher', cl && cl.outerHTML);
+      ok($$('a', pane()).some(x => x.getAttribute('href') === 'docs/guide.html#audio-routing' && x.textContent === 'Guide' && x.target === '_blank'), 'Guide links the guide\'s Audio routing');
+      ok($$('a', pane()).every(x => x.classList.contains('btn')), 'its links are buttons, not bare links');
+      ok(/^### Audio routing$/m.test(await (await fetch('docs/GUIDE.md', { cache: 'no-store' })).text()), 'the guide has the Audio routing section Settings links to');
+
+      // a stock S-4: it says what it needs, and nothing goes out
+      await check(null);
+      ok(rstatus().startsWith('No answer: the S-4 doesn\'t run MIDI feedback') && rstatus().includes('MIDI feedback 1.2.0'), 'a stock S-4: it needs MIDI feedback 1.2.0', rstatus());
+      ok(!$('.route-sel', pane()) && !$('.route-apply', pane()) && !$('.route-presets', pane()) && $('.route-warn', pane()).hidden, 'and offers no table');
+      take();
+      ok(M.routeApply(zeros()) === false && RT.apply(zeros()) === false && !RT.applying && !take().some(x => x.startsWith('bd')), 'and sends the S-4 nothing');
+      // MIDI feedback 1.1.0 (hello 1), and 1.0.x (no hello)
+      await check({ mem: 3, thresh: 2, version: 1 });
+      ok(M.fb.status === 'on' && M.fb.version === 1 && M.fb.route === null && rstatus().startsWith('The S-4 runs an older MIDI feedback') && rstatus().includes('MIDI feedback 1.2.0'),
+        'an older MIDI feedback: it needs 1.2.0', rstatus());
+      ok(!sels().length && !/Audio routing/.test($('.modal .fb-status').textContent), 'no table, and MIDI ports doesn\'t mention it');
+      take();
+      ok(M.routeApply(zeros()) === false && !take().some(x => x.startsWith('bd')), 'and nothing goes out');
+      await check({ mem: 3, thresh: 2, hello: false });
+      ok(M.fb.status === 'old' && rstatus().startsWith('The S-4 runs an older MIDI feedback') && !sels().length, 'MIDI feedback 1.0.x: the same', rstatus());
+
+      // MIDI feedback 1.2.0, factory
+      await check({ mem: 3, thresh: 2, version: 2 });
+      ok(M.fb.version === 2 && M.fb.route === 3 && eq(M.fb.routeTable, zeros()), 'MIDI feedback 1.2.0 reports its routing: factory', M.fb);
+      ok(sels().length === 20 && sels().every((x, i) => x.options.length === (i < 10 ? 22 : 20)), 'a picker per channel: 22 sources for a USB out, 20 destinations for a USB in',
+        sels().map(x => x.options.length));
+      const first = i => sels()[i].options[0].textContent;
+      ok(first(0) === 'Factory: Main L' && first(2) === 'Factory: T1 L' && first(10) === 'Factory: T1 USB in L' && first(18) === 'Factory: Main mix L',
+        'Factory names what the S-4 app connects there', [first(0), first(2), first(10), first(18)]);
+      ok(sels()[0].options[1].textContent === 'Silent' && sels()[10].options[1].textContent === 'Nowhere' && sels()[0].options[21].textContent === 'Input R'
+        && sels()[19].options[19].textContent === 'T4 input R', 'Silent, Nowhere, and the lists in order');
+      const groups = i => $$('optgroup', sels()[i]).map(g => g.label);
+      ok(eq(groups(0), ['Main out', 'Tracks, after the mixer', 'Tracks, before the mixer', 'S-4 input']) && eq(groups(19), ['A track\'s USB input', 'Straight into the main mix', 'A track\'s audio input']),
+        'grouped', [groups(0), groups(19)]);
+      ok($$('.route-ch .lbl', pane()).map(x => x.textContent).join() === [...zeros(10).map((_, i) => 'USB out ' + (i + 1)), ...zeros(10).map((_, i) => 'USB in ' + (i + 1))].join(),
+        'USB out 1-10 and USB in 1-10');
+      ok(rstatus().startsWith('Factory: every channel') && values().every(v => v === 0), 'status: Factory', rstatus());
+      ok(applyBtn().disabled && !revertBtn().disabled && !presetBtn('tracks').disabled && sels().every(x => !x.disabled), 'nothing to apply yet; the rest is usable');
+      ok(eq(titles(), ['Audio routing', 'Presets', 'Apply', 'In s4tools', 'Credit']), 'its rows', titles());
+      const desc = $('.mo-desc', $$('.set-row', pane())[0]).textContent;
+      ok(desc.startsWith('Untested:') === U, 'untested, while it is', desc);
+      ok($('.modal .fb-status').textContent.endsWith(' Audio routing is there too' + (U ? ' (untested)' : '') + ': see Experimental.'), 'MIDI ports points to Experimental', $('.modal .fb-status').textContent);
+      take();
+      ok(!M.routeApply([...zeros(10), 20, ...zeros(9)]) && !M.routeApply([22, ...zeros(19)]) && !M.routeApply(zeros(19)) && !take().length,
+        'a table with a value no list has isn\'t sent');
+      ok(M.describe([0xBD, 111, 3]).endsWith('· MIDI feedback') && M.describe([0xBD, 115, 1]).endsWith('· MIDI feedback') && !M.describe([0xBD, 116, 1]).endsWith('· MIDI feedback'),
+        'the monitor names the routing\'s messages');
+
+      // Tracks first, applied
+      presetBtn('tracks').click();
+      ok(eq(values().slice(0, 10), TRACKS) && values().slice(10).every(v => v === 0), 'Tracks first: T1-T4 on USB out 1-8, the main out on 9-10; the ins left', values());
+      ok(changed().length === 10 && changed().every(x => +$('.route-sel', x).dataset.ch < 10) && !applyBtn().disabled, 'the outs show as changed, and Apply is on');
+      take();
+      applyBtn().click();
+      const burst = take().filter(x => x.startsWith('bd'));
+      ok(eq(burst, BURST), 'Apply sends the whole table, then the apply (the protocol\'s example)', burst);
+      ok(rstatus() === 'Applying…' && controls().every(x => x.disabled), 'Applying…, and the controls wait', rstatus());
+      await sleep(80);
+      ok(toast() === 'Audio routing applied on the S-4. It stays after a restart.' && !$('#toast').classList.contains('err'), 'the S-4 answers: applied', toast());
+      ok(eq(M.fb.routeTable, [...TRACKS, ...zeros(10)]) && M.fb.route === 4 && fakeBridge.applies === 1, 'and reports the table', M.fb.routeTable);
+      ok(rstatus() === 'Applied: the S-4 keeps this routing, also after a restart.' && !changed().length && applyBtn().disabled && !sels()[0].disabled, 'Applied: nothing left to apply', rstatus());
+
+      // the states it reports
+      sayRoute(4, 3);
+      ok(rstatus().startsWith('Applied. 3 channels are waiting to connect on the S-4: ') && rstatus().endsWith(' The S-4 connects them as soon as it can.'), '3 channels waiting', rstatus());
+      sayRoute(4, 1);
+      ok(rstatus().startsWith('Applied. 1 channel is waiting to connect on the S-4: ') && rstatus().endsWith(' The S-4 connects it as soon as it can.'), '1 channel waiting', rstatus());
+      sayRoute(5);
+      ok(rstatus() === 'Starting on the S-4: the routing is put in place as soon as its audio system (JACK) answers.' && !sels()[0].disabled, 'starting, or waiting for JACK', rstatus());
+      sayRoute(6);
+      ok(rstatus().startsWith('Paused for 5 seconds') && !sels()[0].disabled, 'paused', rstatus());
+      sayRoute(9);
+      ok(rstatus() === 'The S-4 reports a routing state this page doesn\'t know (9). Reload the page.' && sels()[0].disabled, 'a state it doesn\'t know', rstatus());
+      sayRoute(4, 0);
+
+      // the Launcher's own Audio Routing service: nothing applies, and the warning says how to turn it off
+      fakeBridge.launcher = true;
+      sayRoute(2);
+      const warn = $('.route-warn', pane());
+      ok(!warn.hidden && warn.offsetParent && warn.textContent === WARN, 'the Launcher\'s service running: the warning says how to turn it off', warn.textContent);
+      ok(warn.previousElementSibling === $$('.set-row', pane())[0], 'right under Audio routing');
+      ok(rstatus().startsWith('Not applied: the Launcher') && controls().every(x => x.disabled), 'nothing can be applied from here', rstatus());
+      ok(RT.apply(RT.preset('main', M.fb.routeTable)), 'an apply sent anyway');
+      await sleep(80);
+      ok(toast().startsWith('The S-4 didn\'t apply the routing: the Launcher\'s own Audio Routing service is running there.') && $('#toast').classList.contains('err')
+        && M.fb.route === 2 && eq(M.fb.routeTable, [...TRACKS, ...zeros(10)]), 'is refused, and the table stays', toast());
+      fakeBridge.launcher = false;
+      sayRoute(4);
+      ok(warn.hidden && rstatus().startsWith('Applied') && controls().filter(x => x !== applyBtn()).every(x => !x.disabled), 'the service gone: the warning goes, the controls are back', rstatus());
+
+      // switched off on the S-4, or not running there
+      fakeBridge.routeOff = true;
+      sayRoute(1);
+      ok(rstatus().includes('/persistent/s4-routing.off') && controls().every(x => x.disabled) && warn.hidden, 'switched off: it names the file, and the controls wait', rstatus());
+      fakeBridge.routeOff = false;
+      // not running with a table that has a rule: its helper stopped, and its connections may still be in place. An
+      // apply starts it again at once, so Factory can put them back
+      sayRoute(0);
+      ok(rstatus() === 'Audio routing on the S-4 has stopped, but its last routing may still be in place. To put back the S-4 app\'s own connections, apply Factory, or create /persistent/s4-routing.off on the S-4. Its log there says why it stopped: /tmp/s4-midi-bridge.log'
+        && RT.stalled() && controls().filter(x => x !== applyBtn()).every(x => !x.disabled) && applyBtn().disabled, 'stopped with a routing set: it says so, and Factory can still be applied', rstatus());
+      ok($('.modal .fb-status').textContent.endsWith(': see Experimental.'), 'MIDI ports still points to Experimental', $('.modal .fb-status').textContent);
+      presetBtn('factory').click();
+      ok(!applyBtn().disabled, 'Factory chosen: Apply is there');
+      revertBtn().click();
+      // not running, factory everywhere: nothing to put back, so nothing to do here
+      const sayBlock = (t, state) => {
+        t.forEach((v, i) => { inject(0xBD, 113, i); inject(0xBD, 114, v); });
+        sayRoute(state);
+      };
+      sayBlock(zeros(), 0);
+      ok(rstatus().startsWith('Audio routing isn\'t running on the S-4') && rstatus().includes('/tmp/s4-midi-bridge.log') && !RT.stalled() && controls().every(x => x.disabled), 'not running: it points to the log', rstatus());
+      sayBlock([...TRACKS, ...zeros(10)], 4);
+      ok(eq(M.fb.routeTable, [...TRACKS, ...zeros(10)]) && rstatus().startsWith('Applied') && !changed().length, 'Tracks first again', M.fb.routeTable);
+
+      // refused: not saved on the S-4; the choice stays, to apply again
+      fakeBridge.applyCode = 13;
+      choose(0, 2);
+      ok(sels()[0].closest('.route-ch').classList.contains('changed') && !applyBtn().disabled, 'a pick shows as changed');
+      applyBtn().click();
+      await sleep(80);
+      ok(toast() === 'The S-4 couldn\'t save the routing, so nothing changed. Its log there: /tmp/s4-midi-bridge.log' && $('#toast').classList.contains('err'), 'not saved: the toast says where to look', toast());
+      ok(!RT.applying && values()[0] === 2 && changed().length === 1 && !applyBtn().disabled, 'and the choice stays', values());
+      delete fakeBridge.applyCode;
+      // no answer
+      fakeBridge.applyAnswer = false;
+      applyBtn().click();
+      ok(RT.applying && rstatus() === 'Applying…', 'no answer yet');
+      await sleep(RT.WAIT + 100);
+      ok(toast() === 'The S-4 didn\'t answer, so the routing may not be applied. Check asks it.' && $('#toast').classList.contains('err') && RT.applying === null && !applyBtn().disabled,
+        'no answer: the toast says so, and Apply is back', toast());
+      fakeBridge.applyAnswer = true;
+      // a second report of the same table doesn't touch the choice; Revert does
+      sayRoute(4);
+      ok(values()[0] === 2 && changed().length === 1, 'a report keeps a choice not applied yet');
+      revertBtn().click();
+      ok(eq(values(), M.fb.routeTable) && !changed().length && applyBtn().disabled, 'Revert: back to what the S-4 has', values());
+      // the routing helper stopped on the S-4, unasked
+      inject(0xBD, 115, 20);
+      sayRoute(5);
+      ok(toast() === 'Audio routing on the S-4 stopped unexpectedly. MIDI feedback starts it again in a moment. Its log there: /tmp/s4-midi-bridge.log' && $('#toast').classList.contains('err'),
+        'the helper stopped: the toast says so', toast());
+      sayRoute(4);
+
+      // a report changes the pane in place: a picker keeps its focus, and Check keeps the pickers
+      const s3 = sels()[3];
+      s3.focus();
+      sayRoute(4, 2);
+      sayRoute(4, 0);
+      ok(sels()[3] === s3 && document.activeElement === s3, 'a report keeps the focus on a picker', document.activeElement && document.activeElement.outerHTML.slice(0, 80));
+      $('.modal .route-check').click();
+      await sleep(250);
+      ok(sels()[3] === s3 && M.fb.route === 4 && eq(values(), M.fb.routeTable), 'Check asks again, and the pickers stay', M.fb.route);
+      // a hello's routing block follows its 106 as separate messages: in between the pane stays as it was, so a
+      // focused picker keeps its focus, and a choice not applied yet (Factory everywhere) outlives it
+      ok(eq(M.fb.routeTable, [...TRACKS, ...zeros(10)]), 'the S-4 keeps Tracks first', M.fb.routeTable);
+      presetBtn('factory').click();
+      ok(values().every(v => v === 0) && changed().length === 10, 'Factory chosen, not applied', values());
+      s3.focus();
+      let [h106, ...hrest] = helloParts();
+      inject(...h106);
+      ok(RT.settling() && !s3.disabled && rstatus().startsWith('Applied'), 'a hello\'s 106: the pane waits for its routing block', rstatus());
+      await frames();
+      hrest.forEach(m => inject(...m));
+      ok(!RT.settling() && M.fb.route === 4 && document.activeElement === s3 && !s3.disabled && sels()[3] === s3, 'the focused picker keeps its focus through a hello',
+        document.activeElement && document.activeElement.outerHTML.slice(0, 80));
+      ok(values().every(v => v === 0) && changed().length === 10 && !applyBtn().disabled, 'and the choice of Factory stays', values());
+      // a routing block that doesn't come within RT.HOLD: the pane says so; Factory everywhere still stays chosen, as
+      // zeros only stand in for the table not reported
+      RT.HOLD = 100;
+      [h106, ...hrest] = helloParts();
+      inject(...h106);
+      await sleep(200);
+      ok(rstatus() === 'The S-4 didn\'t report its routing in full. Check asks again.' && controls().every(x => x.disabled) && values().every(v => v === 0),
+        'no routing block within RT.HOLD: the pane says the report isn\'t whole', rstatus());
+      hrest.forEach(m => inject(...m));
+      ok(values().every(v => v === 0) && changed().length === 10 && !applyBtn().disabled && rstatus().startsWith('Applied'), 'when it comes late, the choice of Factory stays', values());
+      RT.HOLD = times.HOLD;
+      revertBtn().click();
+      ok(eq(values(), [...TRACKS, ...zeros(10)]) && !changed().length, 'Revert: Tracks first again', values());
+
+      // Main first, then Factory everywhere
+      presetBtn('main').click();
+      ok(eq(values().slice(0, 10), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) && values().slice(10).every(v => v === 0), 'Main first: the S-4\'s own layout, kept in place', values());
+      choose(12, 4);
+      presetBtn('factory').click();
+      ok(values().every(v => v === 0) && !applyBtn().disabled, 'Factory: every channel, the ins too', values());
+      applyBtn().click();
+      await sleep(80);
+      ok(M.fb.route === 3 && eq(M.fb.routeTable, zeros()) && rstatus().startsWith('Factory: every channel') && !changed().length, 'Factory applied: back to factory', rstatus());
+
+      // the layout, and readable in every theme: with the warning, and with a changed row
+      fakeBridge.launcher = true;
+      sayRoute(2);
+      ok(overflow().length === 0, 'Audio routing: nothing overflows', overflow());
+      for (const th of THEMES) {
+        S4.theme.set(th);
+        ok(audit(3).length === 0, `${th}: Audio routing readable, with the warning`, audit(3).slice(0, 5));
+      }
+      fakeBridge.launcher = false;
+      sayRoute(3);
+      presetBtn('tracks').click();
+      for (const th of THEMES) {
+        S4.theme.set(th);
+        ok(audit(3).length === 0, `${th}: Audio routing readable, with a choice`, audit(3).slice(0, 5));
+      }
+      S4.theme.set('system');
+      revertBtn().click();
+      key(document, 'Escape');
+      ok(!$('.modal'), 'Settings closes');
+
+      // the recorder names what USB 1/2 carry; Play on and the click on the S-4 warn when the USB inputs moved
+      if (typeof MediaStreamTrackGenerator === 'function') {
+        const gum = navigator.mediaDevices.getUserMedia, toastWas = S4.toast, toasts = [];
+        let timer = 0;
+        navigator.mediaDevices.getUserMedia = async () => {
+          const gen = new MediaStreamTrackGenerator({ kind: 'audio' }), w = gen.writable.getWriter(), t0 = performance.now();
+          let n = 0;
+          clearInterval(timer);
+          timer = setInterval(() => { // silent 10 ms blocks, as many as are due
+            for (const due = Math.floor((performance.now() - t0) / 10); n < due; n++) {
+              w.write(new AudioData({ format: 'f32-planar', sampleRate: 48000, numberOfFrames: 480, numberOfChannels: 2, timestamp: n * 10000, data: new Float32Array(960) })).catch(() => {});
+            }
+          }, 10);
+          return new MediaStream([gen]);
+        };
+        S4.toast = (m, k) => { toasts.push(m); toastWas(m, k); };
+        try {
+          view('live');
+          Object.assign(R.settings, { mode: 'thresh', target: 'pc', listen: 'here', inId: null, click: 'visual' });
+          S4.emit('rec');
+          ok(RT.apply([4, 5, ...zeros(18)]), 'T1 on USB 1/2');
+          await sleep(80);
+          ok(eq(RT.heard(), { l: 'T1 L', r: 'T1 R' }) && M.fb.route === 4, 'heard: T1 L / T1 R', RT.heard());
+          ok($('.rec-status').textContent === 'Not listening. Click the meter to start.' && $('.rec-meter').title.startsWith('What the S-4 sends on USB 1/2: T1 L / T1 R'),
+            'not listening yet; the meter says what it would hear', $('.rec-meter').title);
+          ok(await R.start(), 'listening');
+          ok(toast() === `Audio routing on the S-4${U ? ' (untested)' : ''} sends T1 L / T1 R on USB 1/2, which is what s4tools hears, not the main out.` && !$('#toast').classList.contains('err'),
+            'listening says what it hears', toast());
+          ok($('.rec-status').textContent === `Hearing T1 L / T1 R, not the main out (audio routing on the S-4${U ? ', untested' : ''})`, 'the bar says it too', $('.rec-status').textContent);
+          ok($('.rec-meter').title.startsWith('What the S-4 sends on USB 1/2: T1 L / T1 R, set by audio routing on the S-4') && $('.rec-pc').title.includes('(T1 L / T1 R, set by audio routing on the S-4)'),
+            'and the meter and Record to PC', [$('.rec-meter').title, $('.rec-pc').title]);
+          const [r106, ...rrest] = helloParts();
+          inject(...r106);
+          ok($('.rec-status').textContent.startsWith('Hearing T1 L / T1 R') && $('.rec-meter').title.startsWith('What the S-4 sends on USB 1/2: T1 L / T1 R'),
+            'a hello\'s 106 doesn\'t flicker the bar', $('.rec-status').textContent);
+          rrest.forEach(m => inject(...m));
+          ok($('.rec-status').textContent.startsWith('Hearing T1 L / T1 R') && M.fb.route === 4, 'nor its routing block', $('.rec-status').textContent);
+          // another input than the S-4 (Listen to): the S-4's routing says nothing about what it hears
+          R.stop();
+          const enumWas = navigator.mediaDevices.enumerateDevices;
+          navigator.mediaDevices.enumerateDevices = async () => [...(await enumWas.call(navigator.mediaDevices)), { kind: 'audioinput', deviceId: 'fake-line', label: 'Line In (fake)', groupId: '' }];
+          R.settings.inId = 'fake-line';
+          toasts.length = 0;
+          try {
+            ok(await R.start() && R.device === 'Line In (fake)' && !R.inS4, 'listening to another input', R.device);
+            ok(!toasts.some(m => m.startsWith('Audio routing')) && $('.rec-status').textContent === 'Line In (fake)' && $('.rec-meter').title.startsWith('The S-4\'s main out')
+              && !$('.rec-pc').title.includes('audio routing'), 'another input: no word of the S-4\'s routing', [toasts, $('.rec-status').textContent]);
+          } finally {
+            R.stop();
+            navigator.mediaDevices.enumerateDevices = enumWas;
+            R.settings.inId = null;
+          }
+          ok(await R.start() && R.inS4 && $('.rec-status').textContent.startsWith('Hearing T1 L / T1 R'), 'the S-4 again: it names the routing', $('.rec-status').textContent);
+          await R.toggleRec();
+          ok($('.rec-status').textContent.startsWith('Recording T1 L / T1 R here · '), 'a take names it', $('.rec-status').textContent);
+          await sleep(150);
+          await R.toggleRec();
+          const d = downloads.pop();
+          ok(d && /\.wav$/.test(d.name), 'and is saved as usual', d && d.name);
+          ok(RT.apply([1, 3, ...zeros(18)]), 'silence and Main R on USB 1/2');
+          await sleep(80);
+          ok(eq(RT.heard(), { l: 'silence', r: 'Main R' }) && $('.rec-status').textContent.startsWith('Hearing silence / Main R'), 'a silent side is named so', RT.heard());
+          ok(RT.apply([2, 0, ...zeros(18)]), 'the main out, named');
+          await sleep(80);
+          ok(RT.heard() === null && M.fb.route === 4, 'the main out on USB 1/2: nothing to say', RT.heard());
+          ok(RT.apply(zeros()), 'Factory');
+          await sleep(80);
+          ok(RT.heard() === null && $('.rec-status').textContent === R.device && $('.rec-meter').title.startsWith('The S-4\'s main out'), 'Factory: back to the main out', $('.rec-status').textContent);
+          R.stop();
+
+          // Play on the S-4 and the pre-click's click on the S-4
+          ok(!RT.inMoved(), 'Factory: the USB inputs where the S-4 app connects them');
+          RT.apply([...zeros(10), 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+          await sleep(80);
+          ok(M.fb.route === 4 && !RT.inMoved(), 'the same, set by hand: not moved');
+          RT.apply([...zeros(10), 4, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+          await sleep(80);
+          ok(RT.inMoved(), 'USB in 1 to T2: moved');
+          toasts.length = 0;
+          if (S4.hw.mode === 'here') {
+            await Promise.race([S4.hw.start('tracks').catch(() => {}), sleep(2000)]);
+            ok(toasts.some(m => m.startsWith(`Audio routing on the S-4${U ? ' (untested)' : ''} has moved some of its USB inputs, so Play on the S-4 may not land where it expects.`)),
+              'Play on the S-4 warns', toasts);
+            if (S4.hw.mode !== 'here') await S4.hw.stop();
+          }
+          Object.assign(R.settings, { mode: 'count', target: 'pc', click: 's4' });
+          S4.state.playing = false;
+          toasts.length = 0;
+          await R.toggleCount();
+          await R.toggleCount();
+          ok(toasts[0] === `Audio routing on the S-4${U ? ' (untested)' : ''} has moved some of its USB inputs, so the click on the S-4 may not reach its main out.`, 'and so does the click on the S-4', toasts);
+          R.stop();
+          RT.apply(zeros());
+          await sleep(80);
+          ok(!RT.inMoved() && M.fb.route === 3, 'Factory again');
+        } finally {
+          S4.toast = toastWas;
+          R.stop();
+          clearInterval(timer);
+          navigator.mediaDevices.getUserMedia = gum;
+        }
+      } else T.notes['audio routing'] = 'no MediaStreamTrackGenerator: the recorder part skipped';
+    } finally {
+      if (RT.applying) clearTimeout(RT.applying.timer);
+      RT.applying = null;
+      fakeBridge = null;
+      Object.assign(M.fb, { status: 'unknown', version: 0, mem: null, thresh: null, target: null, route: null, routeMissing: null, routeTable: null });
+      S4.emit('s4-feedback');
+      S4.emit('s4-route');
+      Object.assign(M, { FB_WAIT: times.FB_WAIT });
+      RT.WAIT = times.WAIT;
+      RT.HOLD = times.HOLD;
+      S4.theme.set('system');
+      S4.closeMenu();
+      for (let k = 0; k < 3 && $('.modal'); k++) key(document, 'Escape');
+      S4.store.set('settingsTab', 'ports');
+      Object.assign(R.settings, wasRec);
+      S4.store.set('rec', R.settings);
+      S4.emit('rec');
+      await sleep(50);
+      take();
+    }
+    ok(M.fb.route === null && M.fb.routeTable === null && !RT.applying && !RT.heard() && !$('.modal') && S4.store.get('settingsTab') === 'ports', 'put back');
   });
 
   // a phone's width, in a frame of the page (no MIDI in it): it opens on a short page about s4tools, the header

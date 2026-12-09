@@ -10,6 +10,7 @@
 // straight to the master. While Live plays on it, the stream to the S-4 never stops: between sounds it carries
 // silence, and stopping fades out and keeps sending silence for a moment first. (With no stream the S-4 keeps
 // replaying the last 1024 samples it received, which is heard as a 47 Hz buzz on a track in BYPASS.)
+// Audio routing on the S-4 (js/routing.js, untested there) can move its USB inputs: starting then warns, nothing remaps.
 (function (S4) {
   const A = S4.audio;
   const HW = S4.hw = {
@@ -80,6 +81,7 @@
   // ---------- on the S-4 / off ----------
   HW.start = async function (mode = 'tracks') {
     if (HW.mode !== 'here') return;
+    if (S4.route && S4.route.inMoved()) S4.toast(`Audio routing on the S-4${S4.midi.ROUTE_UNTESTED ? ' (untested)' : ''} has moved some of its USB inputs, so Play on the S-4 may not land where it expects. Test shows where it lands.`, 'err');
     const opts = { latencyHint: 'interactive', sampleRate: 48000 };
     if (HW.settings.s4Id && HW.settings.s4Id !== 'default') opts.sinkId = HW.settings.s4Id;
     let ctx;
