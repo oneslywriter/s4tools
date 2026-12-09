@@ -18,7 +18,7 @@ s4tools' recorder can arm it through [MIDI feedback](../midi-bridge/README.md), 
 
 **Built 2026-12-08, untested on the S-4.** The program was tested on the S-4 on 2026-12-06 (below). Arming it from s4tools hasn't run on an S-4 yet. MIDI feedback's side, and the C build's changes since the test (the three options below, its output flushed line by line, and the early exit when its parent has gone), have run only on a computer, against stand-ins ([Tests on a computer](#tests-on-a-computer)). Like everything that runs on the S-4 itself, it is unofficial and unsupported: Torso doesn't make or support it.
 
-With this folder installed as a Launcher package (`s4-thresh`) and [MIDI feedback](../midi-bridge/README.md) 1.1.0 running, s4tools' recorder offers **Listen for sound › On the S-4, at its inputs** in Threshold mode. Arm there, and the S-4 listens at its own inputs and presses REC itself.
+With this folder installed as a Launcher package (`s4-thresh`) and [MIDI feedback](../midi-bridge/README.md) 1.1.0 or later running, s4tools' recorder offers **Listen for sound › On the S-4, at its inputs** in Threshold mode. Arm there, and the S-4 listens at its own inputs and presses REC itself.
 
 **What runs, and when.** Nothing, until s4tools arms it: there is no boot script and no service of its own. The arm reaches MIDI feedback as CCs on channel 14 ([the protocol](../midi-bridge/README.md#talking-to-s4tools-channel-14)), and MIDI feedback starts one s4-thresh for one take, for example:
 

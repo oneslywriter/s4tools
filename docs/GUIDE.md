@@ -123,7 +123,7 @@ Three switches at the bottom:
 
 ## 4. Recording
 
-The bar at the bottom of Live listens to the **S-4's main out**. Chrome only hands a page the main pair of the S-4's ten USB channels, so a single track is recorded by soloing it.
+The bar at the bottom of Live listens to the **S-4's main out**. With [audio routing](#audio-routing) on the S-4 (untested), it hears whatever USB out 1/2 carry, and the bar says so when that isn't the main out. Chrome only hands a page the main pair of the S-4's ten USB channels, so a single track is recorded by soloing it.
 
 Click the meter to start listening (the browser asks for the microphone the first time). The arrow beside it chooses another input.
 
@@ -258,6 +258,8 @@ Nothing from the S-4? While the preview plays on it, **Test** in the menu beeps 
 
 **On a Mac or Linux, run Test before you rely on it.** [Torso's USB audio table](https://docs.torsoelectronics.com/s4/miscellaneous/usb-audio-interface) gives two orders. What the S-4 sends to the computer: the main out on 1/2, T1 on 3/4 … T4 on 9/10. What it takes from the computer, which is what Play on the S-4 uses: T1 on 1/2 … T4 on 7/8, the main out on 9/10. s4tools measured that second order on Windows and uses it there. On a Mac or Linux it assumes the S-4's own numbering instead (the main out on 1/2, T1 on 3/4 … T4 on 9/10), which nobody has measured there and which Torso's table makes unlikely. If the beeps land one track off, choose **T1 = 1/2 … T4 = 7/8, master 9/10**. The pre-click's click on the S-4 uses the same setting, so choosing the order here sets it for both.
 
+If [audio routing](#audio-routing) on the S-4 (untested) moves its USB inputs, Play on and the click on the S-4 may land elsewhere; s4tools says so when they start.
+
 Keep your speakers, not the S-4, as the computer's default output: system sounds would go to the S-4 too, and a sound that stops abruptly can leave it buzzing on track 1.
 
 ---
@@ -359,6 +361,7 @@ The sliders button at the top right. The categories down the left side each open
 | **Scenes and transport** | **Scene channel**: the channel for program changes (16 unless you changed it on the S-4). **Start / stop**: note C0 on channel 16 (the default), or MIDI start / stop. **Follow the project**: picking a scene in Live shows its values from the Build project. **Resend**: sends every value in Live to the S-4. |
 | **Theme** | s4tools is drawn like the S-4's display. The four tracks are told apart by the shapes of the S-4's track keys: triangle, square, hexagon and circle. **Colours:** Black and White (the S-4's screen and its white theme), Paper (light), Night (dark), Mono and Chalk (shades of grey), Slate and Meadow. System picks Black or White to match your computer. |
 | **MIDI monitor** | What went out and came in, newest first. |
+| **Experimental** | **Audio routing** (untested on the S-4): which S-4 signal each USB channel carries, through [MIDI feedback](#midi-feedback) on the S-4. Usable once the S-4 answers with MIDI feedback 1.2.0. See [Audio routing](#audio-routing). |
 | **About** | What s4tools is, that it is unofficial and comes without warranty, the version this page runs, and links to the guide, the license, the source, the issue tracker and Ko-fi. The s4tools name at the top left opens it too. |
 
 **Keys:** **Space** starts and stops the S-4 in Live and the preview in Build. In Live, **L** toggles Learn and **1–4** pick a track. **Esc** ends Learn and closes menus and windows.
@@ -415,7 +418,7 @@ Torso Electronics doesn't support s4tools, so Torso's support can't help with it
 - **Read the S-4's knobs**, unless the S-4 has [MIDI feedback](#midi-feedback). A stock S-4 sends nothing when they turn, so Live shows what was sent, or the Build project's values with Follow the project on.
 - **Follow MAIN.** An S-4 project doesn't store it, so it stays where Live last set it.
 - **Change devices, modulator types or routings over MIDI**, or truly bypass a device. Build writes all of these into the project file instead.
-- **Record a single track.** Chrome passes on only the main pair of the S-4's USB channels.
+- **Record a single track.** Chrome passes on only the main pair of the S-4's USB channels. [Audio routing](#audio-routing) on the S-4 (untested) can put a track on that pair instead.
 - **Catch the very start on the S-4.** A take on the S-4 started by sound begins about 45 ms late; record to the PC to keep everything, or, for T1-T4, use [threshold REC on the S-4](#threshold-rec-on-the-s-4) (untested).
 - **Sound exactly like the S-4 in the browser.** The preview leaves out the effects, sends and modulators. Playing on the S-4's tracks adds the effects (sent over MIDI); sends and modulators need the export.
 - **Keep your work outside this browser** unless you back it up.
@@ -444,9 +447,9 @@ With MIDI feedback, the S-4 sends out what changes on it, so everything connecte
 
 It covers the devices' knobs and the mixer. Modulators, the Perform macros, MAIN and some rate and time knobs aren't covered yet. **Settings › MIDI ports › MIDI feedback** says whether the S-4 answers with it, and **Check** asks again.
 
-A knob turned on the S-4 (track 1's level) and a controller on the MIDI jacks were tested with an earlier version (2026-11-30). The current version, 1.1.0, which answers Settings' Check and arms threshold REC, hasn't run on an S-4 yet.
+A knob turned on the S-4 (track 1's level) and a controller on the MIDI jacks were tested with an earlier version (2026-11-30). The current version, 1.2.0, which answers Settings' Check, arms threshold REC and also keeps the [audio routing](#audio-routing), hasn't run on an S-4 yet.
 
-**What it changes.** A service starts with the S-4 and sits between the S-4 app and its two MIDI ports, USB and the MIDI jacks. What comes in still reaches the app, apart from the few messages s4tools uses to talk to the service (on channel 14). It also sends CCs out of the MIDI jacks: what the computer sends, the S-4's own knob changes, and every value at start-up and after a project load. A synth on the MIDI out that listens on channels 1-4 or 16 gets them too. It reads the app's knob values from its memory without changing them. Installing or removing it restarts the S-4 app, which loses an unsaved project, so save first. To turn it off, remove it in the Launcher (**s4tools MIDI feedback**, or **s4tools MIDI bridge** for an older version), or switch it off without removing it ([its README](https://github.com/oneslywriter/s4tools/blob/main/device/midi-bridge/README.md#turn-off-or-remove) says how). Threshold REC on the S-4 stops with it. Setup: [device/midi-bridge](https://github.com/oneslywriter/s4tools/blob/main/device/midi-bridge/README.md).
+**What it changes.** A service starts with the S-4 and sits between the S-4 app and its two MIDI ports, USB and the MIDI jacks. What comes in still reaches the app, apart from the few messages s4tools uses to talk to the service (on channel 14). It also sends CCs out of the MIDI jacks: what the computer sends, the S-4's own knob changes, and every value at start-up and after a project load. A synth on the MIDI out that listens on channels 1-4 or 16 gets them too. It reads the app's knob values from its memory without changing them. Once you apply an [audio routing](#audio-routing) (untested), it also changes the connections of the USB audio channels you set. Installing or removing it restarts the S-4 app, which loses an unsaved project, so save first. To turn it off, remove it in the Launcher (**s4tools MIDI feedback**, or **s4tools MIDI bridge** for an older version), or switch it off without removing it ([its README](https://github.com/oneslywriter/s4tools/blob/main/device/midi-bridge/README.md#turn-off-or-remove) says how). Threshold REC on the S-4 stops with it. Setup: [device/midi-bridge](https://github.com/oneslywriter/s4tools/blob/main/device/midi-bridge/README.md).
 
 ### Threshold REC on the S-4
 
@@ -475,6 +478,34 @@ It needs MIDI feedback. Once the S-4 reports it, the recorder offers it:
 - It can't see the S-4's REC. If a take stops on the S-4 (by hand, or an empty TAPE filling at 30 seconds), the next REC it sends starts a new take: stop that one on the S-4.
 
 To turn it off, remove it in the Launcher (**s4tools threshold REC**), or switch it off without removing it ([its README](https://github.com/oneslywriter/s4tools/blob/main/device/thresh/README.md#turn-off-or-remove) says how). Setup: [device/thresh](https://github.com/oneslywriter/s4tools/blob/main/device/thresh/README.md#armed-from-s4tools-untested-on-the-s-4).
+
+### Audio routing
+
+**Untested on the S-4.** It hasn't run on an S-4 yet.
+
+Audio routing is ported from Audio Routing in [s4launcher](https://github.com/desolationjones/s4launcher) by desolationjones (MIT License).
+
+The S-4 has ten USB audio channels each way. Audio routing chooses which signal each channel to the computer carries: the main out, one side of a track (after or before the mixer), the S-4's input, or silence. It also chooses where each channel from the computer goes in the S-4: a track's USB input, a track's audio input, straight into the main mix, or nowhere. A channel left on **Factory** stays as the S-4 app connects it. With **Tracks first**, for example, a program on the computer that records all ten channels gets each track on its own pair.
+
+It needs [MIDI feedback](#midi-feedback) 1.2.0 on the S-4. In s4tools, open **Settings › Experimental › Audio routing**. **Check** asks the S-4. Until the S-4 answers with 1.2.0, the page says what it needs and sends nothing.
+
+1. Pick a preset, or choose a signal for each channel:
+   - **Tracks first:** T1-T4 on USB out 1-8, the main out on 9-10.
+   - **Main first:** the S-4's own layout (the main out on 1/2, T1-T4 on 3-10), kept in place.
+   - **Factory:** every channel back to how the S-4 app connects it, both ways.
+2. Tracks first and Main first set only the USB outs. A channel you have changed is marked, and **Revert** goes back to what the S-4 has.
+3. Press **Apply**. The S-4 saves the table and keeps it from then on: when the S-4 app reconnects its audio, and after a restart. The page shows what the S-4 reports, such as applied, or still starting on the S-4.
+
+**The Launcher's own Audio Routing.** The Launcher has an Audio Routing app of its own, which this is ported from. While its service runs on the S-4, s4tools' routing changes nothing there, and Settings says so. To use s4tools' routing, turn that service off: remove the Audio Routing app in the Launcher's menu (MOD + HEXAGON on it), or stop its service over SSH with `/etc/init.d/S29zaudio-routing stop`, which lasts until the S-4 restarts. s4tools notices within a few seconds, with nothing to reinstall. Stopping the service or removing the app doesn't undo the connections it made, though: until the S-4 restarts, a channel s4tools leaves on **Factory** can still carry the Launcher's routing, and s4tools doesn't know it. So after removing the app, save, then switch the S-4 off and on before you use s4tools' routing. If you stopped it over SSH, a restart starts it again, so instead give each channel the Launcher changed a choice other than Factory in s4tools (**Main first** does that for every USB out).
+
+**What it means for s4tools.** s4tools doesn't follow the routing:
+
+- The [recorder](#4-recording) hears USB out 1/2. That is the main out unless a routing moves it, and the bar then names what it hears.
+- [Play on the S-4](#7-hearing-it-on-the-s-4) and the pre-click's click on the S-4 send to the USB inputs as the S-4 connects them by default. When a routing has moved a USB input, each says so when it starts.
+
+**What it changes, and turning it off.** It changes only the connections of the USB channels you set. **Factory** puts back the S-4 app's own connections for the channels s4tools set, and nothing runs for it on the S-4 then. `/persistent/s4-routing.off` switches it off without a reboot, and the S-4 app's own connections come back within seconds. Removing MIDI feedback puts them back too. If audio routing stops unexpectedly on the S-4, the page says so, and the last routing may still be in place until MIDI feedback starts it again: **Factory** and **Apply**, or the off file, put back the S-4 app's own connections then too. MIDI feedback's README, through the setup link under [MIDI feedback](#midi-feedback), has the details.
+
+**Not included:** the Launcher's USB audio click fix, its better interface audio, keeping the S-4's sound cards first, and its routing slots.
 
 ---
 
