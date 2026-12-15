@@ -10,3 +10,8 @@ device/user-plugins/clap/clapcheck
 device/thresh/s4-thresh
 # built from device/panel-shim/s4shim.c
 device/panel-shim/s4shim.so
+# built by device/user-plugins/clap/build_clap.py --test
+device/user-plugins/clap/convtest
+device/user-plugins/clap/convtest.exe
+# built by device/user-plugins/clap/build_clap.py --clap-reverbs, to compare with the pack's Pd form
+device/user-plugins/S4T_IR*_CLAP.torsoplugin/

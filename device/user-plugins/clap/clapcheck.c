@@ -1,12 +1,15 @@
 /* clapcheck: run a CLAP plugin offline on the S-4, without touching the app, as pdtest.py does for Pd patches.
  *
- *     clapcheck PLUGIN.clap [--seconds S] [--set ID=VALUE[@T]] [--tempo BPM] [--input chord|silence]
+ *     clapcheck PLUGIN.clap [--seconds S] [--set ID=VALUE[@T]] [--tempo BPM] [--input chord|silence|burst]
+ *                           [--block N]
  *
  * Loads the plugin the way a host does (clap_entry, factory, first plugin, init, activate at 48 kHz with
- * 256-frame blocks, the S-4's JACK period), lists its parameters, then plays a test chord through it in stereo
- * with a transport that plays at --tempo. Prints per channel per half second the output's peak, RMS and f~ (its
- * RMS frequency), and at the end how much of one core the plugin took. Exit code 1 if loading fails or the
- * output isn't finite. Build with build_clap.py.
+ * N-frame blocks: 256 by default, the S-4's JACK period; the app calls its plugins with 128), lists its parameters,
+ * then plays a test chord through it in stereo with a transport that plays at --tempo. --input burst plays a 10 ms
+ * noise burst at the start and then silence, to hear a reverb's tail. Prints per channel per half second the
+ * output's peak, RMS and f~ (its RMS frequency) and the half second's slowest call; at the end how long activate
+ * took, how much of one core the plugin took (its thread's CPU time), and its slowest call against the block's
+ * length. Exit code 1 if loading fails or the output isn't finite. Build with build_clap.py.
  */
 #include <clap/clap.h>
 #include <dlfcn.h>
@@ -17,7 +20,7 @@
 #include <time.h>
 
 #define SR 48000
-#define BLOCK 256
+#define MAXBLOCK 4096
 #define MAXEV 64
 
 static void host_log(const clap_host_t *h, clap_log_severity sev, const char *msg) {
@@ -55,13 +58,20 @@ static double now(void) {
     return ts.tv_sec + ts.tv_nsec * 1e-9;
 }
 
+static double cpu_now(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+    return ts.tv_sec + ts.tv_nsec * 1e-9;
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) {
-        fprintf(stderr, "usage: clapcheck PLUGIN.clap [--seconds S] [--set ID=V[@T]] [--tempo BPM] [--input chord|silence]\n");
+        fprintf(stderr, "usage: clapcheck PLUGIN.clap [--seconds S] [--set ID=V[@T]] [--tempo BPM] "
+                        "[--input chord|silence|burst] [--block N]\n");
         return 2;
     }
     double seconds = 2, tempo = 120;
-    int silence = 0;
+    int silence = 0, burst = 0, BLOCK = 256;
     set_t sets[32];
     int nsets = 0;
     for (int i = 2; i < argc; i++) {
@@ -69,8 +79,15 @@ int main(int argc, char **argv) {
             seconds = atof(argv[++i]);
         else if (!strcmp(argv[i], "--tempo") && i + 1 < argc)
             tempo = atof(argv[++i]);
-        else if (!strcmp(argv[i], "--input") && i + 1 < argc)
-            silence = !strcmp(argv[++i], "silence");
+        else if (!strcmp(argv[i], "--input") && i + 1 < argc) {
+            i++;
+            silence = !strcmp(argv[i], "silence");
+            burst = !strcmp(argv[i], "burst");
+        } else if (!strcmp(argv[i], "--block") && i + 1 < argc) {
+            BLOCK = atoi(argv[++i]);
+            if (BLOCK < 1 || BLOCK > MAXBLOCK)
+                BLOCK = 256;
+        }
         else if (!strcmp(argv[i], "--set") && i + 1 < argc && nsets < 32) {
             const char *s = argv[++i];
             sets[nsets].id = (uint32_t)atoi(s);
@@ -120,12 +137,14 @@ int main(int argc, char **argv) {
                 ports->get(pl, i, is_in, &info);
                 printf("   %s port %u: %s, %u channels\n", is_in ? "in" : "out", i, info.name, info.channel_count);
             }
+    const double ta = now();
     if (!pl->activate(pl, SR, 1, BLOCK) || !pl->start_processing(pl)) {
         printf("FAILED: activate\n");
         return 1;
     }
+    const double act_ms = (now() - ta) * 1000;
 
-    static float inL[BLOCK], inR[BLOCK], outL[BLOCK], outR[BLOCK];
+    static float inL[MAXBLOCK], inR[MAXBLOCK], outL[MAXBLOCK], outR[MAXBLOCK];
     float *ins[2] = {inL, inR}, *outs[2] = {outL, outR};
     clap_audio_buffer_t ain = {ins, NULL, 2, 0, 0}, aout = {outs, NULL, 2, 0, 0};
     evlist_t evs = {{0}, 0};
@@ -140,13 +159,14 @@ int main(int argc, char **argv) {
     tr.tempo = tempo;
     tr.tsig_num = tr.tsig_denom = 4;
 
-    const int half = SR / 2 / BLOCK; /* blocks per half second (93, about 0.496 s) */
+    const int half = SR / 2 / BLOCK; /* blocks per half second (93 of 256 frames, about 0.496 s) */
     const int rows = (int)(seconds * 2);
-    double busy = 0, t0 = 0;
+    double busy = 0, cpu = 0, slowest = 0, t0 = 0, c0 = 0;
+    uint32_t noise = 1;
     int bad = 0;
     uint64_t frame = 0;
     for (int r = 0; r < rows; r++) {
-        double pk[2] = {0, 0}, sum[2] = {0, 0}, dsum[2] = {0, 0}, last[2] = {0, 0};
+        double pk[2] = {0, 0}, sum[2] = {0, 0}, dsum[2] = {0, 0}, last[2] = {0, 0}, row_max = 0;
         long cnt = 0;
         for (int b = 0; b < half; b++) {
             double tsec = (double)frame / SR;
@@ -166,7 +186,10 @@ int main(int argc, char **argv) {
                 }
             for (int i = 0; i < BLOCK; i++) {
                 double t = (double)(frame + i) / SR, v = 0;
-                if (!silence)
+                if (burst) {
+                    noise ^= noise << 13, noise ^= noise >> 17, noise ^= noise << 5;
+                    v = t < 0.01 ? 0.5 * ((noise >> 8) / 8388608.0 - 1.0) : 0;
+                } else if (!silence)
                     v = 0.12 * (sin(2 * M_PI * 110 * t) + sin(2 * M_PI * 220 * t) + sin(2 * M_PI * 261.5 * t) +
                                 sin(2 * M_PI * 329.5 * t));
                 inL[i] = inR[i] = (float)v;
@@ -175,8 +198,13 @@ int main(int argc, char **argv) {
             tr.song_pos_beats = (clap_beattime)(tsec * tempo / 60.0 * CLAP_BEATTIME_FACTOR);
             clap_process_t pr = {(int64_t)frame, BLOCK, &tr, &ain, &aout, 1, 1, &in_events, &out_events};
             t0 = now();
+            c0 = cpu_now();
             pl->process(pl, &pr);
-            busy += now() - t0;
+            cpu += cpu_now() - c0;
+            const double dt = now() - t0;
+            busy += dt;
+            if (dt > row_max)
+                row_max = dt;
             for (int c = 0; c < 2; c++)
                 for (int i = 0; i < BLOCK; i++) {
                     double x = outs[c][i];
@@ -198,9 +226,15 @@ int main(int argc, char **argv) {
             double rms = sqrt(sum[c] / cnt), f = rms > 1e-6 ? sqrt(dsum[c] / cnt) / rms * SR / (2 * M_PI) : 0;
             printf(" | %s peak %5.3f rms %5.3f f~ %5.0f", c ? "R" : "L", pk[c], rms, f);
         }
-        printf("\n");
+        printf(" | slowest %4.0f us\n", row_max * 1e6);
+        if (row_max > slowest)
+            slowest = row_max;
     }
-    printf("   cpu: %.2f%% of one core\n", busy / ((double)frame / SR) * 100);
+    const double audio = (double)frame / SR, block_us = BLOCK / (double)SR * 1e6;
+    printf("   activate: %.1f ms\n", act_ms);
+    printf("   cpu: %.2f%% of one core (its thread's CPU time; clock time %.2f%%), %d-frame blocks; slowest call "
+           "%.0f us = %.1f%% of a block (%.0f us)\n",
+           cpu / audio * 100, busy / audio * 100, BLOCK, slowest * 1e6, slowest * 1e6 / block_us * 100, block_us);
     pl->stop_processing(pl);
     pl->deactivate(pl);
     pl->destroy(pl);

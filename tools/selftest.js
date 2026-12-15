@@ -1197,6 +1197,14 @@
     rate.dispatchEvent(wheel);
     ok(!wheel.defaultPrevented && Math.abs(tc.params[0] - 10.5) < 0.3, 'the wheel scrolls the page, not the knob');
     rate.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    // a knob with a curve (the convolution reverbs): its bar where the S-4 draws it, an arrow key a hundredth of its travel
+    const dk = Pk.get('S4T_IRHALL').params.find(k => k.label === 'Dark'), hc = S4.plugins.cards.get('S4T_IRHALL');
+    const dark = $$('.pg-card[data-id="S4T_IRHALL"] .pk')[dk.index], dpos = v => Math.log1p((v - dk.min) / (dk.max - dk.min) * Math.expm1(dk.curve)) / dk.curve;
+    ok(dk.curve > 0 && Math.abs(parseFloat($('.pk-fill', dark).style.width) - dpos(dk.default) * 100) < 0.1, 'a knob with a curve: its bar along the curve', [$('.pk-fill', dark).style.width, dpos(dk.default)]);
+    key(dark, 'Home');
+    key(dark, 'ArrowRight');
+    ok(Math.abs(hc.params[dk.index] - (dk.min + Math.expm1(dk.curve * 0.01) / Math.expm1(dk.curve) * (dk.max - dk.min))) < 1e-3, 'a knob with a curve: an arrow key moves it a hundredth along the curve', hc.params[dk.index]);
+    dark.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     ok(!S4.plugins.cards.get('S4T_STEPS').canvas && !$('.pg-card[data-id="S4T_STEPS"] .pg-screen'), 'the modulator: a plain card');
 
     // the pictures (WebGL2): drawn for the cards on screen

@@ -329,7 +329,12 @@
     if (k.unit === 'x') return 'x' + s;
     return /^[a-z]/i.test(k.unit) ? `${s} ${k.unit}` : s + k.unit;
   }
-  const norm = (k, v) => { const [lo, hi] = P.range(k); return hi > lo ? S4.clamp((v - lo) / (hi - lo), 0, 1) : 0; };
+  // a knob's position (0-1, as the S-4 draws it) and its value: a knob with a curve (pack.json, as js/user.js reads
+  // it) gives the value e^(curve x) - 1 of the way, over e^curve - 1
+  const shape = (k, x) => (k.curve ? Math.expm1(k.curve * x) / Math.expm1(k.curve) : x);
+  const unshape = (k, y) => (k.curve ? Math.log1p(y * Math.expm1(k.curve)) / k.curve : y);
+  const norm = (k, v) => { const [lo, hi] = P.range(k); return hi > lo ? unshape(k, S4.clamp((v - lo) / (hi - lo), 0, 1)) : 0; };
+  const atPos = (k, x) => { const [lo, hi] = P.range(k); return lo + shape(k, S4.clamp(x, 0, 1)) * (hi - lo); };
   function snap(k, v) {
     const [lo, hi] = P.range(k);
     v = S4.clamp(+v || 0, lo, hi);
@@ -376,14 +381,14 @@
       el.focus({ preventScroll: true });
       const r = bar.getBoundingClientRect();
       const onBar = e.clientY >= r.top - 6 && e.clientY <= r.bottom + 6;
-      const at = x => lo + S4.clamp((x - r.left) / r.width, 0, 1) * (hi - lo);
+      const at = x => atPos(k, (x - r.left) / r.width);
       const f0 = norm(k, c.values[k.label]), x0 = e.clientX;
       if (onBar && !e.shiftKey) set(at(e.clientX));
       S4.capture(el, e.pointerId);
       el.classList.add('drag');
       const move = ev => {
         if (onBar && !ev.shiftKey) set(at(ev.clientX));
-        else set(lo + S4.clamp(f0 + ((ev.clientX - x0) / r.width) * (ev.shiftKey ? 0.1 : 1), 0, 1) * (hi - lo));
+        else set(atPos(k, f0 + ((ev.clientX - x0) / r.width) * (ev.shiftKey ? 0.1 : 1)));
       };
       const up = () => {
         el.classList.remove('drag');
@@ -397,10 +402,12 @@
     });
     el.addEventListener('dblclick', () => set(P.defaultOf(k)));
     el.addEventListener('keydown', e => {
-      const st = k.states ? 1 : k.step || (hi - lo) / 100, big = e.shiftKey ? (k.states ? 1 : 10) : 1;
+      // a stepped knob by its steps, any other by a hundredth of its travel (along its curve)
+      const st = k.states ? 1 : k.step, big = e.shiftKey ? (k.states ? 1 : 10) : 1;
       const v = c.values[k.label];
-      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') set(v + st * big);
-      else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') set(v - st * big);
+      const by = d => set(st ? v + d * st * big : atPos(k, norm(k, v) + d * 0.01 * big));
+      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') by(1);
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') by(-1);
       else if (e.key === 'Home') set(lo);
       else if (e.key === 'End') set(hi);
       else return;

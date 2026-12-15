@@ -33,6 +33,7 @@ What's still open, then what's done. The S-4 project format is documented in [sc
    8. With Tracks first kept, `kill -9` the helper (`s4-routing.py`): Experimental says it stopped and the routing may still be in place, and the controls stay usable. Then /persistent/s4-routing.off puts back the factory connections within 2 s (a helper starts once for that), and so does Factory and Apply.
    9. Remove MIDI feedback: factory connections, and routing.conf gone.
    10. Then drop the untested labels: `M.ROUTE_UNTESTED` and its comment in js/midi.js, the header comments of js/routing.js, js/settings.js, js/recorder.js and js/hwpreview.js, the comment at the top of the selftest's "audio routing" section, the guide (§4, §7, §10, §12, §13), device/midi-bridge/README.md, docs/S4-SAFETY.md, docs/S4-DEVICE-MAP.md (§8, §9, §15), docs/FEATURES.md, README.md, SECURITY.md, device/midi-bridge/app.sh (its description and comment), the docstrings of s4-midi-bridge.py, routectl.py and s4-routing.py, and the idea "Follow the audio routing" below. Move the VERIFY.md bullet into a dated result.
+6. **The convolution reverbs by ear** (S4T IR*, 2026-12-14): every knob was checked on the S-4 from its log and a recording of T2 and T4 (S4T IR, a click every 2 s), but nobody has listened. Load S4T IR, play, and turn the knobs, IRSWELL's Reverse included (a project that stores its Reverse OFF was checked from the log on 2026-12-15: OFF applied). Also installing them from the Plugins view onto the real drive: the compiled `.pd_linux` beside each patch is the pack's first binary file (release item 1).
 
 ### Release: what is left
 
@@ -43,7 +44,7 @@ The release items of 2026-12-06 are done (see Done, 2026-12-07). It went out on 
 
 Found by the release audit (2026-12-08), for the owner (the Ko-fi link is now in the app's Settings › About, so the SITE_SNIPPET secret isn't needed for it; the author name in the history stays, decided 2026-12-08):
 
-3. **The repository's About:** the description predates the plugin pack. Mention the 16 plugins, and add topics (torso-s4, pure-data, web-midi, sampler, plugins).
+3. **The repository's About:** the description predates the plugin pack. Mention the 21 plugins, and add topics (torso-s4, pure-data, web-midi, sampler, plugins).
 4. **The two Torso bug reports** (To do 1): send them now that the pack is public, with the small projects that show each.
 5. **A tagged release** of the advertised build, with the pack zip attached, so a report can name a version.
 6. **Branch protection on main:** every push to main goes straight to the site, with no checks. Require a pull request to merge into main.
@@ -59,6 +60,7 @@ From the privacy notice (2026-12-08), for the owner:
 1. **The two Torso bug reports:** CLAP knobs get 0, and a pick ignores the declared defaults ([device/user-plugins](device/user-plugins/README.md)). They are what is left of the release plan of 2026-12-06 (free, since selling plugins now would earn next to nothing; in stages, newest risk last), which the merge of the whole branch on 2026-12-07 overtook (see Done).
 2. **Stored knobs that look like a fresh pick:** the pack's gate (`FX` in device/user-plugins/make_plugins.py) drops a project's stored values when every one is at its minimum, 0 or its default, so Mix stored at 0 with the rest at their defaults plays the default Mix, from Build's export too (plugins/README.md, known issues). The picks measured on 2026-12-06 gave every knob its minimum or 0, and no default that wasn't also 0. On the S-4, check a fresh pick, a pick restored after a restart and a swap; if none gives a default other than 0, drop the default test from `FX._gated` and regenerate the pack, which leaves only all-minimum-or-0 sets ambiguous.
 3. **Calibration round 6**, to finish the CC reference: the mixer's and Perform's own modulators, TAPE LENGTH on grids other than 1/1 and in FREE, and MAIN (not stored in a project: measure it from the audio with the recorder).
+4. **Pictures that still say 16 plugins:** the link-preview card (deploy/README.md, and og:image:alt in index.html and docs/*.html), the README's screenshots (docs/img/plugins-view.jpg shows "Install all 16", docs/img/s4-screens.jpg 15 pages) and tools/demo_video.html ("Sixteen plugins"). The pack has 21 since the convolution reverbs joined it (2026-12-14): retake them, then change the alt texts.
 
 ### Keep in mind
 
@@ -72,6 +74,7 @@ From the privacy notice (2026-12-08), for the owner:
 
 ## Done
 
+- **2026-12-14, five convolution reverbs in the pack:** S4T IRROOM, IRHALL, IRPLATE, IRSWELL and IRVAST, Pd patches around a compiled external (device/user-plugins/clap/s4t_conv_pd.c, from the CLAP experiment of 2026-12-13), with 13 knobs, seven of which rebuild the impulse response in the background, a picture each and demos. On the S-4 every knob was checked over MIDI, and Decay, Dark and Mix from the S-4's own knobs too. The CLAP form stays in device/user-plugins for comparison (`build_clap.py --clap-reverbs`): the S-4 never sends a CLAP plugin its knobs. A review on 2026-12-15 found and fixed a block of a cut-short tail that came back at the next hand-over, a pre-delay read past its buffer after Pre glided to 0, IRSWELL dropping a project's Reverse OFF, a rebuild at every load of stored knobs (Pd's floats against settings.txt's), and .gitattributes that would have changed a byte of each `.pd_linux` on commit; convtest checks the first two, and the S-4 the third and fourth (from the log).
 - **2026-12-08, tools for a MODES and BLEND demo video (untested on the S-4):** tools/demo_hidden.sh records CA RE as it is, with MODES in a track's FILTER and with BLEND as a modulator's source, each from a fresh load, and never saves it: CA RE is copied to the computer first and checked unchanged at the end. tools/demo_hidden.html makes the video from those recordings and the S-4's screen only.
 - **2026-12-08, MIDI feedback and threshold REC on the S-4 from s4tools (untested on the S-4),** on the owner's directions of 2026-12-08:
   - **MIDI feedback** is the name users see for the MIDI bridge (device/midi-bridge): the S-4 sends out what changes on it, so s4tools and controllers keep up. The folder, the package id (`s4-midi-bridge`), the service and its files keep the bridge's names, so installs should update in place (not yet tried on an S-4). 1.1.0 answers s4tools with a hello and its state (channel 14, CC 106-110), sends every value after each look at the app's memory, and takes threshold-REC commands from s4tools (channel 14, CC 3 and 9).

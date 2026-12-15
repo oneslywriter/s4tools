@@ -2,9 +2,9 @@
 
 s4tools is free. If it helps you, [buy me a coffee on Ko-fi](https://ko-fi.com/slywriter).
 
-Browser tools for the Torso S-4, and a pack of 16 plugins that run inside it. **Use it at [slywriter.net/s4tools](https://slywriter.net/s4tools/)**: nothing to install. Open it in Chrome or Edge, plug the S-4 in over USB, and:
+Browser tools for the Torso S-4, and a pack of 21 plugins that run inside it. **Use it at [slywriter.net/s4tools](https://slywriter.net/s4tools/)**: nothing to install. Open it in Chrome or Edge, plug the S-4 in over USB, and:
 
-- **Plugins:** put the s4tools plugin pack onto the S-4: three synths, a drum synth, eleven effects and a modulator, which the S-4 runs as USER devices in any slot. s4tools writes them to the S-4's drive in USB storage mode and switches on its hidden experimental mode. Restart the S-4 and they are there. No SSH needed. Each one's picture and a demo to hear are in the view first.
+- **Plugins:** put the s4tools plugin pack onto the S-4: three synths, a drum synth, sixteen effects (five of them convolution reverbs) and a modulator, which the S-4 runs as USER devices in any slot. s4tools writes them to the S-4's drive in USB storage mode and switches on its hidden experimental mode. Restart the S-4 and they are there. No SSH needed. Each one's picture and a demo to hear are in the view first.
 - **Live:** play the S-4 from your computer: scenes, start and stop, every device's knobs (a plugin's by name), the mixer and the macros, in the S-4's own units. Teach it any MIDI controller with a right-click (**Learn**) and keep a control map per controller.
 - **Record** the S-4's main out to WAV files, or start a take on a threshold or after a pre-click, on the computer or on the S-4.
 - **Build:** make S-4 projects from your own samples: 128 scene pads, a Library, tempo and key handling, effects, sends and modulators in the S-4's own units, and the plugins as USER devices with every knob set. Preview it in the browser or play it through the S-4 itself, then write it straight onto the S-4's drive, with the plugins it uses. Projects from the S-4 open back up for editing.
@@ -21,7 +21,7 @@ It is drawn like the S-4's own screen, in Black or White (or System, to follow y
 
 ![The S-4's own screen showing each of the 15 plugins' pages: its picture above its knobs, named](docs/img/s4-screens.jpg)
 
-Sixteen Pure Data patches, made for the S-4 and tested on it (OS 2.2.0). Each has up to 16 knobs, named on the S-4's screen, and all but STEPS draw their own picture there. The S-4's modulators move their knobs like any other device's. The synths play from MIDI notes on the track's channel, and so do a few of the effects. They are light: a project with a drum synth, an FM synth, two delays, two granular clouds and a reverb across its four tracks played 90 s on the S-4 without a click.
+Twenty-one Pure Data patches, made for the S-4 and tested on it (OS 2.2.0); the five convolution reverbs bring compiled code of their own for the heavy part. Each has up to 16 knobs, named on the S-4's screen, and all but STEPS draw their own picture there. The S-4's modulators move their knobs like any other device's. The synths play from MIDI notes on the track's channel, and so do a few of the effects. All but the convolution reverbs are light: a project with a drum synth, an FM synth, two delays, two granular clouds and a reverb across its four tracks played 90 s on the S-4 without a click.
 
 | Plugin | Kind | What it does |
 |---|---|---|
@@ -40,9 +40,14 @@ Sixteen Pure Data patches, made for the S-4 and tested on it (OS 2.2.0). Each ha
 | S4T RING | Effect | A ring modulator, playable from MIDI, for bells and metal. |
 | S4T FREEZE | Effect | Catches the last moment and repeats it, from the triangle button or a held note. |
 | S4T TREMOLO | Effect | A stereo tremolo in sine, triangle or square, with the right side offset. |
+| S4T IRROOM | Effect | A convolution reverb that starts as a small, bright room (0.7 s). |
+| S4T IRHALL | Effect | A convolution reverb that starts as a large, dark hall (2.8 s). |
+| S4T IRPLATE | Effect | A convolution reverb that starts as a dense, bright plate (1.9 s). |
+| S4T IRSWELL | Effect | A reversed reverb: each sound swells up over 1.4 s, then stops. |
+| S4T IRVAST | Effect | A convolution reverb that starts as a vast, slow space (9 s); the heaviest plugin. |
 | S4T STEPS | Modulator | A random step sequence, Turing-machine style: Change lets it mutate, Seed brings a pattern back. |
 
-The synths go in MATERIAL, the effects in the other four slots, STEPS in a modulator. Installing them, picking them on the S-4, every knob, and the known issues: [plugins/README.md](plugins/README.md). How the S-4 runs plugins, and how to make your own: [device/user-plugins](device/user-plugins/README.md).
+The synths go in MATERIAL, the effects in the other four slots, STEPS in a modulator. The convolution reverbs share 13 knobs, seven of which reshape their impulse response as they turn, and each takes 8-15% of a core on the S-4, so use one or two in a project. Installing them, picking them on the S-4, every knob, and the known issues: [plugins/README.md](plugins/README.md). How the S-4 runs plugins, and how to make your own: [device/user-plugins](device/user-plugins/README.md).
 
 Plugins need the S-4's experimental mode, which Torso hasn't documented or supported. It is one empty file on the S-4's drive: delete it and restart to turn it off. Turning them off, removing them, and what to do if the S-4 won't start: [the guide](docs/GUIDE.md#turning-them-off-and-removing-them).
 

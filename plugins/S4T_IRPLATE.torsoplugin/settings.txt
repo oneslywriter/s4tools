@@ -1,0 +1,78 @@
+# S4T IRPLATE: A dense, bright plate, 1.9 s.
+#
+# Settings for this reverb. Edit them, then load the project again (or pick the plugin in a new slot) to hear the
+# change. Lines are "key = value"; # starts a comment. The S-4 reads this file when it loads the plugin.
+#
+# The impulse response (IR), made when the plugin loads:
+#   ir          synth, or a WAV file in this folder (16/24/32-bit or float, mono or stereo, up to 12 s)
+#   decay       seconds for a made IR to fall 60 dB (0.05-12)
+#   bright      Hz: how bright a made IR starts (200-20000)
+#   dark        Hz: how bright it ends (100-20000)
+#   size        ms over which the early reflections arrive (0-200)
+#   early       how many early reflections (0-64)
+#   attack      seconds for a made IR to swell in (0-6)
+#   length      seconds of IR to keep; 0 keeps decay + attack (up to 12)
+#   reverse     on: play a made IR backwards (a swell that stops)
+#   seed        another number gives another IR of the same kind
+#   normalize   on: set the IR's level so the wet signal is about as loud as the dry, 200 Hz-4 kHz
+#   gain        dB on top of that (-40 to 24)
+#
+# The effect:
+#   mix         0 dry, 0.5 dry and wet both at full level, 1 wet only
+#   predelay    ms before the reverb starts (0-250)
+#   lowcut      Hz, on the wet signal (20-1000)
+#   highcut     Hz, on the wet signal (1000-20000)
+#   width       0 mono, 1 as made, 2 wider
+#   level       dB on the wet signal (-60 to 24), after the IR's own level
+#
+# The engine:
+#   partitions  block sizes of the IR's stages, smallest first. The first is the delay the reverb adds (64 samples,
+#               1.3 ms, taken out of the pre-delay). Bigger last blocks are lighter on a long IR. A single number
+#               makes a plain uniform convolver: far heavier (a 2.8 s hall took 125% of an S-4 core that way).
+#   input       mono: the reverb takes the sum of both sides (its output is still stereo), for about a fifth less
+#               CPU; stereo: each side goes through its own IR
+#   half        on: keep the spectra (the IR's and the input's) after the first stage as 16-bit floats: less memory
+#               and CPU, with an error at least 56 dB under the wet signal; off: 32-bit
+#   log         on: write /tmp/<NAME>.log with the settings, what was built and how long it took, and the
+#               knob values as they change (up to 1 MB)
+#   timing      on: also time every audio call and log it every 10 s, then every minute (it costs a little CPU);
+#               off: don't
+#
+# The knobs. The S-4 shows them: turn them on the S-4, move them with its modulators or with MIDI CCs (s4tools'
+# Live page names them and sends them), and a project saves them. A fresh pick starts from the values in this file;
+# a project that has stored other values starts from those.
+#    1 Mix      mix                  8 HiCut    highcut
+#    2 Decay    decay (a new IR)     9 Width    width
+#    3 Pre      predelay            10 Level    level
+#    4 Size     size (a new IR)     11 Attack   attack (a new IR)
+#    5 Bright   bright (a new IR)   12 Early    early (a new IR)
+#    6 Dark     dark (a new IR)     13 Reverse  reverse (a new IR)
+#    7 LoCut    lowcut
+# In the SPACE slot a MIDI CC reaches knobs 1-10 (CC 110-119 on the track's channel).
+# "A new IR": turning the knob makes a new impulse response in the background (25-400 ms on the S-4), and the old one
+# rings out what it holds while the new one takes over. A knob turned slowly gives a new IR about three times a
+# second. These knobs change a made IR only: with ir = FILE.wav they do nothing.
+#
+# Your own IR or settings: s4tools' Install and the pack's updates replace this file. Copy the plugin's folder under
+# a new name first (MY_HALL.torsoplugin, with its .pd and .glsl renamed to match: MY_HALL.pd, MY_HALL.glsl), put
+# your WAV there and edit that folder's settings.txt. Your copy runs the same compiled part, and the S-4 loads it
+# once for both: after an update of the pack, copy its new .pd_linux into your folder too.
+
+ir = synth
+decay = 1.9
+bright = 14000
+dark = 5000
+size = 0
+early = 0
+attack = 0.003
+mix = 0.3
+predelay = 8
+lowcut = 200
+highcut = 16000
+width = 1.0
+level = 0
+partitions = 64 512 4096
+input = mono
+half = on
+log = off
+timing = off

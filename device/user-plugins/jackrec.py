@@ -163,6 +163,7 @@ def main():
     time.sleep(0.1)
     st['rec'] = True
     t0 = time.monotonic()
+    print(f'   recording from monotonic {t0:.3f} s (the clock of the plugins\' logs)', flush=True)
     pending = list(evs)
     while time.monotonic() - t0 < o.seconds:
         now = time.monotonic() - t0
