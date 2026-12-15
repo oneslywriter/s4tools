@@ -1266,6 +1266,651 @@
    ],
    "actions": [],
    "hash": "2b13b34b95d9bf00"
+  },
+  {
+   "id": "S4T_IRROOM",
+   "name": "S4T IRROOM",
+   "kind": "effect",
+   "about": "A convolution reverb: a small, bright room, for drums and voices that should sit in a space.",
+   "description": "Convolution reverb. A small, bright room, 0.7 s. 1 Mix, 2 Decay, 3 Pre, 4 Size, 5 Bright, 6 Dark, 7 LoCut, 8 HiCut, 9 Width, 10 Level, 11 Attack, 12 Early, 13 Reverse.",
+   "files": [
+    "metadata.json",
+    "S4T_IRROOM.pd",
+    "S4T_IRROOM.glsl",
+    "s4t_irroom~.pd_linux",
+    "settings.txt"
+   ],
+   "params": [
+    {
+     "label": "Mix",
+     "index": 0,
+     "min": 0,
+     "max": 1,
+     "default": 0.3
+    },
+    {
+     "label": "Decay",
+     "index": 1,
+     "min": 0.1,
+     "max": 3,
+     "unit": "s",
+     "curve": 3,
+     "default": 0.7
+    },
+    {
+     "label": "Pre",
+     "index": 2,
+     "min": 0,
+     "max": 250,
+     "unit": "ms",
+     "curve": 2,
+     "default": 2
+    },
+    {
+     "label": "Size",
+     "index": 3,
+     "min": 0,
+     "max": 200,
+     "unit": "ms",
+     "default": 14
+    },
+    {
+     "label": "Bright",
+     "index": 4,
+     "min": 200,
+     "max": 20000,
+     "unit": "Hz",
+     "curve": 4.6,
+     "default": 10000
+    },
+    {
+     "label": "Dark",
+     "index": 5,
+     "min": 100,
+     "max": 20000,
+     "unit": "Hz",
+     "curve": 5.29,
+     "default": 3000
+    },
+    {
+     "label": "LoCut",
+     "index": 6,
+     "min": 20,
+     "max": 1000,
+     "unit": "Hz",
+     "curve": 3.9,
+     "default": 150
+    },
+    {
+     "label": "HiCut",
+     "index": 7,
+     "min": 1000,
+     "max": 20000,
+     "unit": "Hz",
+     "curve": 2.99,
+     "default": 14000
+    },
+    {
+     "label": "Width",
+     "index": 8,
+     "min": 0,
+     "max": 2,
+     "default": 1.0
+    },
+    {
+     "label": "Level",
+     "index": 9,
+     "min": -24,
+     "max": 12,
+     "unit": "dB",
+     "default": 0
+    },
+    {
+     "label": "Attack",
+     "index": 10,
+     "min": 0,
+     "max": 2,
+     "unit": "s",
+     "curve": 3,
+     "default": 0.012
+    },
+    {
+     "label": "Early",
+     "index": 11,
+     "min": 0,
+     "max": 64,
+     "step": 1,
+     "default": 10
+    },
+    {
+     "label": "Reverse",
+     "index": 12,
+     "states": [
+      "OFF",
+      "ON"
+     ],
+     "default": 0
+    }
+   ],
+   "actions": [],
+   "hash": "7620c5bc7f8389f9",
+   "demo": "demos/S4T_IRROOM.ogg"
+  },
+  {
+   "id": "S4T_IRHALL",
+   "name": "S4T IRHALL",
+   "kind": "effect",
+   "about": "A convolution reverb: a large, dark hall, its space made from the knobs.",
+   "description": "Convolution reverb. A large hall, 2.8 s. 1 Mix, 2 Decay, 3 Pre, 4 Size, 5 Bright, 6 Dark, 7 LoCut, 8 HiCut, 9 Width, 10 Level, 11 Attack, 12 Early, 13 Reverse.",
+   "files": [
+    "metadata.json",
+    "S4T_IRHALL.pd",
+    "S4T_IRHALL.glsl",
+    "s4t_irhall~.pd_linux",
+    "settings.txt"
+   ],
+   "params": [
+    {
+     "label": "Mix",
+     "index": 0,
+     "min": 0,
+     "max": 1,
+     "default": 0.35
+    },
+    {
+     "label": "Decay",
+     "index": 1,
+     "min": 0.1,
+     "max": 6,
+     "unit": "s",
+     "curve": 3,
+     "default": 2.8
+    },
+    {
+     "label": "Pre",
+     "index": 2,
+     "min": 0,
+     "max": 250,
+     "unit": "ms",
+     "curve": 2,
+     "default": 18
+    },
+    {
+     "label": "Size",
+     "index": 3,
+     "min": 0,
+     "max": 200,
+     "unit": "ms",
+     "default": 35
+    },
+    {
+     "label": "Bright",
+     "index": 4,
+     "min": 200,
+     "max": 20000,
+     "unit": "Hz",
+     "curve": 4.6,
+     "default": 8000
+    },
+    {
+     "label": "Dark",
+     "index": 5,
+     "min": 100,
+     "max": 20000,
+     "unit": "Hz",
+     "curve": 5.29,
+     "default": 1200
+    },
+    {
+     "label": "LoCut",
+     "index": 6,
+     "min": 20,
+     "max": 1000,
+     "unit": "Hz",
+     "curve": 3.9,
+     "default": 100
+    },
+    {
+     "label": "HiCut",
+     "index": 7,
+     "min": 1000,
+     "max": 20000,
+     "unit": "Hz",
+     "curve": 2.99,
+     "default": 10000
+    },
+    {
+     "label": "Width",
+     "index": 8,
+     "min": 0,
+     "max": 2,
+     "default": 1.2
+    },
+    {
+     "label": "Level",
+     "index": 9,
+     "min": -24,
+     "max": 12,
+     "unit": "dB",
+     "default": 0
+    },
+    {
+     "label": "Attack",
+     "index": 10,
+     "min": 0,
+     "max": 2,
+     "unit": "s",
+     "curve": 3,
+     "default": 0.06
+    },
+    {
+     "label": "Early",
+     "index": 11,
+     "min": 0,
+     "max": 64,
+     "step": 1,
+     "default": 12
+    },
+    {
+     "label": "Reverse",
+     "index": 12,
+     "states": [
+      "OFF",
+      "ON"
+     ],
+     "default": 0
+    }
+   ],
+   "actions": [],
+   "hash": "50bc059e271e54a7",
+   "demo": "demos/S4T_IRHALL.ogg"
+  },
+  {
+   "id": "S4T_IRPLATE",
+   "name": "S4T IRPLATE",
+   "kind": "effect",
+   "about": "A convolution reverb: a dense, bright plate with no early reflections.",
+   "description": "Convolution reverb. A dense, bright plate, 1.9 s. 1 Mix, 2 Decay, 3 Pre, 4 Size, 5 Bright, 6 Dark, 7 LoCut, 8 HiCut, 9 Width, 10 Level, 11 Attack, 12 Early, 13 Reverse.",
+   "files": [
+    "metadata.json",
+    "S4T_IRPLATE.pd",
+    "S4T_IRPLATE.glsl",
+    "s4t_irplate~.pd_linux",
+    "settings.txt"
+   ],
+   "params": [
+    {
+     "label": "Mix",
+     "index": 0,
+     "min": 0,
+     "max": 1,
+     "default": 0.3
+    },
+    {
+     "label": "Decay",
+     "index": 1,
+     "min": 0.1,
+     "max": 5,
+     "unit": "s",
+     "curve": 3,
+     "default": 1.9
+    },
+    {
+     "label": "Pre",
+     "index": 2,
+     "min": 0,
+     "max": 250,
+     "unit": "ms",
+     "curve": 2,
+     "default": 8
+    },
+    {
+     "label": "Size",
+     "index": 3,
+     "min": 0,
+     "max": 200,
+     "unit": "ms",
+     "default": 0
+    },
+    {
+     "label": "Bright",
+     "index": 4,
+     "min": 200,
+     "max": 20000,
+     "unit": "Hz",
+     "curve": 4.6,
+     "default": 14000
+    },
+    {
+     "label": "Dark",
+     "index": 5,
+     "min": 100,
+     "max": 20000,
+     "unit": "Hz",
+     "curve": 5.29,
+     "default": 5000
+    },
+    {
+     "label": "LoCut",
+     "index": 6,
+     "min": 20,
+     "max": 1000,
+     "unit": "Hz",
+     "curve": 3.9,
+     "default": 200
+    },
+    {
+     "label": "HiCut",
+     "index": 7,
+     "min": 1000,
+     "max": 20000,
+     "unit": "Hz",
+     "curve": 2.99,
+     "default": 16000
+    },
+    {
+     "label": "Width",
+     "index": 8,
+     "min": 0,
+     "max": 2,
+     "default": 1.0
+    },
+    {
+     "label": "Level",
+     "index": 9,
+     "min": -24,
+     "max": 12,
+     "unit": "dB",
+     "default": 0
+    },
+    {
+     "label": "Attack",
+     "index": 10,
+     "min": 0,
+     "max": 2,
+     "unit": "s",
+     "curve": 3,
+     "default": 0.003
+    },
+    {
+     "label": "Early",
+     "index": 11,
+     "min": 0,
+     "max": 64,
+     "step": 1,
+     "default": 0
+    },
+    {
+     "label": "Reverse",
+     "index": 12,
+     "states": [
+      "OFF",
+      "ON"
+     ],
+     "default": 0
+    }
+   ],
+   "actions": [],
+   "hash": "6fcc7e1aecc0c0f1",
+   "demo": "demos/S4T_IRPLATE.ogg"
+  },
+  {
+   "id": "S4T_IRSWELL",
+   "name": "S4T IRSWELL",
+   "kind": "effect",
+   "about": "A reversed reverb: every sound swells up out of nowhere and stops.",
+   "description": "Convolution reverb. A reversed reverb: each sound swells up over 1.4 s, then stops. 1 Mix, 2 Decay, 3 Pre, 4 Size, 5 Bright, 6 Dark, 7 LoCut, 8 HiCut, 9 Width, 10 Level, 11 Attack, 12 Early, 13 Reverse.",
+   "files": [
+    "metadata.json",
+    "S4T_IRSWELL.pd",
+    "S4T_IRSWELL.glsl",
+    "s4t_irswell~.pd_linux",
+    "settings.txt"
+   ],
+   "params": [
+    {
+     "label": "Mix",
+     "index": 0,
+     "min": 0,
+     "max": 1,
+     "default": 0.5
+    },
+    {
+     "label": "Decay",
+     "index": 1,
+     "min": 0.1,
+     "max": 4,
+     "unit": "s",
+     "curve": 3,
+     "default": 1.4
+    },
+    {
+     "label": "Pre",
+     "index": 2,
+     "min": 0,
+     "max": 250,
+     "unit": "ms",
+     "curve": 2,
+     "default": 0
+    },
+    {
+     "label": "Size",
+     "index": 3,
+     "min": 0,
+     "max": 200,
+     "unit": "ms",
+     "default": 0
+    },
+    {
+     "label": "Bright",
+     "index": 4,
+     "min": 200,
+     "max": 20000,
+     "unit": "Hz",
+     "curve": 4.6,
+     "default": 9000
+    },
+    {
+     "label": "Dark",
+     "index": 5,
+     "min": 100,
+     "max": 20000,
+     "unit": "Hz",
+     "curve": 5.29,
+     "default": 2500
+    },
+    {
+     "label": "LoCut",
+     "index": 6,
+     "min": 20,
+     "max": 1000,
+     "unit": "Hz",
+     "curve": 3.9,
+     "default": 150
+    },
+    {
+     "label": "HiCut",
+     "index": 7,
+     "min": 1000,
+     "max": 20000,
+     "unit": "Hz",
+     "curve": 2.99,
+     "default": 12000
+    },
+    {
+     "label": "Width",
+     "index": 8,
+     "min": 0,
+     "max": 2,
+     "default": 1.0
+    },
+    {
+     "label": "Level",
+     "index": 9,
+     "min": -24,
+     "max": 12,
+     "unit": "dB",
+     "default": 0
+    },
+    {
+     "label": "Attack",
+     "index": 10,
+     "min": 0,
+     "max": 2,
+     "unit": "s",
+     "curve": 3,
+     "default": 0
+    },
+    {
+     "label": "Early",
+     "index": 11,
+     "min": 0,
+     "max": 64,
+     "step": 1,
+     "default": 0
+    },
+    {
+     "label": "Reverse",
+     "index": 12,
+     "states": [
+      "ON",
+      "OFF"
+     ],
+     "default": 0
+    }
+   ],
+   "actions": [],
+   "hash": "f7c4e6d7b33c2f88",
+   "demo": "demos/S4T_IRSWELL.ogg"
+  },
+  {
+   "id": "S4T_IRVAST",
+   "name": "S4T IRVAST",
+   "kind": "effect",
+   "about": "A convolution reverb: a vast, slow space, up to 12 s long.",
+   "description": "Convolution reverb. A vast space, 9 s. The heaviest of the five. 1 Mix, 2 Decay, 3 Pre, 4 Size, 5 Bright, 6 Dark, 7 LoCut, 8 HiCut, 9 Width, 10 Level, 11 Attack, 12 Early, 13 Reverse.",
+   "files": [
+    "metadata.json",
+    "S4T_IRVAST.pd",
+    "S4T_IRVAST.glsl",
+    "s4t_irvast~.pd_linux",
+    "settings.txt"
+   ],
+   "params": [
+    {
+     "label": "Mix",
+     "index": 0,
+     "min": 0,
+     "max": 1,
+     "default": 0.4
+    },
+    {
+     "label": "Decay",
+     "index": 1,
+     "min": 0.1,
+     "max": 12,
+     "unit": "s",
+     "curve": 3,
+     "default": 9
+    },
+    {
+     "label": "Pre",
+     "index": 2,
+     "min": 0,
+     "max": 250,
+     "unit": "ms",
+     "curve": 2,
+     "default": 30
+    },
+    {
+     "label": "Size",
+     "index": 3,
+     "min": 0,
+     "max": 200,
+     "unit": "ms",
+     "default": 60
+    },
+    {
+     "label": "Bright",
+     "index": 4,
+     "min": 200,
+     "max": 20000,
+     "unit": "Hz",
+     "curve": 4.6,
+     "default": 6000
+    },
+    {
+     "label": "Dark",
+     "index": 5,
+     "min": 100,
+     "max": 20000,
+     "unit": "Hz",
+     "curve": 5.29,
+     "default": 800
+    },
+    {
+     "label": "LoCut",
+     "index": 6,
+     "min": 20,
+     "max": 1000,
+     "unit": "Hz",
+     "curve": 3.9,
+     "default": 80
+    },
+    {
+     "label": "HiCut",
+     "index": 7,
+     "min": 1000,
+     "max": 20000,
+     "unit": "Hz",
+     "curve": 2.99,
+     "default": 8000
+    },
+    {
+     "label": "Width",
+     "index": 8,
+     "min": 0,
+     "max": 2,
+     "default": 1.4
+    },
+    {
+     "label": "Level",
+     "index": 9,
+     "min": -24,
+     "max": 12,
+     "unit": "dB",
+     "default": 0
+    },
+    {
+     "label": "Attack",
+     "index": 10,
+     "min": 0,
+     "max": 2,
+     "unit": "s",
+     "curve": 3,
+     "default": 0.25
+    },
+    {
+     "label": "Early",
+     "index": 11,
+     "min": 0,
+     "max": 64,
+     "step": 1,
+     "default": 16
+    },
+    {
+     "label": "Reverse",
+     "index": 12,
+     "states": [
+      "OFF",
+      "ON"
+     ],
+     "default": 0
+    }
+   ],
+   "actions": [],
+   "hash": "930c4dd67c1b241a",
+   "demo": "demos/S4T_IRVAST.ogg"
   }
  ]
 }

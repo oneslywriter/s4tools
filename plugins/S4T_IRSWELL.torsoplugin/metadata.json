@@ -1,0 +1,6 @@
+{
+  "name": "S4T IRSWELL",
+  "creator": "s4tools",
+  "description": "Convolution reverb. A reversed reverb: each sound swells up over 1.4 s, then stops. 1 Mix, 2 Decay, 3 Pre, 4 Size, 5 Bright, 6 Dark, 7 LoCut, 8 HiCut, 9 Width, 10 Level, 11 Attack, 12 Early, 13 Reverse.",
+  "main_plugin_file": "S4T_IRSWELL.pd"
+}

@@ -1,6 +1,6 @@
 # The s4tools plugin pack
 
-Sixteen plugins for the Torso S-4: three synths and a drum synth for MATERIAL, eleven effects, and a modulator. They are Pure Data patches, which the S-4 runs as **USER** devices once its experimental mode is on. Each has up to 16 knobs, named on the S-4's screen, and all but STEPS draw their own picture there. The S-4's modulators move their knobs as they move any other device's, and the synths play from MIDI.
+Twenty-one plugins for the Torso S-4: three synths and a drum synth for MATERIAL, sixteen effects (five of them convolution reverbs), and a modulator. They are Pure Data patches, which the S-4 runs as **USER** devices once its experimental mode is on; the convolution reverbs' patches load compiled code of their own for the heavy part. Each has up to 16 knobs, named on the S-4's screen, and all but STEPS draw their own picture there. The S-4's modulators move their knobs as they move any other device's, and the synths play from MIDI.
 
 They are free, under the MIT licence, like s4tools. Experimental mode is not documented or supported by Torso. Everything here was found and tested on S-4 OS 2.2.0, and a later OS may change it.
 
@@ -32,7 +32,7 @@ The same view also downloads the pack as a zip, for a browser without folder acc
 4. At the top of the drive, make an empty file named exactly `__torso_experimental_mode__`: two underscores at each end and no extension. On Windows, check that it didn't become a `.txt`.
 5. Eject the drive, leave storage mode, and switch the S-4 off and on.
 
-**Updating:** copy the new folders over the old ones the same way, then restart the S-4. A plugin that is already loaded keeps its old copy until the S-4 restarts or the project is loaded again.
+**Updating:** copy the new folders over the old ones the same way, then restart the S-4. A plugin that is already loaded keeps its old copy until the S-4 restarts or the project is loaded again (the convolution reverbs' compiled part until the S-4 restarts).
 
 ## On the S-4
 
@@ -84,7 +84,7 @@ Experimental mode also turns on two of the S-4's hidden devices: **MODES** in FI
 
 ## The plugins
 
-Knobs run 0-1 unless a range is shown. With the S-4's stereo modulation, an effect's knobs follow each side, except these, which take one value for both sides: TREMOLO's Shape and Phase, RING's Shape, CHORUS's Width, SHIFT's Window, VERB's Width and Pre, DELAY's BPM, Div, Ping and Wobble, and CLOUD's knobs 1-7. VERB's Size and Damp and CLOUD's Feedback follow the left side only, as do all the knobs of SYNTH, WAVE and FM. DRUM and STEPS take one value for each knob.
+Knobs run 0-1 unless a range is shown. With the S-4's stereo modulation, an effect's knobs follow each side, except these, which take one value for both sides: TREMOLO's Shape and Phase, RING's Shape, CHORUS's Width, SHIFT's Window, VERB's Width and Pre, DELAY's BPM, Div, Ping and Wobble, CLOUD's knobs 1-7 and every knob of the convolution reverbs. VERB's Size and Damp and CLOUD's Feedback follow the left side only, as do all the knobs of SYNTH, WAVE and FM. DRUM and STEPS take one value for each knob.
 
 ### Synths (MATERIAL)
 
@@ -113,6 +113,26 @@ Six voices each, played by MIDI notes on the track's channel. Their knobs are 0-
 | **S4T FREEZE** | Repeats the last moment. 1 Length 20-1000 ms, 2 Decay 0.5-1, 3 Mix. Triangle freezes; so does a held MIDI note. |
 | **S4T TREMOLO** | A stereo tremolo. 1 Rate 1-20 Hz, 2 Depth, 3 Shape SINE / TRI / SQUARE, 4 Phase (the right side's offset). A MIDI note restarts the cycle. |
 
+### Convolution reverbs
+
+Five reverbs that convolve the sound with an impulse response (IR): the echo of a space, here made from the knobs. They share the same 13 knobs and differ in where they start, and in how long Decay goes:
+
+| Plugin | Starts as | Decay up to |
+|---|---|---|
+| **S4T IRROOM** | A small, bright room, 0.7 s. | 3 s |
+| **S4T IRHALL** | A large, dark hall, 2.8 s. | 6 s |
+| **S4T IRPLATE** | A dense, bright plate, 1.9 s, with no early reflections. | 5 s |
+| **S4T IRSWELL** | A reversed reverb: each sound swells up over 1.4 s, then stops. | 4 s |
+| **S4T IRVAST** | A vast, slow space, 9 s. The heaviest of the five. | 12 s |
+
+**Knobs:** 1 Mix (0 dry, 0.5 dry and wet both at full level, 1 wet only), 2 Decay (how long the reverb takes to fall 60 dB), 3 Pre 0-250 ms (pre-delay), 4 Size 0-200 ms (the time over which the early reflections arrive), 5 Bright 200 Hz-20 kHz (how bright the reverb starts), 6 Dark 100 Hz-20 kHz (how bright it ends), 7 LoCut 20-1000 Hz and 8 HiCut 1-20 kHz (on the wet sound), 9 Width 0-2 (0 mono, 1 as made, 2 wider), 10 Level -24 to +12 dB (the wet sound), 11 Attack 0-2 s (a swell into the reverb), 12 Early 0-64 (how many early reflections), 13 Reverse OFF / ON (in IRSWELL ON / OFF, so that the knob's first position is the reversed sound it starts with). In SPACE, MIDI CCs reach knobs 1-10 only.
+
+- **Decay, Size, Bright, Dark, Attack, Early and Reverse reshape the IR:** turning one makes a new IR in the background (25-400 ms on the S-4), which takes over without a click while the old one rings out what it holds, for up to 2.5 s. While you keep turning, a new IR comes about twice a second and the tail before it fades out quickly, so the reverb sounds shorter until you stop. The other knobs act at once; the cuts glide over a few milliseconds, so a jump doesn't click.
+- **`settings.txt`**, in each plugin's folder, holds its starting sound and a few settings no knob reaches: `seed` (another IR of the same kind), `length`, and `ir = NAME.wav`, which uses a WAV file of your own in place of a made IR (a recording of a real space; mono or stereo, any sample rate, up to 12 s). With a WAV the IR knobs do nothing, and Mix, Pre, the cuts, Width and Level still work. The file explains every setting.
+- **Your own reverb:** Install and updates replace `settings.txt`, so make it a copy. In USB storage mode, copy a reverb's folder in `PLUGINS` under a new name (`MY_HALL.torsoplugin`), rename the `.pd` and `.glsl` inside to match (`MY_HALL.pd`, `MY_HALL.glsl`), put your WAV in it and edit its `settings.txt`. The copy runs the reverb's compiled part, which the S-4 loads once for both: after an update of the pack, copy the new `.pd_linux` into your folder too. Load the project again to hear a change to the file.
+- **CPU:** each takes 8-15% of one of the S-4's cores, several times another effect, so use one or two in a project ([CPU and clicks](#cpu-and-clicks)).
+- The compiled part is `s4t_irroom~.pd_linux` and so on, beside each patch, built for the S-4 from [device/user-plugins/clap](../device/user-plugins/clap/) (MIT, like the rest).
+
 ### Modulator
 
 | Plugin | Knobs |
@@ -128,6 +148,7 @@ The S-4 computes its audio in cycles of 5.33 ms. A cycle that runs late drops ou
 - A test project with DRUM into VERB on one track, FM into DELAY on the next, a sample into CLOUD on the third and a sample into DELAY then CLOUD on the fourth played 90 s without a click, at 68% load on average with peaks of 83-84%. A heavier project can still click: keep the busiest track's plugins light.
 - For about 20 s after the S-4 starts, it clicks anyway; then it stops.
 - Loading WAVE costs about 20 xruns while it fills its wavetable.
+- **The convolution reverbs** are the heaviest: in the S-4, IRSWELL takes about 8% of a core, IRROOM 10%, IRHALL 10-13%, IRPLATE 11% and IRVAST 15%, and a longer Decay costs more (IRHALL at 5.9 s: 20%). They cost the same on silence as on sound. Use one or two in a project: a test project with all five on its four tracks, each playing a click every 2 s, clicked 15-19 times a minute while it played, and not at all without them.
 
 ## Known issues and limits
 
@@ -135,7 +156,7 @@ The S-4 computes its audio in cycles of 5.33 ms. A cycle that runs late drops ou
 - **Knobs picked by hand show their minimum** until turned, and STEPS really starts there: every knob at its minimum, Amount 0 included, so it moves nothing until you turn Amount up and set its BPM, Div and Length. The other plugins keep their own starting values ([above](#knobs-when-you-pick-a-plugin-by-hand)).
 - **Stored values that look like a fresh pick are ignored:** the plugins tell a fresh pick from a project by its values. If every stored knob is at its minimum, 0 or its default, they keep their own starting values, so Mix stored at 0 with every other knob at its default still plays at the default Mix, while the screen shows 0. This holds for projects saved on the S-4 and from s4tools alike. Move any other knob to a value that is not its minimum, 0 or its default, or set Mix just above 0.
 - **A swap keeps the old knob values:** a plugin swapped in with CLEAR + triangle gets the previous one's. CLEAR + turn sets a knob to the plugin's default.
-- **A changed plugin needs a restart.** The S-4 keeps a loaded plugin until it restarts or the project is loaded again.
+- **A changed plugin needs a restart.** The S-4 keeps a loaded plugin until it restarts or the project is loaded again. The convolution reverbs' compiled part stays until the S-4 restarts, even when the project is loaded again; their patch and `settings.txt` are read again with the project.
 - **Without experimental mode,** a project that uses plugins still loads, but those slots pass the sound through dry and their page stays blank.
 - **STEPS's pattern isn't stored in the project;** its Seed knob brings it back. STEPS seems to get its knob values only once the S-4 starts playing.
 - **STEPS has no picture of its own:** the S-4 shows its default one.
@@ -148,7 +169,7 @@ The S-4 computes its audio in cycles of 5.33 ms. A cycle that runs late drops ou
 
 ## Making your own
 
-[device/user-plugins](../device/user-plugins/README.md) is the write-up of the format as the S-4 reads it, with the kit that built this pack (`make_plugins.py`, `pdpatch.py`) and tests plugins on the S-4 (`pdtest.py`, `jackrec.py`, `jackload.py`).
+[device/user-plugins](../device/user-plugins/README.md) is the write-up of the format as the S-4 reads it, with the kit that built this pack (`make_plugins.py`, `pdpatch.py`; the reverbs' compiled part with `clap/build_clap.py`) and tests plugins on the S-4 (`pdtest.py`, `jackrec.py`, `jackload.py`).
 
 ## Licence
 
