@@ -5,6 +5,9 @@ device/** text eol=lf
 plugins/** text eol=lf
 # the plugin demos are audio
 plugins/demos/*.ogg binary
+# compiled plugins (the convolution reverbs' Pd externals, CLAP builds): a CRLF inside them is code, not a line end
+*.pd_linux binary
+*.clap binary
 # images
 *.jpg binary
 *.png binary

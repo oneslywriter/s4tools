@@ -4,7 +4,7 @@ without touching the app: no audio device, no JACK.
 
     python3 pdtest.py PLUGIN_FOLDER [--set Label=L,R[@T] ...] [--action Label=V[@T]] [--note N[:VEL][@T][+DUR]]
                       [--seconds S] [--input chord|clicks|silence] [--silence-after S] [--start default|min]
-                      [--playing 1[@T]] [--in-wav IN.wav] [--out OUT.wav]
+                      [--playing 1[@T]] [--in-wav IN.wav] [--out OUT.wav] [--realtime]
 
 It opens <NAME>.pd, collects what the patch declares to _torso_param / _torso_action / _torso_array, sends each
 control its default the way the app does (Label and Label_values), applies --set, --action and --note (at the
@@ -28,7 +28,7 @@ import wave
 
 SR, BLOCK, CH = 48000, 64, 2
 
-pd = C.CDLL('libpd-multi.so')
+pd = C.CDLL('libpd-multi.so', mode=C.RTLD_GLOBAL)  # global: a compiled external in a plugin's folder links against it
 PRINT = C.CFUNCTYPE(None, C.c_char_p)
 LIST = C.CFUNCTYPE(None, C.c_char_p, C.c_int, C.c_void_p)
 MSG = C.CFUNCTYPE(None, C.c_char_p, C.c_char_p, C.c_int, C.c_void_p)
@@ -163,6 +163,9 @@ def main():
     ap.add_argument('--loop', type=float, default=0, help='repeat the --note events every this many seconds')
     ap.add_argument('--in-wav', help='play this WAV through the plugin (48 kHz, 16 or 24 bit) instead of --input')
     ap.add_argument('--out', help='keep the output as a 16-bit stereo WAV')
+    ap.add_argument('--realtime', action='store_true',
+                    help='call the patch no faster than real time, as the app does (for a plugin that does work on '
+                         'its own threads, such as an IR built in the background)')
     ap.add_argument('--block', type=int, default=128,
                     help='frames per libpd call, as the app does (128); each row shows its slowest call')
     o = ap.parse_args()
@@ -236,7 +239,7 @@ def main():
     frames = ticks * BLOCK
     inbuf, outbuf = (C.c_float * (frames * CH))(), (C.c_float * (frames * CH))()
     bad, t0, busy, cpu, slowest = False, 0, 0.0, 0.0, 0.0
-    shown = 0
+    shown, wall0 = 0, time.perf_counter()
     for row in range(int(o.seconds * 2)):
         kind = 'silence' if o.silence_after and t0 >= o.silence_after * SR else o.input
         l, r = signal(kind, frames, t0)
@@ -252,6 +255,10 @@ def main():
                 if t and shown < 40:
                     print(f'   {t:5.2f}s {what}')
                     shown += 1
+            if o.realtime:
+                wait = wall0 + (t0 + k * BLOCK) / SR - time.perf_counter()
+                if wait > 0:
+                    time.sleep(wait)
             c0, u0 = time.perf_counter(), time.thread_time()
             pd.libpd_process_float(n, C.cast(C.addressof(inbuf) + off * 4, C.POINTER(C.c_float)),
                                    C.cast(C.addressof(outbuf) + off * 4, C.POINTER(C.c_float)))

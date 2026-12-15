@@ -36,6 +36,11 @@ sample is copied to all four tracks, so each track can be heard on its own. Writ
   S4T PICS1.s4project   Every plugin picture (pictures.py), to look at: T1-T4 MATERIAL SYNTH, WAVE, FM, DRUM, and
                         COLOR TREMOLO, CRUSH, COMB, FREEZE.
   S4T PICS2.s4project   COLOR TAPE, RING, CHORUS, SHIFT and SPACE VERB, DELAY, CLOUD, on the chord.
+  S4T IR PD.s4project   The pack's convolution reverbs (S4T_IR*) in SPACE, on the click: T1 IRROOM, T2 IRHALL,
+                        T3 IRPLATE, T4 IRVAST, with IRSWELL in T4's COLOR before it (the heaviest track).
+  S4T IR CLAP.s4project The same with the reverbs' CLAP form (S4T_IR*_CLAP, from build_clap.py --clap-reverbs): the
+                        two projects differ only in the plugin paths, to compare the forms (appbench.py).
+  S4T IR NONE.s4project The same without them: the base's DEFORM and VAST in those slots.
 """
 import copy
 import json
@@ -268,6 +273,20 @@ def main(src, out):
         tracks[t]['space']['selected'] = SPACE_USER
         tracks[t]['space']['user'] = user(name)
     print(write(out, 'S4T PICS2', p, src, pad=True))
+
+    # the convolution reverbs, in three projects that differ only there: the Pd form, the CLAP form (built beside it
+    # by build_clap.py --clap-reverbs), and none (the base's own DEFORM and VAST at their settings, wet 0). No knob
+    # values stored, so the reverbs start from their settings.txt.
+    for label, suffix in (('PD', ''), ('CLAP', '_CLAP'), ('NONE', None)):
+        p = base(src)
+        tracks = every_track_plays_t1(p)
+        if suffix is not None:
+            for t, name in enumerate(['S4T_IRROOM', 'S4T_IRHALL', 'S4T_IRPLATE', 'S4T_IRVAST']):
+                tracks[t]['space']['selected'] = SPACE_USER
+                tracks[t]['space']['user'] = user(name + suffix)
+            tracks[3]['color']['selected'] = COLOR_USER
+            tracks[3]['color']['user'] = user('S4T_IRSWELL' + suffix)
+        print(write(out, f'S4T IR {label}', p, src))
 
 
 if __name__ == '__main__':

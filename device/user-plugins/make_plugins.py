@@ -21,6 +21,9 @@ S4T_TAPE     wow, flutter and saturation. 1 Wow, 2 Flutter, 3 Drive, 4 Tone, 5 M
 S4T_RING     a ring modulator. 1 Note 24-96, 2 Fine +-1 semitone, 3 Shape SINE/SQUARE, 4 Mix. MIDI notes set the note.
 S4T_CHORUS   two swept delay voices per channel. 1 Rate, 2 Depth, 3 Width (the right channel's offset), 4 Mix.
 S4T_SYNTH    for MATERIAL: a six-voice synth played from MIDI, 16 knobs (synth()).
+S4T_IR*      the five convolution reverbs (ROOM, HALL, PLATE, SWELL, VAST): their patches and settings.txt come from
+             reverbs.py, and their compiled part (s4t_<name>~.pd_linux) must already be in plugins/: build it
+             with clap/build_clap.py, which then calls write_pack.
 
 S4T_PROBE    tries the parts of the plugin format not tried yet (README.md): a stepped control with named states,
              step and curve, a "modes" list, two actions, two arrays in two forms, the transport (_playhead,
@@ -33,10 +36,12 @@ import hashlib
 import json
 import math
 import os
+import shutil
 import sys
 
 from pdpatch import Patch
 from pictures import PICTURES, glsl as picture
+import reverbs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -2152,14 +2157,30 @@ def write_pack(out):
     built = [(n, 'effect', b, t, d) for n, b, t, d in EFFECTS]
     built += [(n, 'material', b, n.replace('_', ' '), d) for n, (b, d, _) in INSTRUMENTS.items()]
     built += [(n, 'modulator', b, n.replace('_', ' '), d) for n, (b, d, _) in MODULATORS.items()]
+    for tag, about, vals, decay_max, parts, line in reverbs.CONV:   # after the effects: a patch around an external
+        knobs = reverbs.conv_knobs(vals, decay_max)
+        built.append((f'S4T_{tag}', 'effect', lambda t=tag, a=about, k=knobs: reverbs.conv_patch(t, a, k),
+                      f'S4T {tag}', reverbs.description(tag, about, knobs)))
     for name, kind, build, title, desc in built:
         patch = build()
         meta = {'name': title, 'creator': 's4tools', 'description': desc}
         files = {f'{name}.glsl': picture(name, patch.controls)} if name in PICTURES else {}
+        binary = []
+        conv = next((c for c in reverbs.CONV if f'S4T_{c[0]}' == name), None)
+        if conv:
+            tag, about, vals, _, parts, line = conv
+            files['settings.txt'] = reverbs.conv_settings(tag, about, vals, parts, True)
+            binary = [reverbs.external(tag)]   # compiled by clap/build_clap.py, which then runs this again
+            src = os.path.join(RELEASE_DIR, f'{name}.torsoplugin', binary[0])
+            if not os.path.exists(src):
+                sys.exit(f'{src} is missing: build it with clap/build_clap.py (which also writes the pack)')
+            if os.path.normpath(out) != RELEASE_DIR:
+                os.makedirs(os.path.join(out, f'{name}.torsoplugin'), exist_ok=True)
+                shutil.copyfile(src, os.path.join(out, f'{name}.torsoplugin', binary[0]))
         print(write_plugin(out, name, patch, meta, files))
-        about = (INSTRUMENTS.get(name) or MODULATORS.get(name) or (None, None, None))[2]
+        about = (INSTRUMENTS.get(name) or MODULATORS.get(name) or (None, None, None))[2] or (conv[5] if conv else None)
         entry = manifest_entry(name, kind, patch, dict(meta, about=about),
-                               ['metadata.json', f'{name}.pd'] + sorted(files))
+                               ['metadata.json', f'{name}.pd'] + sorted(list(files) + binary))
         if os.path.exists(os.path.join(out, 'demos', f'{name}.ogg')):  # from make_demos.sh and tools/demo_ogg.html
             entry['demo'] = f'demos/{name}.ogg'
         pack.append(entry)

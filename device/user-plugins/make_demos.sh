@@ -15,6 +15,11 @@ q $T $P/S4T_DRUM.torsoplugin --input silence --seconds 8 --out drums.wav \
   --note 36@0+0.1 --note 36@1.0+0.1 --note 36@1.25+0.1 --note 38@0.5+0.1 --note 38@1.5+0.1 \
   --note 42@0+0.05 --note 42@0.25+0.05 --note 42@0.5+0.05 --note 42@0.75+0.05 --note 42@1.0+0.05 --note 42@1.25+0.05 --note 42@1.5+0.05 --note 46@1.75+0.2 \
   --loop 2
+# the same at Level 0.55, 3 dB down, for IRROOM: its early reflections land on the hits, and on drums.wav they clip
+q $T $P/S4T_DRUM.torsoplugin --input silence --seconds 8 --out drums_q.wav --set Level=0.55 \
+  --note 36@0+0.1 --note 36@1.0+0.1 --note 36@1.25+0.1 --note 38@0.5+0.1 --note 38@1.5+0.1 \
+  --note 42@0+0.05 --note 42@0.25+0.05 --note 42@0.5+0.05 --note 42@0.75+0.05 --note 42@1.0+0.05 --note 42@1.25+0.05 --note 42@1.5+0.05 --note 46@1.75+0.2 \
+  --loop 2
 # SYNTH: Am F C G
 q $T $P/S4T_SYNTH.torsoplugin --input silence --seconds 8.5 --out synth.wav \
   --note 45@0+1.9 --note 57@0+1.9 --note 60@0+1.9 --note 64@0+1.9 \
@@ -52,4 +57,16 @@ fx SHIFT fm.wav "Mix=0.6 Pitch=12 Feedback=0.6 Window=80"
 fx VERB fm.wav "Mix=0.45 Size=0.85 Damp=0.4"
 fx DELAY fm.wav "Mix=0.45 Div=3 Feedback=0.6 Ping=1"
 fx CLOUD synth.wav "Mix=0.8 Density=25 Size=180 Spray=0.5 Pitch=12 Width=1"
+# the convolution reverbs: a patch around a compiled external that builds its IR on a thread of its own, so they run
+# in real time (--realtime) as in the app. Mix starts at 0.001, not 0: a first value at its minimum is taken for a
+# fresh pick and dropped, and 0.001 leaves the wet sound 54 dB down.
+rv() {   # NAME INPUT.wav MIX
+  q $T $P/S4T_$1.torsoplugin --realtime --in-wav $2 --seconds 8.5 --out $(echo $1 | tr A-Z a-z).wav \
+    --set Mix=0.001@0.1 --set Mix=$3@4
+}
+rv IRROOM drums_q.wav 0.4
+rv IRHALL fm.wav 0.45
+rv IRPLATE drums.wav 0.35
+rv IRSWELL fm.wav 0.6
+rv IRVAST synth.wav 0.4
 ls -l
