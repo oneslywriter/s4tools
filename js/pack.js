@@ -144,6 +144,18 @@
     return { written, experimental };
   };
 
+  // One plugin folder that isn't the pack's (S4.ownir: your own reverb) onto the drive: PLUGINS/<id>.torsoplugin/
+  // with these files (replacing them, leaving anything else in the folder alone), and the experimental-mode file
+  // unless it's there. files: [{ name, data }]. Returns { experimental: true if the file was added }.
+  P.writeFolder = async function (root, id, files) {
+    const dir = await (await root.getDirectoryHandle('PLUGINS', { create: true }))
+      .getDirectoryHandle(`${id}.torsoplugin`, { create: true });
+    for (const f of files) await writeFile(dir, f.name, f.data);
+    let experimental = false;
+    if (!(await child(root, EXPERIMENTAL, 'file'))) { await writeFile(root, EXPERIMENTAL, new Uint8Array(0)); experimental = true; }
+    return { experimental };
+  };
+
   // The project format of the S-4's projects, as a hint of its OS, which MIDI can't tell: the newest "version" in
   // the 4 latest PROJECTS/<NAME>.s4project/project.json ("v14"), or null when none can be read in 2 s.
   P.format = function (root) {

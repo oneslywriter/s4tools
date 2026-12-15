@@ -263,6 +263,8 @@
           h('span', { class: 'pg-gnote' }, g.note)),
         h('div', { class: 'pg-grid' }, list.map(p => card(p).el))));
     }
+    // a reverb from the user's own impulse response (a draft: js/ownir.js)
+    if (S4.ownir) els.groups.append(S4.ownir.section());
   }
 
   function card(p) {

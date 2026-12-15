@@ -57,6 +57,12 @@ From the privacy notice (2026-12-08), for the owner:
 
 ### To do
 
+0. **Your own reverb, the draft** (js/ownir.js, branch draft-own-reverb, 2026-12-15): a sound file becomes a reverb plugin from the Plugins view. Checked: the selftest ("own reverb": the files, the patch, the WAV, the picture, settings.txt, Install into a folder in memory, the zip); two plugins made by it (1.5 s stereo, and 10 s mono reversed, which takes IRVAST's partitions) ran offline on the S-4 through pdtest with their knobs acting; one of them in the app: its page showed its picture and six knobs, its log built the IR from its WAV, and MIX and PRE turned on the panel reached it. Open:
+   - Install on the real drive (like release item 1), and listening to one on the S-4.
+   - The notice before the first Install says only `S4T_*` folders are written: say the plugin's own folder too.
+   - After a pack update a made plugin keeps the old compiled part until it is made again; s4tools could find them by settings.txt's first lines and update the `.pd_linux` with Install.
+   - Build and Live don't know a made plugin: Live shows KNOB 1-6 (generic faders); Build can't pick it.
+   - Keep or drop it: the owner's call.
 1. **The two Torso bug reports:** CLAP knobs get 0, and a pick ignores the declared defaults ([device/user-plugins](device/user-plugins/README.md)). They are what is left of the release plan of 2026-12-06 (free, since selling plugins now would earn next to nothing; in stages, newest risk last), which the merge of the whole branch on 2026-12-07 overtook (see Done).
 2. **Stored knobs that look like a fresh pick:** the pack's gate (`FX` in device/user-plugins/make_plugins.py) drops a project's stored values when every one is at its minimum, 0 or its default, so Mix stored at 0 with the rest at their defaults plays the default Mix, from Build's export too (plugins/README.md, known issues). The picks measured on 2026-12-06 gave every knob its minimum or 0, and no default that wasn't also 0. On the S-4, check a fresh pick, a pick restored after a restart and a swap; if none gives a default other than 0, drop the default test from `FX._gated` and regenerate the pack, which leaves only all-minimum-or-0 sets ambiguous.
 3. **Calibration round 6**, to finish the CC reference: the mixer's and Perform's own modulators, TAPE LENGTH on grids other than 1/1 and in FREE, and MAIN (not stored in a project: measure it from the audio with the recorder).

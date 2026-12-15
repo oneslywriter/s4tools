@@ -1336,6 +1336,68 @@
 
   // ---------- plugins (USER devices) ----------
   let userScene = 0; // the scene the Build checks put plugins in, for Live's
+  // ---------- your own reverb (js/ownir.js, a draft): a sound file becomes a plugin folder ----------
+  await section('own reverb', async () => {
+    const O = S4.ownir, Pk = S4.pack;
+    ok(O && O.cleanName('My Hall v2.wav') === 'MY_HALL_V2' && O.cleanName('  ') === 'MY_REVERB', 'a name from a file name', O && O.cleanName('My Hall v2.wav'));
+    ok(O.nameProblem('S4T_ROOM') && O.nameProblem('my hall') && O.nameProblem('A'.repeat(17)) && !O.nameProblem('MY_HALL'), 'the names it refuses');
+    // a made IR: stereo noise falling 60 dB in 1.2 s, after 0.1 s of silence
+    const n = Math.round(1.6 * 48000), chans = [new Float32Array(n), new Float32Array(n)];
+    let seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 * 2 - 1;
+    for (let i = 4800; i < n; i++) { const g = 0.5 * Math.pow(10, -3 * (i / 48000 - 0.1) / 1.2); chans[0][i] = g * rnd(); chans[1][i] = g * rnd(); }
+    const m = O.measure(chans);
+    ok(Math.abs(m.decayS - 1.2) < 0.15 && Math.abs(m.startS - 0.1) < 0.002 && m.channels === 2, 'its decay and start, measured', m);
+    const ir = O.prepare(chans, { trim: true, length: 1, reverse: true });
+    const pk = Math.max(...ir.map(x => x.reduce((a, v) => Math.max(a, Math.abs(v)), 0)));
+    const edge = (x, a, b) => x.slice(a, b).reduce((s2, v) => s2 + v * v, 0);
+    ok(ir[0].length === 48000 && Math.abs(pk - Math.pow(10, -1 / 20)) < 1e-4 && edge(ir[0], 0, 4800) < 1e-3 * edge(ir[0], 43200, 48000),
+      'trimmed, 1 s long with its end faded, reversed (quiet first), its peak at -1 dBFS', [ir[0].length, pk]);
+    await Pk.load();
+    const vals = { Mix: 0.4, Pre: 12, LoCut: 90, HiCut: 15000, Width: 1.1, Level: -2 };
+    const files = await O.build({ name: 'TEST_IR', chans, file: 'test ir.wav', trim: true, reverse: false, length: 12, values: vals });
+    const get = nm => files.find(f => f.name === nm), td = new TextDecoder();
+    ok(files.map(f => f.name).join() === 'metadata.json,TEST_IR.pd,TEST_IR.glsl,s4t_irhall~.pd_linux,settings.txt,TEST_IR.wav', 'its files', files.map(f => f.name));
+    const ext = (await Pk.files(O.BASE)).find(f => f.name === O.EXT);
+    ok(same(get(O.EXT).data, ext.data), 'the compiled part: the pack\'s S4T_IRHALL, byte for byte');
+    const pd = td.decode(get('TEST_IR.pd').data);
+    const knobMsgs = [...pd.matchAll(/#X msg \d+ \d+ knob (\d+) \\\$1;/g)].map(x => +x[1]);
+    ok(/#X obj \d+ \d+ s4t_irhall~;/.test(pd) && knobMsgs.join() === '0,2,6,7,8,9', 'the patch: the external, and the six knobs sent to its Mix, Pre, LoCut, HiCut, Width and Level', knobMsgs);
+    ok(['Mix', 'Pre', 'LoCut', 'HiCut', 'Width', 'Level'].every((l, i) => pd.includes(`list ${l} index ${i} `)) && pd.includes('list Pre default 12 ') && !/Decay|Reverse/.test(pd),
+      'the patch declares those six to the S-4, from where they start, and no others');
+    const conn = [...pd.matchAll(/#X connect (\d+) (\d+) (\d+) (\d+);/g)].map(x => x.slice(1).map(Number));
+    const objs = pd.split('\n').filter(l => /^#X (obj|msg|text)/.test(l)).length;
+    ok(conn.length === 18 && conn.every(c => c[0] < objs && c[2] < objs), 'its connections point at its objects', [conn.length, objs]);
+    const st = td.decode(get('settings.txt').data);
+    ok(/^ir = TEST_IR\.wav$/m.test(st) && /^mix = 0\.4$/m.test(st) && /^predelay = 12$/m.test(st) && /^level = -2$/m.test(st) && /^partitions = 64 512 4096$/m.test(st) && /^log = off$/m.test(st),
+      'settings.txt: the IR, the knobs\' starts, the partitions for a short IR');
+    const wav = get('TEST_IR.wav').data, wv = new DataView(wav.buffer, wav.byteOffset);
+    ok(td.decode(wav.slice(0, 4)) === 'RIFF' && wv.getUint32(24, true) === 48000 && wv.getUint16(22, true) === 2 && wv.getUint16(34, true) === 24
+      && Math.abs(wv.getUint32(40, true) / 6 / 48000 - 1.501) < 0.002, 'the IR: a 48 kHz 24-bit stereo WAV, its silence cut', wv.getUint32(40, true) / 6 / 48000);
+    const gl = td.decode(get('TEST_IR.glsl').data), pic = gl.slice(gl.indexOf('\nfloat X0, L, LS, HW'));
+    const used = [...new Set(pic.match(/\b(param|k)\d+\b/g))].sort();
+    ok(/k6 = clamp\(\(param6 - \(-24\.0000\)\) \/ 36\.0000/.test(gl) && /k7 = 0\.0;/.test(gl) && used.every(t => /^(param[1-6]|k[1-6])$/.test(t)),
+      'the picture: its six knobs, and only those', used);
+    const meta = JSON.parse(td.decode(get('metadata.json').data));
+    ok(meta.main_plugin_file === 'TEST_IR.pd' && meta.name === 'TEST IR', 'metadata.json', meta);
+    const long = await O.build({ name: 'TEST_LONG', chans: [new Float32Array(9 * 48000).fill(0.01)], file: 'x.wav', length: 12, values: {} });
+    ok(/^partitions = 128 1024 8192$/m.test(td.decode(long.find(f => f.name === 'settings.txt').data)), 'a long IR: the partitions IRVAST has');
+    // onto a drive (a folder in memory), and as a zip
+    const drv = memDir('S4');
+    const r = await Pk.writeFolder(drv, 'TEST_IR', files);
+    const fold = drv.kids.get('PLUGINS') && drv.kids.get('PLUGINS').kids.get('TEST_IR.torsoplugin');
+    ok(r.experimental && fold && fold.kids.size === 6 && same(fold.kids.get('TEST_IR.wav').data, wav) && drv.kids.get(Pk.EXPERIMENTAL), 'Install: its folder in PLUGINS, and experimental mode on');
+    ok(!(await Pk.writeFolder(drv, 'TEST_IR', files)).experimental, 'again: experimental mode already on');
+    const zipped = await S4.zip.read(new File([await O.zip('TEST_IR', files)], 'x.zip'));
+    ok(zipped.has('PLUGINS/TEST_IR.torsoplugin/TEST_IR.pd') && zipped.has(Pk.EXPERIMENTAL) && same(zipped.get('PLUGINS/TEST_IR.torsoplugin/s4t_irhall~.pd_linux'), ext.data), 'the zip');
+    // its part of the Plugins view
+    view('live'); view('plugins');
+    for (let k = 0; k < 80 && !$('.oi'); k++) await sleep(25);
+    const sec = $('.oi');
+    ok(sec && !sec.closest('.pg-group') && $$('.oi-bar .btn', sec).length === 3 && $$('.oi-bar .btn', sec).every(b => b.disabled) && $$('.oi-knob', sec).length === 6,
+      'the Plugins view: the section (not one of the plugin groups), its buttons off until a file is chosen');
+  });
+
   await section('user devices in Build', async () => {
     const U = S4.user;
     await S4.pack.load();
