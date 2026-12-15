@@ -252,6 +252,7 @@ The sanity check (VERIFY to VERIFY6, 2026-10-16 to 2026-10-20) left nothing open
 - **MIDI feedback 1.1.0 and threshold REC armed from s4tools** (built 2026-12-08): the hello and states in Settings, the snapshot after a scene or project load, and an arm, a take and each way a run ends. Only run on a computer so far.
 - **Audio routing in MIDI feedback 1.2.0** (built 2026-12-09): applying a routing from Settings › Experimental, keeping it while the S-4 app reconnects and after a restart, the Launcher check, the off file and Factory. Only run on a computer so far, against a fake JACK.
 - **Stored plugin knobs that look like a fresh pick:** what a fresh pick, a pick restored after a restart and a swap give each knob.
+- **The convolution reverbs by ear** (S4T IR*, 2026-12-14): every knob was checked from the plugins' logs and a recording, but nobody has listened, IRSWELL's Reverse included; nor has the pack's first binary file (each reverb's `.pd_linux`) been installed onto the real drive from the Plugins view.
 - **Calibration round 6:** the mixer's and Perform's own modulators, TAPE LENGTH on grids other than 1/1 and in FREE, and MAIN.
 - **A dead MIDI port:** whether the app's fresh MIDI access, after an unanswered START / STOP, brings a dead port back.
 

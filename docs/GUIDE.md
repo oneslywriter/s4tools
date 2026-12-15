@@ -289,7 +289,7 @@ Samples are written as 48 kHz, 24-bit WAV. TAPE and POLY tracks share the S-4's 
 
 ## 9. Plugins
 
-The **Plugins** view puts the s4tools plugin pack onto the S-4: three synths and a drum synth, eleven effects, and a modulator. They are Pure Data patches that the S-4 runs as **USER** devices once its experimental mode is on. Torso hasn't documented that mode and doesn't support it. It is one empty file on the S-4's drive, and deleting it turns it off. The [plugin guide](https://github.com/oneslywriter/s4tools/blob/main/plugins/README.md) lists every plugin's knobs. [slywriter.net/s4tools/#plugins](https://slywriter.net/s4tools/#plugins) opens this view.
+The **Plugins** view puts the s4tools plugin pack onto the S-4: three synths and a drum synth, sixteen effects (five of them convolution reverbs), and a modulator. They are Pure Data patches that the S-4 runs as **USER** devices once its experimental mode is on. Torso hasn't documented that mode and doesn't support it. It is one empty file on the S-4's drive, and deleting it turns it off. The [plugin guide](https://github.com/oneslywriter/s4tools/blob/main/plugins/README.md) lists every plugin's knobs. [slywriter.net/s4tools/#plugins](https://slywriter.net/s4tools/#plugins) opens this view.
 
 ### Installing
 
@@ -328,7 +328,7 @@ Picked by hand, a plugin's knobs show their minimum on the S-4's screen, since t
 
 **DELAY or STEPS is out of time.** No clock reaches a plugin on the S-4. Set its BPM knob to the project's tempo.
 
-**A plugin still sounds like the old version.** The S-4 keeps a loaded plugin until it restarts or the project is loaded again.
+**A plugin still sounds like the old version.** The S-4 keeps a loaded plugin until it restarts or the project is loaded again, and a convolution reverb's compiled part until it restarts.
 
 **The S-4 clicks.** For about 20 seconds after it starts it does anyway. If it keeps clicking, take a plugin off the busiest track. The S-4's debug mode shows its load.
 

@@ -7,10 +7,11 @@ s4tools is a free browser app for the Torso S-4, a pack of plugins that run insi
 
 ## Plugins on the S-4
 
-- 16 plugins that run inside the S-4 as USER devices, in its hidden experimental mode (tested on S-4 OS 2.2.0).
+- 21 plugins that run inside the S-4 as USER devices, in its hidden experimental mode (tested on S-4 OS 2.2.0).
 - Three synths for MATERIAL, six voices each: SYNTH (analogue-style), WAVE (wavetables: four banks of eight frames) and FM (two sines, with an envelope on the brightness).
 - DRUM, a drum synth for MATERIAL: kick, snare, closed and open hats, and a tuned tom on every other note.
 - Eleven effects: VERB (Freeverb), DELAY (ping-pong tape delay), CLOUD (granular), SHIFT (pitch shifter and shimmer), CHORUS, TAPE (wow, flutter, saturation), CRUSH, COMB, RING, FREEZE and TREMOLO.
+- Five convolution reverbs: IRROOM, IRHALL, IRPLATE, IRSWELL (reversed) and IRVAST. Seven of their 13 knobs reshape the impulse response while they play (a new one is built in the background and takes over while the old one rings out), and a WAV of your own can replace it. A compiled Pd external does the convolution.
 - STEPS, a USER modulator: a random step sequence, Turing-machine style.
 - Up to 16 knobs each, named on the S-4's screen, and the S-4's modulators move them: most effect knobs each side on its own in stereo, the rest with one value for both ([the list](../plugins/README.md#the-plugins)).
 - Their own pictures on the S-4's screen, in one style (all but STEPS).
