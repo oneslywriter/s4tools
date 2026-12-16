@@ -9,7 +9,8 @@ protocol, from the repository served by tools/devserver.py:
                     names under the app's mark, its name and one line, laid out from the Plugins view itself
 
 The browser gets a profile of its own (deleted afterwards) with MIDI granted to the page, so no notice covers the
-view. Pictures draw with WebGL; the script waits until each card in sight has drawn.
+view. Pictures draw with WebGL; the script gives them 3 s before each capture (look at the result: on a slow computer,
+software WebGL may need longer).
 """
 import argparse
 import base64
@@ -41,7 +42,10 @@ class Page:
                         f'Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n').encode())
         head = b''
         while b'\r\n\r\n' not in head:
-            head += self.s.recv(4096)
+            got = self.s.recv(4096)
+            if not got:
+                raise RuntimeError('the browser closed the connection')
+            head += got
         head, self.buf = head.split(b'\r\n\r\n', 1)
         if b' 101 ' not in head.split(b'\r\n', 1)[0]:
             raise RuntimeError('no WebSocket: ' + head.decode(errors='replace')[:200])
@@ -123,35 +127,53 @@ class Page:
         return os.path.getsize(path)
 
 
+def free_port():
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        return s.getsockname()[1]
+
+
+def stop(proc):
+    """The browser gone, and waited for, so the next one can start and its profile can go."""
+    proc.kill()
+    try:
+        proc.wait(10)
+    except subprocess.TimeoutExpired:
+        pass
+
+
 def open_page(browser, url, w, h, prof, dsf=1.0):
-    """The browser at w x h CSS pixels, dsf device pixels to one."""
-    port = 9300 + os.getpid() % 500
+    """The browser at w x h CSS pixels, dsf device pixels to one, on a debugging port of its own."""
+    port = free_port()
     proc = subprocess.Popen([browser, '--headless=new', f'--remote-debugging-port={port}', f'--user-data-dir={prof}',
                              f'--window-size={w},{h}', '--hide-scrollbars', '--no-first-run',
                              '--no-default-browser-check', '--enable-unsafe-swiftshader', '--use-angle=swiftshader',
                              f'--force-device-scale-factor={dsf}', 'about:blank'],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    t = time.monotonic()
-    while True:
-        try:
-            tabs = json.load(urllib.request.urlopen(f'http://127.0.0.1:{port}/json', timeout=2))
-            ws = next(x['webSocketDebuggerUrl'] for x in tabs if x.get('type') == 'page')
-            break
-        except Exception:
-            if time.monotonic() - t > 20:
-                proc.kill()
-                raise RuntimeError("the browser didn't open its debugging port")
-            time.sleep(0.3)
-    p = Page(ws)
-    origin = url.split('#')[0].rstrip('/')
-    origin = '/'.join(origin.split('/')[:3])
-    p.call('Browser.grantPermissions', origin=origin, permissions=['midi', 'midiSysex'])
-    p.call('Emulation.setDeviceMetricsOverride', width=w, height=h, deviceScaleFactor=dsf, mobile=False)
-    p.call('Page.enable')
-    p.call('Runtime.enable')
-    # the Black theme, set before the app reads it
-    p.call('Page.addScriptToEvaluateOnNewDocument',
-           source="try { localStorage.setItem('s4tools.theme', JSON.stringify('black')); } catch (e) {}")
+    try:
+        t = time.monotonic()
+        while True:
+            try:
+                tabs = json.load(urllib.request.urlopen(f'http://127.0.0.1:{port}/json', timeout=2))
+                ws = next(x['webSocketDebuggerUrl'] for x in tabs if x.get('type') == 'page')
+                break
+            except Exception:
+                if time.monotonic() - t > 20:
+                    raise RuntimeError("the browser didn't open its debugging port")
+                time.sleep(0.3)
+        p = Page(ws)
+        origin = url.split('#')[0].rstrip('/')
+        origin = '/'.join(origin.split('/')[:3])
+        p.call('Browser.grantPermissions', origin=origin, permissions=['midi', 'midiSysex'])
+        p.call('Emulation.setDeviceMetricsOverride', width=w, height=h, deviceScaleFactor=dsf, mobile=False)
+        p.call('Page.enable')
+        p.call('Runtime.enable')
+        # the Black theme, set before the app reads it
+        p.call('Page.addScriptToEvaluateOnNewDocument',
+               source="try { localStorage.setItem('s4tools.theme', JSON.stringify('black')); } catch (e) {}")
+    except BaseException:
+        stop(proc)
+        raise
     return proc, p
 
 
@@ -167,7 +189,7 @@ def view(browser, url, out, prof):
         n = p.shot(os.path.join(out, 'plugins-view.jpg'), 'jpeg')
         print(f'plugins-view.jpg: {n} bytes')
     finally:
-        proc.kill()
+        stop(proc)
 
 
 CARD = r"""(async (ids, line) => {
@@ -186,7 +208,7 @@ CARD = r"""(async (ids, line) => {
     grid.append(c);
   }
   $$('.pg-card', groups).forEach(c => { if (!cards.includes(c)) hide(c); });
-  $$('.pg-group', groups).forEach(g => { if (!g.contains(grid)) hide(g); });
+  [...groups.children].forEach(g => { if (!g.contains(grid)) hide(g); });   // the other groups, and anything else there
   $$('.pg-ghead', groups).forEach(hide);
   [...inner.children].forEach(ch => { if (ch !== groups) hide(ch); });
   // the rest of the page: only the Plugins view's scroll area, filling the window
@@ -194,7 +216,7 @@ CARD = r"""(async (ids, line) => {
   let e = pg.parentElement;
   while (e && e !== document.body) { [...e.parentElement.children].forEach(s => { if (s !== e) hide(s); }); e = e.parentElement; }
   pg.style.cssText += ';position:fixed;inset:0;margin:0;padding:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center;';
-  inner.style.cssText += ';margin:0;padding:0 52px;max-width:none;width:100%;box-sizing:border-box;';
+  inner.style.cssText += ';margin:0;padding:0 52px;gap:0;max-width:none;width:100%;box-sizing:border-box;';
   groups.style.cssText += ';margin:0;padding:0;';
   $('.pg-group', groups).style.cssText += ';margin:0;padding:0;';
   grid.style.cssText += ';display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0;';
@@ -236,7 +258,7 @@ def card(browser, url, out, prof, ids, line):
         n = p.shot(os.path.join(out, 'card.png'), 'png')
         print(f'card.png: {n} bytes')
     finally:
-        proc.kill()
+        stop(proc)
 
 
 def main():
@@ -258,8 +280,13 @@ def main():
             card(o.browser, o.url, o.out, prof,
                  ['S4T_SYNTH', 'S4T_FM', 'S4T_DRUM', 'S4T_TAPE', 'S4T_RING', 'S4T_VERB'], o.line)
     finally:
-        time.sleep(0.5)
-        shutil.rmtree(prof, ignore_errors=True)
+        for _ in range(40):   # the browser's helpers can hold files in the profile a little after it is gone
+            shutil.rmtree(prof, ignore_errors=True)
+            if not os.path.exists(prof):
+                break
+            time.sleep(0.5)
+        else:
+            print(f'could not delete the browser profile {prof}: delete it by hand')
 
 
 if __name__ == '__main__':
