@@ -361,6 +361,10 @@
       });
     }
     S4.saveState();
+    // MAIN's curve, as measured (VERIFY.md, 2026-12-16): -100 dB at CC 0, -17.97 at 64, 0 at 127
+    const mainSpec = S4.ctl.spec('master.main');
+    ok(mainSpec && mainSpec.unit === 'dB' && mainSpec.curve.to(0) === -100 && Math.abs(mainSpec.curve.to(64) + 17.9668) < 1e-3 && Math.abs(mainSpec.curve.to(127)) < 1e-9,
+      'MAIN in dB on its measured curve', mainSpec && [0, 64, 127].map(c => mainSpec.curve.to(c)));
     [['master.main', 61], ['master.comp', 58]].forEach(([id, cc]) => {
       take();
       key($(`.lv-master .knob[data-target="${id}"]`), 'ArrowUp');

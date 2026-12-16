@@ -61,7 +61,7 @@ From the privacy notice (2026-12-08), for the owner:
    - Install on the real drive (like release item 1), and listening to one on the S-4.
    - Done 2026-12-16: Install all gives the reverbs of your own on the drive the pack's compiled part, and Check says when one has an older one (js/pack.js, by their metadata.json's creator); Live and Build know the ones made in that browser or found by Check (S4.ownir.plugin, through js/user.js): Live names their knobs, Build offers them in the effect slots, and an export names them as ones that must be on the S-4 already. The selftest checks each.
 1. **The two Torso bug reports:** CLAP knobs get 0, and a pick ignores the declared defaults ([device/user-plugins](device/user-plugins/README.md)). They are what is left of the release plan of 2026-12-06 (free, since selling plugins now would earn next to nothing; in stages, newest risk last), which the merge of the whole branch on 2026-12-07 overtook (see Done).
-2. **Calibration round 6**, to finish the CC reference: the mixer's and Perform's own modulators, TAPE LENGTH on grids other than 1/1 and in FREE, and MAIN (not stored in a project: measure it from the audio with the recorder).
+2. **Calibration round 6**, to finish the CC reference: the mixer's and Perform's own modulators, and TAPE LENGTH on grids other than 1/1 and in FREE. MAIN is done (2026-12-16: it is in /data/settings.json, VERIFY.md).
 
 ### Keep in mind
 

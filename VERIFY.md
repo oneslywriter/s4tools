@@ -219,7 +219,7 @@ Imported, the S-4's own SAMPLE END / TRACK 2 save shows as such and exports unch
 | Mixer PAN (54–57) / FILTER (50–53) | −1 + 2x |
 | COMPRESS (58) | x (64 → 0.504) |
 | MACRO 1–8 (46–53, ch 15) | −1 + 2x (with or without routings: round 5) |
-| MAIN (61) | not stored in the project |
+| MAIN (61) | not stored in the project (its curve: [2026-12-16](#main-2026-12-16)) |
 
 The save also showed two things the app doesn't depend on. The S-4 added `default_sample_tempo` to the unused DISC entry of TAPE and POLY tracks. After TEMPO or SPEED was set on a STRETCH DISC, it changed that DISC's START / LENGTH grid (to 1/1 and 1/16).
 
@@ -239,6 +239,13 @@ S4T PROBE on T2's COLOR slot (channel 2, knobs on CC 94-96), sent CCs from insid
 - **Linear over the range:** Rate (1-20 Hz) read 5.787 at CC 32, 10.575 at CC 64 and 20 at CC 127, min + (max - min) · CC / 127.
 - **Not rounded to a stepped choice:** Shape (three states) read 0.3307, 0.6614, 1.00787 and 2 at CC 21, 42, 64 and 127, (CC / 127) · 2. No CC lands exactly on the middle state, so a plugin must round; the pack's plugins do ([device/user-plugins](device/user-plugins/README.md#midi-ccs)).
 - **`curve` k is exponential, `step` is ignored:** Level (0-1, step 0.1, curve 2) read 0.2723 at CC 64 and 0.5533 at CC 96, (e^(2x) - 1) / (e^2 - 1) with x = CC / 127.
+
+## MAIN (2026-12-16)
+
+MAIN isn't stored in a project, but the app keeps it as `main_level` (dB) in `/data/settings.json` and saves that a little after each change. Every CC 0-127 sent on channel 16 (CC 61) from the S-4 itself (ALSA sequencer, nothing playing), each read back from the file:
+
+- **MAIN = the mixer LEVEL's curve up to 0 dB:** −100 + 100 · (e^(3(1−x)) − 1) / (e^3 − 1) dB taken from 0, x = CC / 127, so −100 dB at 0, −17.97 at 64, −10.66 at 80, 0 at 127. The largest error over the 128 points is 0.00001 dB. Live now shows it in dB (`P.MAIN` in js/s4params.js).
+- The owner's level (−11.19 dB, between CC 78 and 79) went back into the file byte for byte and the app was restarted to read it.
 
 ## What a plugin pick sends its knobs (2026-12-16)
 

@@ -142,7 +142,7 @@
   // ---------- the S-4's own units ----------
   // A control's parameter as the S-4 stores it (s4params.js, measured), in the mode Live knows: the one the
   // followed Build project set (tr.modes, tr.mat from follow.js), else the S-4's default. Its curve turns a CC
-  // into the value. null: no measured curve (MAIN, a TAPE LENGTH in seconds).
+  // into the value. null: no measured curve (a TAPE LENGTH in seconds).
   const round = c => ({ to: x => Math.round(c.to(x)), from: c.from });
   function matSpec(tr, dev, cc) {
     const P = S4.params, { lin } = P.curves, x = tr.mat && tr.mat.dev === dev ? tr.mat : {};
@@ -189,7 +189,7 @@
         return sp ? P.inMode(sp, (tr.modes || {})[`mod.${type}.${cc}`] || '') : null;
       }
       case 'mix': return a[1] === 'lvl' ? { curve: P.MIX_LEVEL, unit: 'dB', def: 0 } : { curve: lin(-1, 1), unit: '±', def: 0 };
-      case 'master': return a[1] === 'comp' ? { curve: lin(0, 1), unit: '%', def: 0 } : null; // MAIN: not measured
+      case 'master': return a[1] === 'comp' ? { curve: lin(0, 1), unit: '%', def: 0 } : { curve: P.MAIN, unit: 'dB', def: P.MAIN.to(100) };
       case 'macro': return { curve: lin(-1, 1), unit: '±', def: 0 };
     }
     return null;
@@ -208,7 +208,7 @@
       case 'p': { const tr = st.tracks[+a[1]]; return { h: tr, key: tr.devices[a[2]] + '.' + a[3] }; }
       case 'mod': { const tr = st.tracks[+a[1]]; return { h: tr, key: `mod.${tr.modTypes[Math.floor((+a[2] - 14) / 8)]}.${a[2]}` }; }
       case 'mix': case 'macro': return { h: st, key: id };
-      case 'master': return a[1] === 'comp' ? { h: st, key: id } : null;
+      case 'master': return { h: st, key: id };
     }
     return null;
   }

@@ -196,6 +196,9 @@
   P.TEMPO = lin(20, 999);
   P.POLY_PITCH = lin(-12, 12);
   P.MIX_LEVEL = rexp(-100, 6, 3);
+  // MAIN (CC 61, channel 16) in dB: the mixer's curve up to 0 dB. Not in a project; the app keeps it as main_level in
+  // /data/settings.json, saved after each change: every CC 0-127 read there, the largest error 0.00001 dB (2026-12-16).
+  P.MAIN = rexp(-100, 0, 3);
 
   // value -> nearest CC, and the value that CC really gives (what the S-4 plays during the hardware preview)
   P.cc = (spec, v) => Math.round(S4.clamp(spec.curve.from(v), 0, 127));
