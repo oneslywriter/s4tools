@@ -1390,12 +1390,51 @@
     ok(!(await Pk.writeFolder(drv, 'TEST_IR', files)).experimental, 'again: experimental mode already on');
     const zipped = await S4.zip.read(new File([await O.zip('TEST_IR', files)], 'x.zip'));
     ok(zipped.has('PLUGINS/TEST_IR.torsoplugin/TEST_IR.pd') && zipped.has(Pk.EXPERIMENTAL) && same(zipped.get('PLUGINS/TEST_IR.torsoplugin/s4t_irhall~.pd_linux'), ext.data), 'the zip');
+    // the review's cases (2026-12-15): a reversed IR's picture from its shape as made, as IRSWELL's draws
+    const revGl = td.decode((await O.build({ name: 'TEST_REV', chans, file: 'x.wav', trim: true, reverse: true, values: {} })).find(f => f.name === 'TEST_REV.glsl').data);
+    const dm = /float dec = max\(([\d.]+), 0\.05\), att = clamp\(([\d.]+), 0\.0, 2\.0\)/.exec(revGl);
+    ok(dm && Math.abs(+dm[1] - 1.2) < 0.2 && +dm[2] < 0.05 && /REV = 1\.0;/.test(revGl), 'a reversed IR: the picture has its decay and REV, so it draws a swell', dm && dm.slice(1));
+    ok(O.values({ Mix: '', HiCut: ' ', Width: 'abc', Level: '3' }).Mix === 0.35 && O.values({ HiCut: ' ' }).HiCut === 16000 && O.values({ Width: 'abc' }).Width === 1
+      && O.values({ Level: '3' }).Level === 3, 'a knob left empty, or not a number, starts at its default');
+    ok(O.prepare(chans, { length: 0.00001 })[0].length === 4800 && O.prepare(chans, { length: -1 })[0].length === 4800, 'Longest under 0.1 s: 0.1 s');
+    // a float WAV with an Inf and a NaN in it: decoded with them made 0
+    const fw = new Uint8Array(44 + 4800 * 4), fdv = new DataView(fw.buffer);
+    [['RIFF', 0], ['WAVE', 8], ['fmt ', 12], ['data', 36]].forEach(([t, o]) => { for (let i = 0; i < 4; i++) fw[o + i] = t.charCodeAt(i); });
+    fdv.setUint32(4, 36 + 4800 * 4, true); fdv.setUint32(16, 16, true); fdv.setUint16(20, 3, true); fdv.setUint16(22, 1, true);
+    fdv.setUint32(24, 48000, true); fdv.setUint32(28, 48000 * 4, true); fdv.setUint16(32, 4, true); fdv.setUint16(34, 32, true); fdv.setUint32(40, 4800 * 4, true);
+    for (let i = 0; i < 4800; i++) fdv.setFloat32(44 + 4 * i, i === 100 ? Infinity : i === 200 ? NaN : 0.5 * Math.pow(10, -3 * i / 4800) * rnd(), true);
+    const dec = await O.decode(fw.buffer);
+    const allFinite = dec.chans.every(x => x.every(Number.isFinite)), nonzero = O.prepare(dec.chans, {})[0].some(v => v !== 0);
+    ok(allFinite && nonzero, 'a float file with Inf and NaN in it: those made 0, the IR still there', [allFinite, nonzero]);
+    // what is already on the drive: Install replaces only a reverb made here
+    const d2 = memDir('S4');
+    ok((await O.existing(d2, 'TEST_IR')) === null, 'nothing there yet');
+    await Pk.writeFolder(d2, 'TEST_IR', files);
+    const mine = await O.existing(d2, 'TEST_IR');
+    ok(mine && mine.mine && mine.file === 'test ir.wav', 'a reverb made here, and the file it was made from', mine);
+    const other = await (await d2.getDirectoryHandle('PLUGINS')).getDirectoryHandle('MY_HALL.torsoplugin', { create: true });
+    for (const [n, text] of [['settings.txt', 'ir = mine.wav\nmix = 0.9\n'], ['metadata.json', '{"name": "MY HALL", "creator": "me"}']]) {
+      const w = await (await other.getFileHandle(n, { create: true })).createWritable(); await w.write(text); await w.close();
+    }
+    const handMade = await O.existing(d2, 'MY_HALL');
+    const withClap = await (async () => { const w = await (await (await (await d2.getDirectoryHandle('PLUGINS')).getDirectoryHandle('TEST_IR.torsoplugin')).getFileHandle('TEST_IR.clap', { create: true })).createWritable(); await w.write('x'); await w.close(); return O.existing(d2, 'TEST_IR'); })();
+    ok(handMade && !handMade.mine && withClap && !withClap.mine, 'a folder made by hand, or with a .clap in it: not one Install may replace', [handMade, withClap]);
+    // the notice before the first Install names the reverb's own folder
+    const agreed = localStorage.getItem('s4tools.plugins.notice');
+    localStorage.removeItem('s4tools.plugins.notice');
+    const asked = Pk.notice(d2, 'Install', 'TEST_IR');
+    for (let k = 0; k < 100 && !$('.modal'); k++) await sleep(25);
+    const nt = $('.modal') ? $('.modal').textContent : '';
+    const cancel = $$('.modal .btn').find(b => b.textContent === 'Cancel');
+    if (cancel) cancel.click();
+    ok(!(await asked) && /TEST_IR\.torsoplugin, your own reverb/.test(nt) && /S4T_\* folders and TEST_IR\.torsoplugin in PLUGINS/.test(nt), 'the notice names its folder, to write and to undo', nt.slice(0, 200));
+    if (agreed !== null) localStorage.setItem('s4tools.plugins.notice', agreed);
     // its part of the Plugins view
     view('live'); view('plugins');
     for (let k = 0; k < 80 && !$('.oi'); k++) await sleep(25);
     const sec = $('.oi');
-    ok(sec && !sec.closest('.pg-group') && $$('.oi-bar .btn', sec).length === 3 && $$('.oi-bar .btn', sec).every(b => b.disabled) && $$('.oi-knob', sec).length === 6,
-      'the Plugins view: the section (not one of the plugin groups), its buttons off until a file is chosen');
+    ok(sec && !sec.closest('.pg-groups') && $$('.oi-bar .btn', sec).length === 3 && $$('.oi-bar .btn', sec).every(b => b.disabled) && $$('.oi-knob', sec).length === 6,
+      'the Plugins view: the section (after the plugin groups, not among them), its buttons off until a file is chosen');
   });
 
   await section('user devices in Build', async () => {

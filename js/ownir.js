@@ -33,12 +33,17 @@
     : /^S4T_/.test(n) ? 'Names starting S4T_ are the pack\'s: choose another.' : '');
 
   // ---------- the sound ----------
-  // decoded and resampled to 48 kHz by the browser; the first two channels
+  // decoded and resampled to 48 kHz by the browser; the first two channels, a sample that isn't a number (Inf or NaN
+  // in a float file) made 0, as the plugin's own WAV reader does
   O.decode = async function (bytes) {
     const ac = new OfflineAudioContext(2, 1, SR);
     const b = await ac.decodeAudioData(bytes.slice(0));
     const chans = [];
-    for (let c = 0; c < Math.min(2, b.numberOfChannels); c++) chans.push(b.getChannelData(c).slice());
+    for (let c = 0; c < Math.min(2, b.numberOfChannels); c++) {
+      const x = b.getChannelData(c).slice();
+      for (let i = 0; i < x.length; i++) if (!Number.isFinite(x[i])) x[i] = 0;
+      chans.push(x);
+    }
     return { chans, seconds: b.length / SR };
   };
 
@@ -72,14 +77,14 @@
     };
   };
 
-  // The IR as the plugin gets it: from its start if trim (a little before, 1 ms), at most `length` seconds and
-  // MAX_S, its last tenth faded out when the length cuts it (so a cut tail doesn't click), reversed if asked, its
+  // The IR as the plugin gets it: from its start if trim (a little before, 1 ms), at most `length` seconds (0.1 to
+  // MAX_S), its last tenth faded out when the length cuts it (so a cut tail doesn't click), reversed if asked, its
   // peak at -1 dBFS (the plugin sets the wet level itself: normalize = on).
   O.prepare = function (chans, o = {}) {
     const m = O.measure(chans);
     const from = o.trim ? Math.max(0, Math.round((m.startS - 0.001) * SR)) : 0;
     const full = chans[0].length - from;
-    const len = Math.max(1, Math.min(full, Math.round(Math.min(o.length || MAX_S, MAX_S) * SR)));
+    const len = Math.max(1, Math.min(full, Math.round(Math.min(Math.max(+o.length || MAX_S, 0.1), MAX_S) * SR)));
     const fade = len < full ? Math.max(1, Math.round(len / 10)) : 0;
     let peak = 0;
     const out = chans.map(c => {
@@ -116,9 +121,11 @@
   // ---------- the plugin's files ----------
   const pdNum = v => String(+(+v).toFixed(6));
   const pdText = s => String(s).replace(/[,;$\\{}]/g, ' ').replace(/\s+/g, ' ').trim();
-  // knob values as the user set them, each within its range
-  O.values = v => Object.fromEntries(O.KNOBS.map(k => [k.label, Math.min(k.max, Math.max(k.min,
-    v && Number.isFinite(+v[k.label]) ? +v[k.label] : k.def))]));
+  // knob values as the user set them, each within its range; one left empty or not a number starts at its default
+  O.values = v => Object.fromEntries(O.KNOBS.map(k => {
+    const x = v && v[k.label] != null && String(v[k.label]).trim() !== '' ? +v[k.label] : NaN;
+    return [k.label, Math.min(k.max, Math.max(k.min, Number.isFinite(x) ? x : k.def))];
+  }));
 
   // The patch, as reverbs.py's conv_patch makes the pack's: the knobs declared to the S-4 (_torso_param), each sent to
   // the external as "knob INDEX VALUE", and the external between adc~ and dac~.
@@ -177,6 +184,7 @@
       `# Your own convolution reverb, made by s4tools from ${pdText(o.file || 'a sound file')} (${new Date().toISOString().slice(0, 10)}).`,
       `# Its impulse response is ${name}.wav in this folder (48 kHz, 24-bit${o.trim ? ', its silence at the start cut' : ''}${o.reverse ? ', reversed' : ''}).`,
       '# The knobs: 1 Mix, 2 Pre, 3 LoCut, 4 HiCut, 5 Width, 6 Level. The lines below are where they start; edit them,',
+      ...(o.chans && o.chans.length === 1 ? ['# (Width widens a stereo IR: with this one, mono, it does nothing.)'] : []),
       '# then load the project again (or pick the plugin in a new slot). The settings the knobs don\'t reach are',
       '# described in the pack\'s reverbs\' settings.txt (S4T_IRHALL).',
       '#',
@@ -206,7 +214,8 @@
     const name = o.name, bad = O.nameProblem(name);
     if (bad) throw new Error(bad);
     const values = O.values(o.values);
-    const ir = O.prepare(o.chans, o), m = O.measure(ir);
+    // the IR, and its shape as made (before it was reversed: the picture draws a reversed one from that, as IRSWELL's)
+    const ir = O.prepare(o.chans, o), m = O.measure(ir), shape = o.reverse ? O.measure(ir.map(x => x.slice().reverse())) : m;
     const base = await S4.pack.files(O.BASE);
     const ext = base.find(f => f.name === O.EXT), pic = base.find(f => /\.glsl$/i.test(f.name));
     if (!ext || !pic) throw new Error(`the pack's ${O.BASE} has no ${ext ? 'picture' : 'compiled part'}`);
@@ -217,11 +226,25 @@
     return [
       { name: 'metadata.json', data: enc(JSON.stringify(meta, null, 2) + '\n') },
       { name: `${name}.pd`, data: enc(O.patch(name, about, values)) },
-      { name: `${name}.glsl`, data: enc(O.glsl(new TextDecoder().decode(pic.data), m, !!o.reverse)) },
+      { name: `${name}.glsl`, data: enc(O.glsl(new TextDecoder().decode(pic.data), shape, !!o.reverse)) },
       { name: O.EXT, data: ext.data },
       { name: 'settings.txt', data: enc(O.settings(name, about, values, m, o)) },
       { name: `${name}.wav`, data: O.wav(ir) },
     ];
+  };
+
+  // What PLUGINS/<name>.torsoplugin on the drive (root) holds now: null (nothing), { mine: true, file } (a reverb
+  // made here, from that file), or { mine: false } (anything else: a plugin of another kind, or a reverb made by
+  // hand, which Install must not replace).
+  O.existing = async function (root, name) {
+    const dir = await root.getDirectoryHandle('PLUGINS').then(p => p.getDirectoryHandle(`${name}.torsoplugin`)).catch(() => null);
+    if (!dir) return null;
+    const text = n => dir.getFileHandle(n).then(f => f.getFile()).then(f => f.text()).catch(() => '');
+    let meta = {};
+    try { meta = JSON.parse(await text('metadata.json')); } catch (e) { /* none, or not ours */ }
+    const clap = await dir.getFileHandle(`${name}.clap`).then(() => true).catch(() => false);
+    const made = /^# Your own convolution reverb, made by s4tools from (.*) \(\d{4}-\d\d-\d\d\)\.\r?$/m.exec(await text('settings.txt'));
+    return meta.creator === 's4tools (your own reverb)' && made && !clap ? { mine: true, file: made[1] } : { mine: false };
   };
 
   O.zip = (name, files) => S4.zip.write([
@@ -264,10 +287,12 @@
     playing = src;
   }
   function stop() { if (playing) { const p = playing; playing = null; try { p.stop(); } catch (e) { /* done */ } } }
+  // stops Listen (the Plugins view calls it when it hides, and before a card's demo plays); section() sets it
+  O.stop = stop;
 
   // ---------- its part of the Plugins view ----------
   O.section = function () {
-    const st = { src: null, file: '', busy: false };
+    const st = { src: null, file: '', busy: false, seq: 0 };
     const status = h('span', { class: 'oi-status' }, 'Choose a sound file: a reverb\'s impulse response (an IR), up to 12 s.');
     const input = h('input', { type: 'file', accept: 'audio/*,.wav,.aif,.aiff,.flac', hidden: true });
     const info = h('span', { class: 'oi-info' });
@@ -284,25 +309,32 @@
     const btnListen = h('button', { class: 'btn', disabled: true }, 'Listen');
     const say = (t, kind) => { status.textContent = t; status.className = 'oi-status' + (kind ? ' ' + kind : ''); };
     const values = () => Object.fromEntries(O.KNOBS.map(k => [k.label, knobIn[k.label].value]));
-    const opts = () => ({ name: O.cleanName(nameIn.value || nameIn.placeholder), chans: st.src.chans, file: st.file,
+    // the folder's name: as typed (its dots are part of it, not a file's extension), else from the file's name
+    const chosen = () => (nameIn.value.trim() ? O.cleanName(nameIn.value.replace(/\./g, '_')) : nameIn.placeholder);
+    const opts = () => ({ name: chosen(), chans: st.src.chans, file: st.file,
       trim: trim.checked, reverse: rev.checked, length: +len.value || MAX_S, values: values() });
-    const refresh = () => {
+    // the buttons, and (unless quiet: a message just said is kept) the line on the IR
+    const refresh = quiet => {
       // a browser that can't write to the S-4's drive (Firefox, Safari): the zip only, as the pack's Install does
       btnInstall.hidden = !S4.drive.supported;
       btnZip.classList.toggle('primary', !S4.drive.supported);
-      const n = O.cleanName(nameIn.value || nameIn.placeholder), bad = O.nameProblem(n);
-      btnInstall.disabled = btnZip.disabled = btnListen.disabled = !st.src || !!bad || st.busy;
-      if (!st.src) return;
+      const n = chosen(), bad = O.nameProblem(n);
+      btnInstall.disabled = btnZip.disabled = !st.src || !!bad || st.busy;
+      btnListen.disabled = !playing && (!st.src || !!bad || st.busy);
+      if (!st.src || quiet === true) return;
       if (bad) return say(bad, 'err');
       const ir = O.prepare(st.src.chans, opts()), m = O.measure(ir), c = O.cost(m.seconds);
-      say(`${n}: ${m.seconds.toFixed(2)} s of IR, about ${c.cpu}% of an S-4 core and ${c.mb} MB for each copy.`);
+      say(`${n}: ${m.seconds.toFixed(2)} s of IR, about ${c.cpu}% of an S-4 core and ${c.mb} MB for each copy`
+        + (ir.length === 1 ? '. Width widens a stereo IR: with this one, mono, it does nothing.' : '.'));
     };
     input.addEventListener('change', async () => {
       const f = input.files && input.files[0];
       if (!f) return;
+      const my = ++st.seq; // a later choice wins, whichever decodes first
       try {
         say('Reading ' + f.name + '…');
         const src = await O.decode(await f.arrayBuffer());
+        if (my !== st.seq) return;
         const m = O.measure(src.chans);
         st.src = src;
         st.file = f.name;
@@ -311,7 +343,11 @@
           + (m.seconds > MAX_S ? ` (the first ${MAX_S} s are used)` : '') + '.';
         refresh();
       } catch (e) {
+        if (my !== st.seq) return;
         st.src = null;
+        st.file = '';
+        info.textContent = '';
+        nameIn.placeholder = 'MY_REVERB';
         say(`The browser couldn't read ${f.name} as sound.`, 'err');
         refresh();
       } finally {
@@ -325,8 +361,17 @@
       refresh();
       try { await fn(); } catch (e) {
         if (!(e && e.name === 'AbortError')) say(`${what}: ${e && e.message || e}`, 'err');
-      } finally { st.busy = false; refresh(); }
+      } finally { st.busy = false; refresh(true); }
     };
+    // Cancel or Replace, for a folder s4tools made from another file
+    const ask = (text, yes) => new Promise(resolve => {
+      let ok = false;
+      const m = S4.modal('Your own reverb', h('div', { class: 'report' }, h('p', null, text),
+        h('div', { class: 'pg-nt-btns' }, h('span', { class: 'sp' }),
+          h('button', { class: 'btn', onclick: () => m.close() }, 'Cancel'),
+          h('button', { class: 'btn primary', onclick: () => { ok = true; m.close(); } }, yes))),
+      { onClose: () => resolve(ok) });
+    });
     btnZip.addEventListener('click', () => run('The zip', async () => {
       const o = opts(), files = await O.build(o);
       S4.download(await O.zip(o.name, files), `${o.name}.zip`);
@@ -335,18 +380,26 @@
     btnInstall.addEventListener('click', () => run('Installing', async () => {
       const dir = await S4.drive.root();
       if (!dir) return;
-      if (!(await S4.pack.notice(dir, 'Install'))) return;
-      const o = opts(), files = await O.build(o);
+      const o = opts();
+      // a folder of that name already: replaced only if s4tools made it (asked first if from another file)
+      const old = await O.existing(dir, o.name);
+      if (old && !old.mine) throw new Error(`PLUGINS/${o.name}.torsoplugin is already on the S-4, and s4tools didn't make it. Choose another name.`);
+      if (old && old.file !== pdText(o.file || 'a sound file') && !(await ask(`${o.name} is already on the S-4, made from ${old.file}. Replace it with one made from ${o.file}?`, 'Replace'))) return;
+      if (!(await S4.pack.notice(dir, 'Install', o.name))) return;
+      const files = await O.build(o);
       const r = await S4.pack.writeFolder(dir, o.name, files);
       say(`${o.name} is on the S-4${r.experimental ? ', and experimental mode is on' : ''}. Eject its drive and restart it; `
         + 'then pick it in an effect slot as USER.', 'ok');
     }));
+    const listening = on => { btnListen.textContent = on ? 'Stop' : 'Listen'; refresh(true); };
+    O.stop = () => { if (playing) { stop(); listening(false); } };
     btnListen.addEventListener('click', () => {
-      if (playing) { stop(); btnListen.textContent = 'Listen'; return; }
+      if (playing) { O.stop(); return; }
       run('Listen', async () => {
         await S4.pack.load();
-        await listen(O.prepare(st.src.chans, opts()), values(), () => { btnListen.textContent = 'Listen'; });
-        btnListen.textContent = 'Stop';
+        if (S4.plugins && S4.plugins.stopDemo) S4.plugins.stopDemo(); // one sound at a time
+        await listen(O.prepare(st.src.chans, opts()), values(), () => listening(false));
+        listening(true);
       });
     });
     const field = (label, ...kids) => h('label', { class: 'oi-field' }, h('span', { class: 'oi-fl' }, label), ...kids);
@@ -365,7 +418,7 @@
         h('div', { class: 'oi-knobs' }, knobs),
         h('div', { class: 'oi-bar' }, btnInstall, btnZip, btnListen, h('div', { class: 'oi-st' }, status)),
         h('p', { class: 'pg-tips' }, 'The plugin is a folder in PLUGINS like the pack\'s, with your IR as a WAV in it, and the knobs that act on an IR from a file: '
-          + 'Mix, Pre, LoCut, HiCut, Width and Level (their starting values above). Listen plays it on the drum demo in the browser, roughly as the S-4 will. '
+          + 'Mix, Pre, LoCut, HiCut, Width (for a stereo IR) and Level, from the values above. Listen plays it on the drum demo in the browser, roughly as the S-4 will. '
           + 'It uses the pack\'s S4T IRHALL compiled part: after the pack updates, make it again.')));
     refresh();
     return el;

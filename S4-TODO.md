@@ -59,7 +59,6 @@ From the privacy notice (2026-12-08), for the owner:
 
 0. **Your own reverb, the draft** (js/ownir.js, branch draft-own-reverb, 2026-12-15): a sound file becomes a reverb plugin from the Plugins view. Checked: the selftest ("own reverb": the files, the patch, the WAV, the picture, settings.txt, Install into a folder in memory, the zip); two plugins made by it (1.5 s stereo, and 10 s mono reversed, which takes IRVAST's partitions) ran offline on the S-4 through pdtest with their knobs acting; one of them in the app: its page showed its picture and six knobs, its log built the IR from its WAV, and MIX and PRE turned on the panel reached it. Open:
    - Install on the real drive (like release item 1), and listening to one on the S-4.
-   - The notice before the first Install says only `S4T_*` folders are written: say the plugin's own folder too.
    - After a pack update a made plugin keeps the old compiled part until it is made again; s4tools could find them by settings.txt's first lines and update the `.pd_linux` with Install.
    - Build and Live don't know a made plugin: Live shows KNOB 1-6 (generic faders); Build can't pick it.
    - Keep or drop it: the owner's call.
