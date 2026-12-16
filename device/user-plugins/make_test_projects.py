@@ -36,6 +36,8 @@ sample is copied to all four tracks, so each track can be heard on its own. Writ
   S4T PICS1.s4project   Every plugin picture (pictures.py), to look at: T1-T4 MATERIAL SYNTH, WAVE, FM, DRUM, and
                         COLOR TREMOLO, CRUSH, COMB, FREEZE.
   S4T PICS2.s4project   COLOR TAPE, RING, CHORUS, SHIFT and SPACE VERB, DELAY, CLOUD, on the chord.
+  S4T PICS3.s4project   The convolution reverbs' pictures, every knob at its starting value as s4tools' Build stores
+                        them: T1-T4 SPACE IRROOM, IRHALL, IRPLATE, IRVAST and T4 COLOR IRSWELL, on the chord.
   S4T IR PD.s4project   The pack's convolution reverbs (S4T_IR*) in SPACE, on the click: T1 IRROOM, T2 IRHALL,
                         T3 IRPLATE, T4 IRVAST, with IRSWELL in T4's COLOR before it (the heaviest track).
   S4T IR CLAP.s4project The same with the reverbs' CLAP form (S4T_IR*_CLAP, from build_clap.py --clap-reverbs): the
@@ -82,6 +84,15 @@ FX_VALUES = {
     'S4T_DRUM': [v for _, v, _ in DRUM_KNOBS],
     'S4T_STEPS': [120, 2, 8, 0, 0, 1, 1, 0],  # BPM, Div 1/16, Length, Change, Smooth, Seed, Amount, Offset
 }
+
+
+def ir_values(tag):
+    """A convolution reverb's knobs at their starting values (reverbs.py), knob 1 first, as Build stores them."""
+    import reverbs
+    for t, _, vals, decay_max, *_ in reverbs.CONV:
+        if t == tag:
+            return [f['default'] for _, _, f in reverbs.conv_knobs(vals, decay_max)]
+    raise KeyError(tag)
 
 
 def user(name, values=None):
@@ -273,6 +284,16 @@ def main(src, out):
         tracks[t]['space']['selected'] = SPACE_USER
         tracks[t]['space']['user'] = user(name)
     print(write(out, 'S4T PICS2', p, src, pad=True))
+
+    # ... and the convolution reverbs, their knobs at their starting values (a pick from s4tools' Build)
+    p = base(src)
+    tracks = every_track_plays_t1(p)
+    for t, tag in enumerate(['IRROOM', 'IRHALL', 'IRPLATE', 'IRVAST']):
+        tracks[t]['space']['selected'] = SPACE_USER
+        tracks[t]['space']['user'] = user('S4T_' + tag, ir_values(tag))
+    tracks[3]['color']['selected'] = COLOR_USER
+    tracks[3]['color']['user'] = user('S4T_IRSWELL', ir_values('IRSWELL'))
+    print(write(out, 'S4T PICS3', p, src, pad=True))
 
     # the convolution reverbs, in three projects that differ only there: the Pd form, the CLAP form (built beside it
     # by build_clap.py --clap-reverbs), and none (the base's own DEFORM and VAST at their settings, wet 0). No knob

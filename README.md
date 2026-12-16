@@ -13,13 +13,13 @@ Browser tools for the Torso S-4, and a pack of 21 plugins that run inside it. **
 
 **Privacy.** s4tools sets no cookies, adds no analytics and needs no account: your work stays in your browser. The [privacy notice](https://slywriter.net/s4tools/docs/privacy.html) says what is kept where and what the web server sees.
 
-![The Plugins view in s4tools: the four install steps, Install all 16 on the S-4, and the instrument cards with their live pictures, knobs and Listen buttons](docs/img/plugins-view.jpg)
+![The Plugins view in s4tools: the four install steps, Install all 21 on the S-4, and the instrument cards with their live pictures, knobs and Listen buttons](docs/img/plugins-view.jpg)
 
 It is drawn like the S-4's own screen, in Black or White (or System, to follow your computer) or six other colour themes, with the four tracks in the shapes of its track keys. The [guide](docs/GUIDE.md) explains setup, each view, recording, building, plugins, and what to do when something goes wrong. [docs/FEATURES.md](docs/FEATURES.md) lists everything this project adds.
 
 ## The plugin pack
 
-![The S-4's own screen showing each of the 15 plugins' pages: its picture above its knobs, named](docs/img/s4-screens.jpg)
+![The S-4's own screen showing each of the 20 plugins' pages (all but the modulator): its picture above its knobs, named](docs/img/s4-screens.jpg)
 
 Twenty-one Pure Data patches, made for the S-4 and tested on it (OS 2.2.0); the five convolution reverbs bring compiled code of their own for the heavy part. Each has up to 16 knobs, named on the S-4's screen, and all but STEPS draw their own picture there. The S-4's modulators move their knobs like any other device's. The synths play from MIDI notes on the track's channel, and so do a few of the effects. All but the convolution reverbs are light: a project with a drum synth, an FM synth, two delays, two granular clouds and a reverb across its four tracks played 90 s on the S-4 without a click.
 
