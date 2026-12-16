@@ -235,7 +235,7 @@
   // START / LENGTH on a grid comes with the grid in beats and the number of steps its knob moves through: the
   // sample's length in grid steps (DISC), or for a TAPE the 30 s it holds at the project tempo, in grid steps
   // and not a whole number (11.25 bars at 90 BPM: the knob rounds to whole bars, measured at 90 and 120 BPM).
-  // secs: the sample's length as the S-4 gets it, null until Build has read the file. speedMode / tempoMode /
+  // A TAPE LENGTH in FREE is its seconds. secs: the sample's length as the S-4 gets it, null until Build has read the file. speedMode / tempoMode /
   // lengthMode: the modes the export writes (SPEED or POLY PITCH, DISC TEMPO, LENGTH). An imported
   // track nobody changed gives the values the S-4 saved, which the export writes back as they are.
   const tapeSteps = (proj, g) => (TAPE_MAX_SECONDS * proj.bpm) / 60 / g;
@@ -243,7 +243,7 @@
     const val = k => (b[k] && typeof b[k].value === 'number' ? b[k].value : null), mode = k => (b[k] && b[k].mode) || '';
     if (key === 'poly') return { pitch: val('pitch'), start: val('start'), length: val('length'), speedMode: mode('pitch') };
     const secs = tr.sample.dur, g = GRID_BEATS[mode('length')];
-    if (key === 'tape') return { speed: val('speed'), length: g ? val('length') : null, grid: g, steps: g ? tapeSteps(proj, g) : 0, secs, speedMode: mode('speed'), lengthMode: mode('length') };
+    if (key === 'tape') return { speed: val('speed'), length: g || mode('length') === 'free' ? val('length') : null, grid: g, steps: g ? tapeSteps(proj, g) : 0, secs, speedMode: mode('speed'), lengthMode: mode('length') };
     const out = { speed: val('speed'), tempo: val('tempo'), secs, speedMode: mode('speed'), tempoMode: mode('tempo') };
     if (secs == null) return out;
     Object.assign(out, { start: val('start'), length: val('length') });

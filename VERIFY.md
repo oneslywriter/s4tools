@@ -242,10 +242,24 @@ S4T PROBE on T2's COLOR slot (channel 2, knobs on CC 94-96), sent CCs from insid
 
 ## MAIN (2026-12-16)
 
-MAIN isn't stored in a project, but the app keeps it as `main_level` (dB) in `/data/settings.json` and saves that a little after each change. Every CC 0-127 sent on channel 16 (CC 61) from the S-4 itself (ALSA sequencer, nothing playing), each read back from the file:
+MAIN isn't stored in a project, but the app keeps it as `main_level` (dB) in `/data/settings.json` and saves that a little after each change. Every CC 0-127 sent on channel 16 (CC 61) from the S-4 itself (ALSA sequencer, nothing playing), each read back from the file 3.15 s later (`tools/main_sweep.py`, which now waits for the file's contents to change instead: files on /data keep a 1980 mtime while the S-4's clock is in 1970, so their times never showed the save; that version hasn't run):
 
-- **MAIN = the mixer LEVEL's curve up to 0 dB:** −100 + 100 · (e^(3(1−x)) − 1) / (e^3 − 1) dB taken from 0, x = CC / 127, so −100 dB at 0, −17.97 at 64, −10.66 at 80, 0 at 127. The largest error over the 128 points is 0.00001 dB. Live now shows it in dB (`P.MAIN` in js/s4params.js).
+- **MAIN has the mixer LEVEL's shape (rexp, k = 3), from −100 to 0 dB:** −100 · (e^(3(1−x)) − 1) / (e^3 − 1) dB, x = CC / 127, so −100 dB at 0, −17.97 at 64, −10.66 at 80, 0 at 127. The largest error over the 128 points is 0.00001 dB. Live now shows it in dB (`P.MAIN` in js/s4params.js).
 - The owner's level (−11.19 dB, between CC 78 and 79) went back into the file byte for byte and the app was restarted to read it.
+
+## Calibration round 6: the Mix and Perform modulators, TAPE LENGTH on every grid (2026-12-16)
+
+**S4T CAL6** is S4T CAL5 (90 BPM, 36 TAPEs) with each TAPE's LENGTH in one of ten modes, the nine grids other than 1/1 (8/1 to 1/64; rounds 4 and 5 measured 1/1) and FREE, three or four TAPEs each, the Mix modulators 1-4 set to WAVE, RANDOM, FOLLOW and ADSR, and the Perform modulators 1-4 to ADSR, FOLLOW, RANDOM and WAVE. `tools/cal6_make.py` made it and `tools/cal6_run.py`, on the S-4 (the ALSA sequencer for MIDI, device/panel-shim for the buttons), ran eight rounds: each scene's four LENGTHs (CC 49, the scene picked by a program change on channel 16), the 64 modulator CCs (CC 14-45 on channels 16 and 15), then SAVE on the PROJECT page. Each save changed S4T CAL6 only. `tools/cal6_fit.py` read the saves.
+
+- **The Mix and Perform modulators are a track's modulators on channels 16 and 15,** with the same parameters and values. All 496 saved values equal the track modulators' (rates as note lengths, and the lin, expo and geo knobs), every type in one Mix slot and one Perform slot, all in their default modes. A FOLLOW's HOLD in OFF stayed where it was, as on a track (16 more values). [schema/S4-CC.md](schema/S4-CC.md) lists them.
+- **Round 6b** (the same day, `tools/cal6_make.py --modes`): the same slots in other modes, RATE in FREE, TRIPLET and DOTTED, FOLLOW's INPUT from TRACK 2 and MIX, HOLD in FREE and DOTTED, and four rounds in which all 64 modulator CCs had different values (round 6 sent CC c and c + 16 the same ones, so it couldn't tell MOD 1 from MOD 3 or MOD 2 from MOD 4). All 256 values equal the track modulators' in those modes, so MOD n is on CC 14 + 8 · (n - 1) + i, as Torso documents, and the modes behave as on a track. The first two tries stopped before saving round 2 (below); nothing else was saved.
+- **TAPE LENGTH on a grid** follows round 5's rule on every grid, but never passes the 30 s a TAPE holds: g · round(1 + x · (B - 1)) beats, at most the 30 s, with g the grid in beats and B the grid steps in 30 s at the project tempo (45 beats here: 1.41 steps of 8/1 up to 720 of 1/64). A .5 rounds up: the one exact .5 at 90 BPM, 1/2 at CC 127 (22.5 steps), saved the 30 s, where rounding down gives 44 beats. So on 4/1 it gives 16, 32 and then 45 beats (CC 106 and up), and the top CC gives 45 beats on 2/1 (not 48) and on 1/2 (not 46). All 264 points fit.
+- **TAPE LENGTH in FREE** is seconds, linear from 1/48 s (0.0208) at CC 0 to 30 s at CC 127: 24 points, all within 0.000002 s.
+- Every LENGTH kept the mode it was set to.
+
+**The script on the S-4 learned two things.** After a save the app reloads the project, and while it does it takes a button press up to 5 s late: the PROJECT page didn't open in the first try of 6b, and in the second the script's own MATERIAL press, logged late, read as someone touching the S-4. `tools/cal6_run.py` now retries the PROJECT page, and instead of a time window it counts the presses the app logs (one "Button pressed" line each; none for the shape buttons) against its own: one more, or any knob turn, is someone else, at any check, at the end too. That version ran round 6b once more (four rounds, all 256 values again, the stock app back at the end); round 6 and the first three tries of 6b ran earlier forms of it, with the same CCs and saves.
+
+Live now shows a TAPE LENGTH in FREE in seconds, also from a project it follows, and stops a grid's LENGTH at the 30 s (`P.TAPE_FREE_LENGTH` in js/s4params.js, js/state.js); the CC reference has these rows, MAIN and both sets of modulators.
 
 ## What a plugin pick sends its knobs (2026-12-16)
 
@@ -269,6 +283,5 @@ The sanity check (VERIFY to VERIFY6, 2026-10-16 to 2026-10-20) left nothing open
 - **MIDI feedback 1.1.0 and threshold REC armed from s4tools** (built 2026-12-08): the hello and states in Settings, the snapshot after a scene or project load, and an arm, a take and each way a run ends. Only run on a computer so far.
 - **Audio routing in MIDI feedback 1.2.0** (built 2026-12-09): applying a routing from Settings › Experimental, keeping it while the S-4 app reconnects and after a restart, the Launcher check, the off file and Factory. Only run on a computer so far, against a fake JACK.
 - **The convolution reverbs by ear** (S4T IR*, 2026-12-14): every knob was checked from the plugins' logs and a recording, but nobody has listened, IRSWELL's Reverse included; nor has the pack's first binary file (each reverb's `.pd_linux`) been installed onto the real drive from the Plugins view.
-- **Calibration round 6:** the mixer's and Perform's own modulators, TAPE LENGTH on grids other than 1/1 and in FREE, and MAIN.
 - **A dead MIDI port:** whether the app's fresh MIDI access, after an unanswered START / STOP, brings a dead port back.
 

@@ -142,7 +142,7 @@
   // ---------- the S-4's own units ----------
   // A control's parameter as the S-4 stores it (s4params.js, measured), in the mode Live knows: the one the
   // followed Build project set (tr.modes, tr.mat from follow.js), else the S-4's default. Its curve turns a CC
-  // into the value. null: no measured curve (a TAPE LENGTH in seconds).
+  // into the value. null: no measured curve.
   const round = c => ({ to: x => Math.round(c.to(x)), from: c.from });
   function matSpec(tr, dev, cc) {
     const P = S4.params, { lin } = P.curves, x = tr.mat && tr.mat.dev === dev ? tr.mat : {};
@@ -165,10 +165,22 @@
       if (x.secs) return { curve: lin(0, x.secs), unit: 's', def: first ? x.secs : 0 };
       return { curve: lin(0, 1), unit: '%', def: first }; // the sample's length isn't known here: a share of it
     }
-    if (dev === 'TAPE' && cc === 49) { // LENGTH: whole grid steps from one to the 30 s a TAPE holds
-      if (x.lengthMode === 'free') return null;
+    if (dev === 'TAPE' && cc === 49) { // LENGTH: whole grid steps from one, at most the 30 s a TAPE holds (rounds 4-6)
+      if (x.lengthMode === 'free') return { curve: P.TAPE_FREE_LENGTH, unit: 's' }; // only from a project: no default
       const g = x.grid || 4, proj = S4.cr && S4.cr.proj, B = x.steps || (30 * ((proj && proj.bpm) || 120)) / 60 / g;
-      return { curve: { to: c => g * Math.round(1 + (S4.clamp(c, 0, 127) / 127) * (B - 1)), from: v => ((v / g - 1) * 127) / (B - 1) }, unit: g === 4 ? 'bars' : 'beats' };
+      // steps of g beats, the last cut to the 30 s when it passes them; from() gives the CC whose step is nearest
+      // (the steps aren't even, and on a fine grid there are more of them than CCs). Under one step in 30 s
+      // (8/1 below 64 BPM: not measured) it is the 30 s.
+      const top = g * B, to = c => (B <= 1 ? top : Math.min(g * Math.max(1, Math.round(1 + (S4.clamp(c, 0, 127) / 127) * (B - 1))), top));
+      const from = v => { // the middle of the nearest step's CCs, clear of its edges
+        const d = c => Math.abs(to(c) - v);
+        let lo = 0;
+        for (let c = 1; c < 128; c++) if (d(c) < d(lo) - 1e-9) lo = c;
+        let hi = lo;
+        while (hi < 127 && Math.abs(d(hi + 1) - d(lo)) < 1e-9 && to(hi + 1) === to(lo)) hi++;
+        return Math.round((lo + hi) / 2);
+      };
+      return { curve: { to, from }, unit: g === 4 ? 'bars' : 'beats' };
     }
     return null;
   }
@@ -189,7 +201,7 @@
         return sp ? P.inMode(sp, (tr.modes || {})[`mod.${type}.${cc}`] || '') : null;
       }
       case 'mix': return a[1] === 'lvl' ? { curve: P.MIX_LEVEL, unit: 'dB', def: 0 } : { curve: lin(-1, 1), unit: '±', def: 0 };
-      case 'master': return a[1] === 'comp' ? { curve: lin(0, 1), unit: '%', def: 0 } : { curve: P.MAIN, unit: 'dB', def: P.MAIN.to(100) };
+      case 'master': return a[1] === 'comp' ? { curve: lin(0, 1), unit: '%', def: 0 } : { curve: P.MAIN, unit: 'dB' }; // MAIN: not in a project, no default
       case 'macro': return { curve: lin(-1, 1), unit: '±', def: 0 };
     }
     return null;
@@ -208,7 +220,7 @@
       case 'p': { const tr = st.tracks[+a[1]]; return { h: tr, key: tr.devices[a[2]] + '.' + a[3] }; }
       case 'mod': { const tr = st.tracks[+a[1]]; return { h: tr, key: `mod.${tr.modTypes[Math.floor((+a[2] - 14) / 8)]}.${a[2]}` }; }
       case 'mix': case 'macro': return { h: st, key: id };
-      case 'master': return { h: st, key: id };
+      case 'master': return a[1] === 'comp' ? { h: st, key: id } : null; // MAIN isn't in a project: never exact
     }
     return null;
   }

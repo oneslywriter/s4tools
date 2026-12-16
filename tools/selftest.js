@@ -1954,6 +1954,38 @@
     ok(/Hz$/.test(C.format('p.0.granular.63', 64)), 'a FREE rate from the project shows Hz', C.format('p.0.granular.63', 64));
     st.tracks[0].devices.material = 'TAPE'; st.tracks[0].mat = { dev: 'TAPE', grid: 4, steps: 11.25, lengthMode: '1/1', speedMode: '' };
     ok(C.format('p.0.material.49', 127) === '11 bars' && C.parse('p.0.material.49', '5') === 50, 'TAPE LENGTH in bars at the project tempo (90 BPM)');
+    // round 6 (VERIFY.md): on 4/1 at 90 BPM the third step is cut to the 30 s (45 beats); FREE is seconds
+    st.tracks[0].mat = { dev: 'TAPE', grid: 16, steps: 2.8125, lengthMode: '4/1', speedMode: '' };
+    const tl = S4.ctl.spec('p.0.material.49');
+    ok(tl && [0, 33, 37, 102, 107, 127].map(c => tl.curve.to(c)).join() === '16,16,32,32,45,45', 'TAPE LENGTH on 4/1 at 90 BPM: 16, 32, then the 30 s (45 beats)', tl && [0, 33, 37, 102, 107, 127].map(c => tl.curve.to(c)));
+    ok(tl && [38, 39, 45, 32, 16, 24.1, 23.9].map(v => tl.curve.to(S4.params.cc(tl, v))).join() === '32,45,45,32,16,32,16', 'a typed length lands on the nearest step, the cut one too', tl && [38, 39, 45, 32, 16, 24.1, 23.9].map(v => S4.params.cc(tl, v)));
+    // every grid at 90 and 120 BPM: each step comes back as itself, and a value lands on the nearest step
+    const near = [];
+    for (const bpm of [90, 120]) for (const g of [32, 16, 8, 4, 2, 1, 0.5, 0.25, 0.125, 0.0625]) {
+      st.tracks[0].mat = { dev: 'TAPE', grid: g, steps: (30 * bpm) / 60 / g, lengthMode: 'x', speedMode: '' };
+      const sp = S4.ctl.spec('p.0.material.49'), steps = [...new Set(Array.from({ length: 128 }, (_, c) => sp.curve.to(c)))];
+      for (let i = 0; i < 200; i++) {
+        const v = steps[0] + ((steps[steps.length - 1] - steps[0]) * i) / 199, got = sp.curve.to(S4.params.cc(sp, v));
+        if (Math.abs(got - v) > Math.min(...steps.map(s => Math.abs(s - v))) + 1e-9) near.push([bpm, g, v, got]);
+      }
+    }
+    ok(!near.length, 'TAPE LENGTH: a value lands on its nearest step on every grid at 90 and 120 BPM', near.slice(0, 4));
+    st.tracks[0].mat = { dev: 'TAPE', grid: 32, steps: (30 * 60) / 60 / 32, lengthMode: '8/1', speedMode: '' };
+    const low = S4.ctl.spec('p.0.material.49');
+    ok([0, 64, 127].every(c => low.curve.to(c) === 30) && Number.isFinite(S4.params.cc(low, 32)), '8/1 at 60 BPM, under one step: the 30 s, no NaN', [low.curve.to(127), S4.params.cc(low, 32)]);
+    st.tracks[0].mat = { dev: 'TAPE', lengthMode: 'free', speedMode: '' };
+    const tf = S4.ctl.spec('p.0.material.49');
+    ok(tf && tf.unit === 's' && Math.abs(tf.curve.to(0) - 1 / 48) < 1e-9 && Math.abs(tf.curve.to(6) - 1.4371719) < 1e-5 && tf.curve.to(127) === 30, 'TAPE LENGTH in FREE: 1/48 s to 30 s', tf && [0, 6, 127].map(c => tf.curve.to(c)));
+    // an imported TAPE in FREE: Follow the project gets its seconds (S4-PROJECT.md's recorded tape, 8.749521 s)
+    const ftr = { device: 'TAPE', sample: { id: 'st-free-tape', file: 'x.wav', dur: 8.75, bpm: null }, s4raw: { material: { selected: 1, tape: { speed: { value: 0, mode: '' }, length: { value: 8.749521, mode: 'free' } } } } };
+    S4.s4p.snapshot(ftr);
+    const fsv = S4.s4p.stored({ bpm: 90, key: 'NONE' }, ftr);
+    st.tracks[0].mat = Object.assign({ dev: 'TAPE' }, fsv);
+    const fsp = S4.ctl.spec('p.0.material.49');
+    ok(fsv && fsv.length === 8.749521 && fsv.lengthMode === 'free' && fsp && fsp.unit === 's' && Math.round(fsp.curve.from(fsv.length)) === 37,
+      'an imported FREE TAPE LENGTH follows in seconds (8.75 s: CC 37)', [fsv, fsp && fsp.curve.from(fsv.length)]);
+    ok(S4.ctl.exact('master.main') === null && !S4.ctl.spec('master.main').def, "MAIN is never shown as exact: the S-4 keeps it outside the project");
+    st.tracks[0].mat = { dev: 'TAPE', grid: 4, steps: 11.25, lengthMode: '1/1', speedMode: '' };
     // typing into a knob in the inspector
     Object.assign(st.tracks[0], JSON.parse(keep));
     st.tracks[0].devices.material = 'DISC'; S4.emit('device');
