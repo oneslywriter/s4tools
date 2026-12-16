@@ -1,11 +1,13 @@
-// Your own reverb (a draft): an impulse response of the user's own (a WAV, or any sound file the browser can open)
+// Your own reverb: an impulse response of the user's own (a WAV, or any sound file the browser can open)
 // becomes a convolution reverb plugin for the S-4, run by the pack's reverb engine. It writes
 // PLUGINS/<NAME>.torsoplugin/ as the pack's reverbs have it (device/user-plugins/reverbs.py): the patch (<NAME>.pd),
 // its settings.txt with `ir = <NAME>.wav`, the IR as a 48 kHz 24-bit WAV, the picture (<NAME>.glsl, the pack's IR
 // picture shaped by this IR) and the compiled part, the pack's S4T_IRHALL external (s4t_irhall~.pd_linux), which
 // reads the settings and the WAV from the plugin's own folder. A file IR keeps six knobs: Mix, Pre, LoCut, HiCut,
 // Width and Level (the other seven make an IR, so they would do nothing). S4.ownir.section() is its part of the
-// Plugins view; the rest is plain functions, tested in tools/selftest.js ("own reverb").
+// Plugins view; the rest is plain functions, tested in tools/selftest.js ("own reverb"). The reverbs made here, and
+// those a check of the drive finds, are remembered in this browser (O.remember), so that Live names their knobs and
+// Build can pick them (O.plugin, through js/user.js).
 (function (S4) {
   'use strict';
   const h = S4.h;
@@ -24,6 +26,48 @@
     { label: 'Width', ext: 8, min: 0, max: 2, def: 1, key: 'width' },
     { label: 'Level', ext: 9, min: -24, max: 12, unit: 'dB', def: 0, key: 'level' },
   ];
+
+  // ---------- the reverbs s4tools knows: made here, or found on the drive ----------
+  const KNOWN = 'ownir.made'; // { [name]: { values: { Mix, ... }, file } }
+  O.known = () => S4.store.get(KNOWN, {}) || {};
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  // any folder name Check can find (not only the ones this section makes), but not one of the pack's
+  O.remember = function (name, values, file) {
+    if (!name || S4.pack.get(name)) return;
+    const k = O.known();
+    k[name] = { values: O.values(values), file: file || (own(k, name) && k[name].file) || '' };
+    S4.store.set(KNOWN, k);
+  };
+  O.forget = name => { const k = O.known(); delete k[name]; S4.store.set(KNOWN, k); };
+  // The plugin, as the pack describes its own (S4.pack.get), for a reverb s4tools knows: an effect with its six
+  // knobs, starting where it was made. null for any other name.
+  // made again when the stored entry changes (here, or in another tab of s4tools)
+  const specs = new Map();
+  O.plugin = function (id) {
+    const all = O.known(), k = id && own(all, id) ? all[id] : null;
+    if (!k || !k.values) return null;
+    const key = JSON.stringify(k), s = specs.get(id);
+    if (s && s.key === key) return s.spec;
+    const spec = { id, own: true, name: id.replace(/_/g, ' '), kind: 'effect', about: `Your own reverb${k.file ? ', from ' + k.file : ''}.`,
+      params: O.KNOBS.map((c, i) => Object.assign({ label: c.label, index: i, min: c.min, max: c.max, default: O.values(k.values)[c.label] },
+        c.unit ? { unit: c.unit } : {}, c.curve ? { curve: c.curve } : {})), actions: [] };
+    specs.set(id, { key, spec });
+    return spec;
+  };
+  O.list = () => Object.keys(O.known()).sort().map(O.plugin);
+  // what a made reverb's settings.txt says, read as the engine reads it (conv_engine.h, conf_parse: "key = value", #
+  // starts a comment, keys in any case, a later line wins): its knobs' starts and the file it was made from
+  O.parseSettings = function (text) {
+    const values = {}, t = String(text || '');
+    for (const line of t.split(/\r?\n/)) {
+      const s = line.replace(/#.*/, ''), eq = s.indexOf('=');
+      if (eq < 0) continue;
+      const key = s.slice(0, eq).trim().toLowerCase(), v = parseFloat(s.slice(eq + 1).trim()), k = O.KNOBS.find(x => x.key === key);
+      if (k && Number.isFinite(v)) values[k.label] = v;
+    }
+    const f = /^# Your own convolution reverb, made by s4tools from (.*) \(\d{4}-\d\d-\d\d\)\.\r?$/m.exec(t);
+    return { values, file: f ? f[1] : '' };
+  };
 
   // ---------- the name ----------
   // the folder's name, from what the user typed or the file's name: capitals, digits and _, up to 16
@@ -188,8 +232,8 @@
       '# then load the project again (or pick the plugin in a new slot). The settings the knobs don\'t reach are',
       '# described in the pack\'s reverbs\' settings.txt (S4T_IRHALL).',
       '#',
-      `# The compiled part, ${O.EXT}, is the pack's S4T IRHALL's, and the S-4 loads it once for both: after an update`,
-      '# of the pack, make this plugin again in s4tools (or copy the new one in), or an older one may serve both.',
+      `# The compiled part, ${O.EXT}, is the pack's S4T IRHALL's, and the S-4 loads it once for both: Install in`,
+      '# s4tools\' Plugins view gives this folder the pack\'s new one after an update, so an older one can\'t serve both.',
       '',
       `ir = ${name}.wav`,
       'normalize = on',
@@ -221,7 +265,7 @@
     if (!ext || !pic) throw new Error(`the pack's ${O.BASE} has no ${ext ? 'picture' : 'compiled part'}`);
     const about = `From ${pdText(o.file || 'a sound file')}: ${m.seconds.toFixed(2)} s.`;
     const enc = s => new TextEncoder().encode(s);
-    const meta = { name: name.replace(/_/g, ' '), creator: 's4tools (your own reverb)',
+    const meta = { name: name.replace(/_/g, ' '), creator: S4.pack.OWN.creator,
       description: `Convolution reverb. ${about} 1 Mix, 2 Pre, 3 LoCut, 4 HiCut, 5 Width, 6 Level.`, main_plugin_file: `${name}.pd` };
     return [
       { name: 'metadata.json', data: enc(JSON.stringify(meta, null, 2) + '\n') },
@@ -244,7 +288,7 @@
     try { meta = JSON.parse(await text('metadata.json')); } catch (e) { /* none, or not ours */ }
     const clap = await dir.getFileHandle(`${name}.clap`).then(() => true).catch(() => false);
     const made = /^# Your own convolution reverb, made by s4tools from (.*) \(\d{4}-\d\d-\d\d\)\.\r?$/m.exec(await text('settings.txt'));
-    return meta.creator === 's4tools (your own reverb)' && made && !clap ? { mine: true, file: made[1] } : { mine: false };
+    return meta.creator === S4.pack.OWN.creator && made && !clap ? { mine: true, file: made[1] } : { mine: false };
   };
 
   O.zip = (name, files) => S4.zip.write([
@@ -375,6 +419,7 @@
     btnZip.addEventListener('click', () => run('The zip', async () => {
       const o = opts(), files = await O.build(o);
       S4.download(await O.zip(o.name, files), `${o.name}.zip`);
+      O.remember(o.name, o.values, o.file);
       say(`${o.name}.zip: unzip it, then copy PLUGINS and the experimental-mode file to the top of the S-4's drive and restart it.`, 'ok');
     }));
     btnInstall.addEventListener('click', () => run('Installing', async () => {
@@ -388,6 +433,7 @@
       if (!(await S4.pack.notice(dir, 'Install', o.name))) return;
       const files = await O.build(o);
       const r = await S4.pack.writeFolder(dir, o.name, files);
+      O.remember(o.name, o.values, o.file);
       say(`${o.name} is on the S-4${r.experimental ? ', and experimental mode is on' : ''}. Eject its drive and restart it; `
         + 'then pick it in an effect slot as USER.', 'ok');
     }));
@@ -407,7 +453,7 @@
       h('div', { class: 'pg-ghead' },
         h('h2', { class: 'pg-gname' }, 'Your own reverb'),
         h('span', { class: 'pg-slot' }, S4.icon('s4space'), 'any effect slot'),
-        h('span', { class: 'pg-gnote' }, 'A draft. An impulse response of your own becomes a reverb plugin for the S-4, run by the pack\'s reverb engine.')),
+        h('span', { class: 'pg-gnote' }, 'An impulse response of your own becomes a reverb plugin for the S-4, run by the pack\'s reverb engine.')),
       h('div', { class: 'oi-body' },
         h('div', { class: 'oi-row' }, h('button', { class: 'btn', onclick: () => input.click() }, 'Choose a sound file…'), input, info),
         h('div', { class: 'oi-row' },
@@ -419,7 +465,7 @@
         h('div', { class: 'oi-bar' }, btnInstall, btnZip, btnListen, h('div', { class: 'oi-st' }, status)),
         h('p', { class: 'pg-tips' }, 'The plugin is a folder in PLUGINS like the pack\'s, with your IR as a WAV in it, and the knobs that act on an IR from a file: '
           + 'Mix, Pre, LoCut, HiCut, Width (for a stereo IR) and Level, from the values above. Listen plays it on the drum demo in the browser, roughly as the S-4 will. '
-          + 'It uses the pack\'s S4T IRHALL compiled part: after the pack updates, make it again.')));
+          + 'It runs the pack\'s S4T IRHALL compiled part, and Install all above keeps that up to date. Live and Build know the ones made here or found by Check the S-4.')));
     refresh();
     return el;
   };

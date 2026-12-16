@@ -316,6 +316,10 @@ Picked by hand, a plugin's knobs show their minimum on the S-4's screen, since t
 - In **SPACE**, s4tools sends only a plugin's first 10 knobs: knobs 11-16 would be on CC 120-125, which MIDI keeps for channel messages. Build still stores all 16.
 - **Live** shows a plugin's knobs by name and turns them over MIDI. With a controller, keys you haven't learned play the picked track (**Play notes on the S-4**), so you can play the synths from s4tools.
 
+### Your own reverb
+
+The last section of **Plugins** turns a reverb's impulse response of your own (a WAV, or any sound file the browser can open, up to 12 s) into a plugin like the pack's reverbs. Choose the file, give it a name, and set where its six knobs start: Mix, Pre, LoCut, HiCut, Width (for a stereo IR) and Level. **Listen** plays it on the drum demo in the browser; **Install** writes it to the S-4's drive in USB storage mode, and **Download** gives it as a zip. It runs the pack's reverb engine, and **Install all** keeps that up to date in it. Live and Build know the reverbs you made in that browser, and those **Check the S-4** finds; a project from Build expects them on the S-4 already.
+
 ### When a plugin doesn't work
 
 **No USER in the menu, or the plugin isn't in the browser.** The experimental-mode file is missing, or the S-4 wasn't restarted after installing. Put the S-4 in storage mode and check **Plugins**, then switch the S-4 off and on.
@@ -335,7 +339,7 @@ Picked by hand, a plugin's knobs show their minimum on the S-4's screen, since t
 ### Turning them off and removing them
 
 - **Experimental mode off:** put the S-4 in USB storage mode, delete `__torso_experimental_mode__` from the top of the drive, eject it, and switch the S-4 off and on. USER, MODES and BLEND are gone then, and projects that use plugins play those slots dry until the file is back.
-- **Removing the plugins:** delete the `S4T_*.torsoplugin` folders from `PLUGINS` the same way. Installing changes nothing else on the S-4.
+- **Removing the plugins:** delete the `S4T_*.torsoplugin` folders from `PLUGINS` the same way. Installing changes nothing else on the S-4, but for the compiled part of a reverb you made in s4tools, which gets the pack's.
 
 **If the S-4 app won't start after installing:**
 

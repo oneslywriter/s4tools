@@ -1560,8 +1560,11 @@
     o.models = models;
     const unsent = U.allKnobs(id, slot).filter(c => c.n > U.nLive(slot)); // knobs past SPACE's CC 119 (user.js)
     const link = S4.app && S4.app.setView ? h('button', {
-      class: 'btn sm', title: p ? `${p.name} in the Plugins view: its picture, a demo, and installing it on the S-4` : 'The Plugins view',
-      onclick: () => { S4.app.setView('plugins'); if (p) S4.plugins.reveal(id); },
+      class: 'btn sm', title: p && p.own ? 'Your own reverb, in the Plugins view' : p ? `${p.name} in the Plugins view: its picture, a demo, and installing it on the S-4` : 'The Plugins view',
+      onclick: () => {
+        S4.app.setView('plugins');
+        if (p && p.own) { const el = document.querySelector('.oi'); if (el) el.scrollIntoView({ block: 'start' }); } else if (p) S4.plugins.reveal(id);
+      },
     }, 'Plugins') : null;
     return [
       h('p', { class: 'note' }, note),
@@ -1569,7 +1572,9 @@
       unsent.length ? h('p', { class: 'note' }, `${unsent.map(c => c.label).join(', ')} reach the S-4 only in the project: their CCs would be ${U.CC0[slot] + unsent[0].n - 1} and up, MIDI's channel-mode messages, so the preview doesn't send them.`) : null,
       ...U.editor(o),
       models.length ? actions(models, null, tr, i) : null,
-      h('div', { class: 'ihead user-need' }, h('p', { class: 'note' }, 'The S-4 needs the plugin and experimental mode: Export to the S-4 puts both there.'), link),
+      h('div', { class: 'ihead user-need' }, h('p', { class: 'note' }, p && p.own
+        ? 'The S-4 needs this reverb and experimental mode: Install in the Plugins view\'s Your own reverb puts them there (Export to the S-4 doesn\'t).'
+        : 'The S-4 needs the plugin and experimental mode: Export to the S-4 puts both there.'), link),
     ].filter(Boolean);
   }
 
@@ -1777,9 +1782,12 @@
         S4.app && S4.app.setView ? h('button', { class: 'gridsel', onclick: () => { const m = modal(); if (m) m.close(); S4.app.setView('plugins'); } }, 'the Plugins view') : 'the Plugins view',
         ' puts them there, and so does Export to the S-4.'));
     }
+    if (used.own && used.own.length) out.push(ownLine(used.own));
     if (used.other.length) out.push(`It also uses ${names(used.other)}, which s4tools doesn't have: the S-4 needs ${used.other.length === 1 ? 'it' : 'them'} from wherever ${used.other.length === 1 ? 'it' : 'they'} came from.`);
     return out;
   }
+  // reverbs of your own a project uses: the export doesn't write them (s4tools keeps no copy of their sound)
+  const ownLine = ids => `It uses your own reverb${ids.length === 1 ? '' : 's'} ${ids.map(U.name).join(', ')}: ${ids.length === 1 ? 'it has' : 'they have'} to be on the S-4 already (Plugins › Your own reverb › Install).`;
 
   // ---------- straight to / from the S-4's drive ----------
   async function exportToS4() {
@@ -1811,6 +1819,8 @@
         instErr ? h('span', null, `The project is there, but writing its plugins stopped (${instErr.message || instErr.name}): some of them, or experimental mode, may be missing. `,
           S4.app && S4.app.setView ? h('button', { class: 'gridsel', onclick: () => { m.close(); S4.app.setView('plugins'); } }, 'The Plugins view') : 'The Plugins view',
           ' puts them there.') : null,
+        used.own && used.own.length ? ownLine(used.own) : null,
+        inst && inst.refreshed && inst.refreshed.length ? `Your own reverb${inst.refreshed.length === 1 ? '' : 's'} ${inst.refreshed.join(', ')} on the drive got the pack's new compiled part.` : null,
         used.other.length ? `It also uses ${used.other.join(', ')}, which s4tools doesn't have: the S-4 needs ${used.other.length === 1 ? 'it' : 'them'} from wherever ${used.other.length === 1 ? 'it' : 'they'} came from.` : null,
         'Eject the drive, leave USB storage mode, and open the project on the S-4.' + (inst ? ' Restart the S-4 first if a plugin is new on it: it reads plugins when it starts.' : ''),
       ].filter(Boolean), r.warnings, []);

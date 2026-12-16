@@ -1237,7 +1237,10 @@
     S4.drive.known = async () => null;
     const btn = re => $$('.pg-bar .btn').find(b => re.test(b.textContent) && !b.hidden);
     const st = id => $(`.pg-card[data-id="${id}"] .pg-state`);
-    const settle = async () => { await sleep(30); for (let k = 0; k < 200 && $('.pg-bar .btn.primary').disabled; k++) await sleep(25); };
+    const settle = async () => { await sleep(30); for (let k = 0; k < 400 && $('.pg-bar .btn.primary').disabled; k++) await sleep(25); };
+    // the pack's files fetched once first, so an install's time is the writing (on a cold cache the fetches alone
+    // could outlast settle)
+    await Promise.all(list.map(p => Pk.files(p.id)));
     const toast = $('#toast');
     try {
       view('live'); view('plugins');
@@ -1429,6 +1432,69 @@
     if (cancel) cancel.click();
     ok(!(await asked) && /TEST_IR\.torsoplugin, your own reverb/.test(nt) && /S4T_\* folders and TEST_IR\.torsoplugin in PLUGINS/.test(nt), 'the notice names its folder, to write and to undo', nt.slice(0, 200));
     if (agreed !== null) localStorage.setItem('s4tools.plugins.notice', agreed);
+    // the reverbs s4tools knows (made here, or found on a drive): Live names their knobs, Build can pick them
+    const knownBefore = localStorage.getItem('s4tools.ownir.made');
+    try {
+      O.remember('TEST_KNOWN', { Mix: 0.6, Pre: 20 }, 'k.wav');
+      const kp = S4.user.plugin('TEST_KNOWN');
+      ok(kp && kp.own && kp.params.length === 6 && kp.params[0].default === 0.6 && kp.params[1].default === 20 && kp.params[3].default === 16000,
+        'a reverb s4tools knows: its six knobs, starting where it was made', kp && kp.params.map(c => c.default));
+      const sp = S4.user.items('space', ''), mt = S4.user.items('material', '');
+      ok(sp.some(i => i.value === 'USER:TEST_KNOWN' && i.hint === 'your own reverb') && !mt.some(i => i.value === 'USER:TEST_KNOWN'),
+        'Build and Live offer it in the effect slots, not MATERIAL');
+      const lk = S4.user.liveKnobs('TEST_KNOWN', 'space');
+      ok(lk.length === 6 && !lk.some(c => c.generic) && lk.map(c => c.label).join() === 'Mix,Pre,LoCut,HiCut,Width,Level', 'Live: its knobs by name', lk.map(c => c.label));
+      const kb = S4.user.block('TEST_KNOWN');
+      ok(kb.plugin_path === '/data/PLUGINS/TEST_KNOWN.torsoplugin' && kb.param1.value === 0.6 && kb.param6.value === 0 && !kb.param7,
+        'Build: its block, every knob stored at its start', kb);
+      const ps = O.parseSettings(td.decode(get('settings.txt').data));
+      ok(ps.file === 'test ir.wav' && ps.values.Mix === 0.4 && ps.values.Pre === 12 && ps.values.Level === -2, 'its settings.txt read back: the knobs\' starts and the file', ps);
+      // the drive: Check finds it, Install gives it the pack's compiled part when it has another
+      const d3 = memDir('S4');
+      await Pk.writeFolder(d3, 'TEST_IR', files);
+      let stt = await Pk.status(d3);
+      ok(stt.own.length === 1 && stt.own[0].id === 'TEST_IR' && stt.own[0].current && !stt.others.includes('TEST_IR'), 'Check: a reverb of your own, its compiled part current', stt.own.map(o => [o.id, o.current]));
+      const extFile = (await d3.getDirectoryHandle('PLUGINS')).kids.get('TEST_IR.torsoplugin').kids.get(O.EXT);
+      extFile.data = extFile.data.slice(0, 1000);
+      stt = await Pk.status(d3);
+      const ins = await Pk.install(d3, []);
+      const after = await Pk.status(d3);
+      ok(!stt.own[0].current && ins.refreshed.join() === 'TEST_IR' && after.own[0].current && same(extFile.data, ext.data),
+        'an older compiled part: Install all brings the pack\'s', [stt.own[0].current, ins.refreshed, after.own[0].current]);
+      // Install touches nothing else: a plugin of another maker, or a hand copy of the pack's reverb, keeps its files
+      const putFolder = async (drv, name, files) => {
+        const d = await (await drv.getDirectoryHandle('PLUGINS', { create: true })).getDirectoryHandle(`${name}.torsoplugin`, { create: true });
+        for (const [n, text] of Object.entries(files)) { const w = await (await d.getFileHandle(n, { create: true })).createWritable(); await w.write(text); await w.close(); }
+        return d;
+      };
+      const someone = await putFolder(d3, 'SOMEONES', { 'metadata.json': '{"creator": "me"}', [O.EXT]: 'x'.repeat(100) });
+      const copy = await putFolder(d3, 'MY_COPY', { 'metadata.json': '{"creator": "s4tools"}', [O.EXT]: 'y'.repeat(100) });
+      await putFolder(d3, 'NULLMETA', { 'metadata.json': 'null' });
+      extFile.data = extFile.data.slice(0, 1000);
+      const ins2 = await Pk.install(d3, []);
+      ok(ins2.refreshed.join() === 'TEST_IR' && someone.kids.get(O.EXT).data.length === 100 && copy.kids.get(O.EXT).data.length === 100,
+        'Install updates only reverbs made here, and only their compiled part', [ins2.refreshed, someone.kids.get(O.EXT).data.length, copy.kids.get(O.EXT).data.length]);
+      // the view's Check remembers the reverbs it finds, and forgets a remembered name that holds something else now
+      O.remember('SOMEONES', {}, 'gone.wav');
+      const keep = { supported: S4.drive.supported, root: S4.drive.root, known: S4.drive.known };
+      S4.drive.supported = true; S4.drive.root = async () => d3; S4.drive.known = async () => null;
+      try {
+        O.forget('TEST_IR');
+        view('live'); view('plugins');
+        $$('.pg-bar .btn').find(b => /^Check the S-4$/.test(b.textContent)).click();
+        for (let k = 0; k < 200 && !/reverb of your own/.test($('.pg-status').textContent); k++) await sleep(25);
+        ok(!!S4.user.plugin('TEST_IR') && !S4.user.plugin('SOMEONES') && /1 reverb of your own\./.test($('.pg-status').textContent),
+          'Check: the reverb of your own remembered, a name holding another plugin forgotten', [$('.pg-status').textContent, Object.keys(O.known())]);
+      } finally { Object.assign(S4.drive, keep); }
+      // any name a drive can hold, not those of plain objects; settings.txt read as the engine reads it
+      O.remember('My_Hall_2', {}, 'x.wav');
+      ok(!!S4.user.plugin('My_Hall_2') && !O.plugin('toString') && !O.plugin('constructor') && (O.remember('S4T_VERB', {}), !O.plugin('S4T_VERB') || O.plugin('S4T_VERB') === null),
+        'remembered: any folder name, not the pack\'s, not toString');
+      const ps2 = O.parseSettings('# x\nMIX = 0.7 # a comment\nmix = 0.2\npredelay=30\nlevel = nope\n');
+      ok(ps2.values.Mix === 0.2 && ps2.values.Pre === 30 && !('Level' in ps2.values), 'settings.txt: keys in any case, comments, the later line', ps2.values);
+    } finally {
+      if (knownBefore === null) localStorage.removeItem('s4tools.ownir.made'); else localStorage.setItem('s4tools.ownir.made', knownBefore);
+    }
     // its part of the Plugins view
     view('live'); view('plugins');
     for (let k = 0; k < 80 && !$('.oi'); k++) await sleep(25);
@@ -1524,6 +1590,26 @@
     downloads.pop();
     ok(/S4T SYNTH, S4T STEPS|S4T STEPS, S4T SYNTH/.test($('.report').textContent) && /MYTHING/.test($('.report').textContent) && /Plugins view/.test($('.report').textContent), 'the zip export names the plugins it needs', $('.report') && $('.report').textContent.slice(0, 400));
     key(document, 'Escape');
+    // a reverb of your own that s4tools knows (js/ownir.js): offered with the pack's effects, its six knobs by name,
+    // and an export names it as one that has to be on the S-4 already
+    const knownB = localStorage.getItem('s4tools.ownir.made');
+    try {
+      S4.ownir.remember('TEST_OWN', { Mix: 0.5 }, 'own.wav');
+      press($$('.blane')[1]);
+      $('.itab[data-tab="fx"]').click();
+      $$('.bd-insp .seg.wide button').find(b => b.textContent === 'DEFORM').click();
+      $('.bd-insp .dev-chip').click();
+      ok(menuItems().some(x => x.startsWith('USER · TEST OWN')), 'COLOR offers a reverb of your own', menuItems().filter(x => /USER/.test(x)).slice(-3));
+      pick('USER · TEST OWN');
+      const ob = () => tr(1).user && tr(1).user.color;
+      ok(U.idOf(ob()) === 'TEST_OWN' && ob().param1.value === 0.5 && labels().join() === 'Mix,Pre,LoCut,HiCut,Width,Level', 'picked: its six knobs by name, from where it was made', [ob(), labels()]);
+      const u = U.used(S4.cr.proj);
+      ok(u.own.includes('TEST_OWN') && !u.pack.includes('TEST_OWN') && !u.other.includes('TEST_OWN'), 'a project with it: one of your own, not the pack\'s', u);
+      $('.bd-insp .dev-chip').click();
+      pick('DEFORM');
+    } finally {
+      if (knownB === null) localStorage.removeItem('s4tools.ownir.made'); else localStorage.setItem('s4tools.ownir.made', knownB);
+    }
     userScene = si;
   });
 
