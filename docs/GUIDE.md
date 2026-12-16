@@ -312,7 +312,7 @@ Picked by hand, a plugin's knobs show their minimum on the S-4's screen, since t
 
 ### In Build and Live
 
-- **Build** offers the plugins as **USER** devices in each slot, with every knob set to a sensible value. Writing the project to the S-4 installs the plugins it uses, so it opens with the knobs as you set them. One exception: if every knob of a plugin is at its minimum, 0 or its starting value, the plugin can't tell the project from a fresh pick and plays its own starting values, so a Mix of 0 with every other knob untouched plays the default Mix ([known issues](https://github.com/oneslywriter/s4tools/blob/main/plugins/README.md#known-issues-and-limits)).
+- **Build** offers the plugins as **USER** devices in each slot, with every knob set to a sensible value. Writing the project to the S-4 installs the plugins it uses, so it opens with the knobs as you set them. One exception: if every knob of a plugin is at its minimum or 0, the plugin can't tell the project from a fresh pick and plays its own starting values (a Mix of 0 with the other knobs where Build sets them plays as stored) ([known issues](https://github.com/oneslywriter/s4tools/blob/main/plugins/README.md#known-issues-and-limits)).
 - In **SPACE**, s4tools sends only a plugin's first 10 knobs: knobs 11-16 would be on CC 120-125, which MIDI keeps for channel messages. Build still stores all 16.
 - **Live** shows a plugin's knobs by name and turns them over MIDI. With a controller, keys you haven't learned play the picked track (**Play notes on the S-4**), so you can play the synths from s4tools.
 

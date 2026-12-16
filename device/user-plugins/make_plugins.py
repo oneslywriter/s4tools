@@ -189,12 +189,13 @@ class FX:
 
     A plugin picked from the S-4's PATCH BROWSER gets every knob at its minimum (2026-12-06: FM came up with
     Level 0, silent), not the defaults it declares. So every knob passes through a gate: the values that arrive in
-    the first 50 ms after the first one are held, and if every one of them is at its knob's minimum, 0 or its
-    default (a fresh pick, or one restored after a restart) they are dropped and the plugin keeps its own starting values; otherwise (a project's stored values) they are
-    applied. After that, values pass straight through. The S-4's screen still shows the minimum until a knob is
-    turned. The cost: stored values that are all at their minimum, 0 or default are dropped too (Mix stored at 0
-    with every other knob at its default plays the default Mix; plugins/README.md, known issues). The patch
-    reads a knob from $0-k-<receiver> (inner()), so its own sends (a MIDI note setting Note, say) skip the gate."""
+    the first 50 ms after the first one are held, and if every one of them is at its knob's minimum or 0 (a fresh
+    pick, a pick saved untouched and loaded again, or a swap: each sends every knob its minimum, or 0 where the
+    range crosses 0, measured 2026-12-16) they are dropped and the plugin keeps its own starting values; otherwise
+    (a project's stored values) they are applied. After that, values pass straight through. The S-4's screen still
+    shows the minimum until a knob is turned. The cost: stored values that are all at their minimum or 0 are
+    dropped too (plugins/README.md, known issues). The patch reads a knob from $0-k-<receiver> (inner()), so its
+    own sends (a MIDI note setting Note, say) skip the gate."""
 
     def __init__(self, title):
         self.p = Patch()
@@ -213,8 +214,8 @@ class FX:
 
     def _gate(self):
         """The shared part of the knob gate (see the class): a 50 ms window from the first value the S-4 sends,
-        a flag set by any value above its knob's minimum, not 0 and not its default (the test in _gated), then: stop
-        holding, apply the held values if the flag is set, let values through."""
+        a flag set by any value above its knob's minimum and not 0 (the test in _gated), then: stop holding, apply
+        the held values if the flag is set, let values through."""
         if self._gate_built:
             return
         self._gate_built = True
@@ -254,9 +255,10 @@ class FX:
 
     def _gated(self, receiver, init, minimum, maximum, stereo, fields=None):
         """The S-4's messages to `receiver` (rounded to the knob's steps, if it has any) through the gate to
-        inner(receiver); returns [r inner(receiver)]. A value counts as set only if it is above the minimum, not
-        the default and not 0: after a restart the S-4 restored a fresh pick's knobs as 0, Octave (minimum -2)
-        included (2026-12-06)."""
+        inner(receiver); returns [r inner(receiver)]. A value counts as set only if it is above the minimum and
+        not 0: a pick saved untouched stores every knob as 0, Octave (minimum -2) included (2026-12-06). A value at
+        the knob's default counts: no pick sends one (2026-12-16), so a project that stores Mix 0 and every other
+        knob at its default (as Build does) plays as stored."""
         p = self.p
         init_text = f'{init} {init}' if stereo else str(init)
         self._gate()
@@ -277,7 +279,7 @@ class FX:
         u = p.obj('unpack f f')
         p.connect(t, 2, u, 0)
         for side in (0, 1) if stereo else (0,):
-            test = f'expr $f1 > {minimum + eps:g} && abs($f1 - {init}) > {eps:g} && abs($f1) > {eps:g}'
+            test = f'expr $f1 > {minimum + eps:g} && abs($f1) > {eps:g}'
             p.connect(chainobj(p, u, side, test, 'sel 1'), 0, p.obj('s $0-above'), 0)
         hold, held = p.obj('spigot 1'), p.msg(init_text)
         p.connect(p.obj('r $0-hold'), 0, hold, 1)

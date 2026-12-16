@@ -57,7 +57,7 @@ The synths go in **MATERIAL**. The effects go in **GRANULAR, FILTER, COLOR or SP
 
 ### Swapping and resetting
 
-- **CLEAR + triangle** on a plugin's page unloads it and opens the PATCH BROWSER for another. The slot keeps its knob values across the swap.
+- **CLEAR + triangle** on a plugin's page unloads it and opens the PATCH BROWSER for another, which starts as a fresh pick: its own starting values.
 - Switching a slot's type away from USER and back brings the same plugin back.
 - **CLEAR + turning a knob** sets it to the plugin's own default.
 
@@ -155,8 +155,8 @@ The S-4 computes its audio in cycles of 5.33 ms. A cycle that runs late drops ou
 
 - **No clock reaches a plugin.** The S-4 doesn't pass its tempo to plugins, so DELAY and STEPS have a BPM knob: set it to your tempo.
 - **Knobs picked by hand show their minimum** until turned, and STEPS really starts there: every knob at its minimum, Amount 0 included, so it moves nothing until you turn Amount up and set its BPM, Div and Length. The other plugins keep their own starting values ([above](#knobs-when-you-pick-a-plugin-by-hand)).
-- **Stored values that look like a fresh pick are ignored:** the plugins tell a fresh pick from a project by its values. If every stored knob is at its minimum, 0 or its default, they keep their own starting values, so Mix stored at 0 with every other knob at its default still plays at the default Mix, while the screen shows 0. This holds for projects saved on the S-4 and from s4tools alike. Move any other knob to a value that is not its minimum, 0 or its default, or set Mix just above 0.
-- **A swap keeps the old knob values:** a plugin swapped in with CLEAR + triangle gets the previous one's. CLEAR + turn sets a knob to the plugin's default.
+- **Stored values that look like a fresh pick are ignored:** the plugins tell a fresh pick from a project by its values. If every stored knob is at its minimum or 0, they keep their own starting values (a fresh pick, a pick saved untouched and a swap send exactly that). A knob stored at its default counts, so Mix 0 with every other knob at its default plays Mix 0. This holds for projects saved on the S-4 and from s4tools alike: to have every knob at its minimum or 0, set one just above it. The other way round: a pick saved after only a CLEAR + turn (that knob at its default) with the rest untouched counts as stored, so its untouched knobs load at their minimum, as a partly turned pick's do (until 2026-12-16 it played the plugin's own starting values).
+- **A swap starts the new plugin fresh:** one swapped in with CLEAR + triangle plays its own starting values, not the previous one's (measured 2026-12-16). CLEAR + turn sets a knob to the plugin's default.
 - **A changed plugin needs a restart.** The S-4 keeps a loaded plugin until it restarts or the project is loaded again. The convolution reverbs' compiled part stays until the S-4 restarts, even when the project is loaded again; their patch and `settings.txt` are read again with the project.
 - **Without experimental mode,** a project that uses plugins still loads, but those slots pass the sound through dry and their page stays blank.
 - **STEPS's pattern isn't stored in the project;** its Seed knob brings it back. STEPS seems to get its knob values only once the S-4 starts playing.

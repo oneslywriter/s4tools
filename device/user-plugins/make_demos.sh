@@ -36,8 +36,8 @@ q $T $P/S4T_FM.torsoplugin --input silence --seconds 8.5 --out fm.wav --set Rati
   --loop 4
 # STEPS makes no sound of its own: it moves other devices' knobs
 
-# the effects: dry for 4 s, then wet. Mix=0 is set at 0.1 s, as a stored value at its minimum when the plugin
-# loads is taken for a fresh pick and dropped (plugins/README.md, known issues).
+# the effects: dry for 4 s, then wet. Mix=0 is set at 0.1 s, after the plugin's 50 ms start hold, so it doesn't
+# depend on how the hold reads the first values (plugins/README.md, known issues).
 fx() {   # NAME INPUT.wav "WET SETTINGS..." [extra pdtest arguments]
   n=$1; in=$2; wet=$3; shift 3
   args=""
@@ -58,8 +58,8 @@ fx VERB fm.wav "Mix=0.45 Size=0.85 Damp=0.4"
 fx DELAY fm.wav "Mix=0.45 Div=3 Feedback=0.6 Ping=1"
 fx CLOUD synth.wav "Mix=0.8 Density=25 Size=180 Spray=0.5 Pitch=12 Width=1"
 # the convolution reverbs: a patch around a compiled external that builds its IR on a thread of its own, so they run
-# in real time (--realtime) as in the app. Mix starts at 0.001, not 0: a first value at its minimum is taken for a
-# fresh pick and dropped, and 0.001 leaves the wet sound 54 dB down.
+# in real time (--realtime) as in the app. Mix is set at 0.1 s, after the start hold (as for the effects above), to
+# 0.001, which leaves the wet sound 54 dB down.
 rv() {   # NAME INPUT.wav MIX
   q $T $P/S4T_$1.torsoplugin --realtime --in-wav $2 --seconds 8.5 --out $(echo $1 | tr A-Z a-z).wav \
     --set Mix=0.001@0.1 --set Mix=$3@4

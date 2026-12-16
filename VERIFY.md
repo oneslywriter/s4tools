@@ -240,6 +240,16 @@ S4T PROBE on T2's COLOR slot (channel 2, knobs on CC 94-96), sent CCs from insid
 - **Not rounded to a stepped choice:** Shape (three states) read 0.3307, 0.6614, 1.00787 and 2 at CC 21, 42, 64 and 127, (CC / 127) · 2. No CC lands exactly on the middle state, so a plugin must round; the pack's plugins do ([device/user-plugins](device/user-plugins/README.md#midi-ccs)).
 - **`curve` k is exponential, `step` is ignored:** Level (0-1, step 0.1, curve 2) read 0.2723 at CC 64 and 0.5533 at CC 96, (e^(2x) - 1) / (e^2 - 1) with x = CC / 127.
 
+## What a plugin pick sends its knobs (2026-12-16)
+
+S4T IRHALL and IRROOM with their log on (it records every value of the first 50 ms), in a copy of a test project with no USER device, picked over SSH with device/panel-shim (`s4panel.py plugin`):
+
+- **A fresh pick** from the PATCH BROWSER: every knob at its minimum (Mix 0, Decay 0.1, Bright 200, Dark 100, LoCut 20, HiCut 1000, Width 0), but Level (-24 to +12 dB) at 0.
+- **Saved untouched, the app restarted, the project loaded:** the same. The save stored every knob as 0 (Decay 0 too), and the load brought each up to its minimum. Without a save, a restart keeps nothing: the app opens no project at start.
+- **A swap** (CLEAR + triangle, another plugin): the same, although IRROOM's MIX and DECAY had been turned before. The slot does not pass its values on.
+
+No pick gave a knob its declared default, so the pack's gate no longer drops stored values at their default (S4-TODO, Done, 2026-12-16): offline (pdtest), S4T VERB with Mix 0 and the rest at their defaults now plays dry (its tail at -180 dBFS against -55.6 before), and a fresh pick still keeps its own Mix.
+
 ## Not verified on the S-4
 
 The sanity check (VERIFY to VERIFY6, 2026-10-16 to 2026-10-20) left nothing open. These are still unchecked on the hardware; [S4-TODO.md](S4-TODO.md#open) tracks each one:
@@ -251,7 +261,6 @@ The sanity check (VERIFY to VERIFY6, 2026-10-16 to 2026-10-20) left nothing open
 - **Projects on a USB stick,** and **threshold REC on the S-4 from a real sound at its input** (the takes above were played into a track inside JACK).
 - **MIDI feedback 1.1.0 and threshold REC armed from s4tools** (built 2026-12-08): the hello and states in Settings, the snapshot after a scene or project load, and an arm, a take and each way a run ends. Only run on a computer so far.
 - **Audio routing in MIDI feedback 1.2.0** (built 2026-12-09): applying a routing from Settings › Experimental, keeping it while the S-4 app reconnects and after a restart, the Launcher check, the off file and Factory. Only run on a computer so far, against a fake JACK.
-- **Stored plugin knobs that look like a fresh pick:** what a fresh pick, a pick restored after a restart and a swap give each knob.
 - **The convolution reverbs by ear** (S4T IR*, 2026-12-14): every knob was checked from the plugins' logs and a recording, but nobody has listened, IRSWELL's Reverse included; nor has the pack's first binary file (each reverb's `.pd_linux`) been installed onto the real drive from the Plugins view.
 - **Calibration round 6:** the mixer's and Perform's own modulators, TAPE LENGTH on grids other than 1/1 and in FREE, and MAIN.
 - **A dead MIDI port:** whether the app's fresh MIDI access, after an unanswered START / STOP, brings a dead port back.
