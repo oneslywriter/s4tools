@@ -34,7 +34,7 @@
     },
     show(on) {
       shown = on;
-      if (!on) demo.stop();
+      if (!on) { demo.stop(); if (S4.ownir && S4.ownir.stop) S4.ownir.stop(); }
       if (on) {
         load();
         renderBar();
@@ -42,6 +42,8 @@
       }
       screens.wake();
     },
+    // stops a card's demo (Your own reverb's Listen, js/ownir.js, plays one sound at a time with them)
+    stopDemo() { demo.stop(); },
     // bring a plugin's card into view, after S4.app.setView('plugins')
     reveal(id) {
       reveal = id;
@@ -263,6 +265,8 @@
           h('span', { class: 'pg-gnote' }, g.note)),
         h('div', { class: 'pg-grid' }, list.map(p => card(p).el))));
     }
+    // a reverb from the user's own impulse response (a draft: js/ownir.js), after the groups, not one of them
+    if (S4.ownir && !els.own) els.groups.after(els.own = S4.ownir.section());
   }
 
   function card(p) {
@@ -447,6 +451,7 @@
     async function toggle(c) {
       const again = cur && cur.c === c;
       stop();
+      if (S4.ownir && S4.ownir.stop) S4.ownir.stop();
       if (again) return;
       const my = seq;
       c.listen.classList.add('wait');

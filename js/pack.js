@@ -144,6 +144,18 @@
     return { written, experimental };
   };
 
+  // One plugin folder that isn't the pack's (S4.ownir: your own reverb) onto the drive: PLUGINS/<id>.torsoplugin/
+  // with these files (replacing them, leaving anything else in the folder alone), and the experimental-mode file
+  // unless it's there. files: [{ name, data }]. Returns { experimental: true if the file was added }.
+  P.writeFolder = async function (root, id, files) {
+    const dir = await (await root.getDirectoryHandle('PLUGINS', { create: true }))
+      .getDirectoryHandle(`${id}.torsoplugin`, { create: true });
+    for (const f of files) await writeFile(dir, f.name, f.data);
+    let experimental = false;
+    if (!(await child(root, EXPERIMENTAL, 'file'))) { await writeFile(root, EXPERIMENTAL, new Uint8Array(0)); experimental = true; }
+    return { experimental };
+  };
+
   // The project format of the S-4's projects, as a hint of its OS, which MIDI can't tell: the newest "version" in
   // the 4 latest PROJECTS/<NAME>.s4project/project.json ("v14"), or null when none can be read in 2 s.
   P.format = function (root) {
@@ -169,9 +181,10 @@
   // Before s4tools first writes plugins and experimental mode to an S-4 (Install in Plugins, Export to the S-4 in
   // Build): what that means, to go ahead or not. Asked once in a browser, and again for a drive whose projects show
   // a format other than 2.2.0's that wasn't accepted before. root: the drive's top folder; action: 'Install' or
-  // 'Export'. Resolves true to go ahead.
+  // 'Export'; own: the folder name of a reverb made in Your own reverb (js/ownir.js), which it writes as well.
+  // Resolves true to go ahead.
   const AGREED = 'plugins.notice'; // '' once accepted, or the other format it was accepted with
-  P.notice = async function (root, action) {
+  P.notice = async function (root, action, own) {
     const seen = S4.store.get(AGREED, null);
     const fmt = await P.format(root), other = fmt && fmt !== FORMAT ? fmt : '';
     if (seen !== null && (!other || other === seen)) return true;
@@ -186,8 +199,8 @@
         row('Tested on', 'S-4 OS 2.2.0, where the plugins were made.', other ? h('span', { class: 'pg-nt-warn' },
           ` This S-4's projects are in format ${other}, and 2.2.0 saves ${FORMAT}: it may run another OS, where the plugins are untested.`) : null),
         row('What it writes', action === 'Export' ? ['The project in ', code('PROJECTS'), ', its plugins in '] : 'Only the plugins in ',
-          code('PLUGINS'), ' (', code('S4T_*'), ' folders) and that file. Nothing else.'),
-        row('To undo it', 'Delete that file and the ', code('S4T_*'), ' folders in ', code('PLUGINS'), ', then restart the S-4.'),
+          code('PLUGINS'), ' (', code('S4T_*'), ' folders', own ? [', and ', code(own + '.torsoplugin'), ', your own reverb'] : '', ') and that file. Nothing else.'),
+        row('To undo it', 'Delete that file and the ', code('S4T_*'), ' folders', own ? [' and ', code(own + '.torsoplugin')] : '', ' in ', code('PLUGINS'), ', then restart the S-4.'),
         row('No warranty', 'MIT licence: s4tools comes as it is, with no warranty of any kind.'),
         h('div', { class: 'pg-nt-btns' },
           h('a', { class: 'btn sm', href: 'LICENSE', target: '_blank', rel: 'noopener' }, 'Licence'),
