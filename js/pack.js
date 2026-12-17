@@ -13,7 +13,10 @@
   let manifest = null, loading = null;
   const cache = new Map(); // id -> [{ name, data: Uint8Array }]
 
-  const P = S4.pack = { BASE, EXPERIMENTAL, FORMAT, SLOTS, list: [] };
+  // Your own reverb (js/ownir.js) makes plugins outside the pack: their metadata.json names this creator, and they run
+  // the compiled part of the base plugin, a copy in their folder that Install keeps up to date with the pack's.
+  const OWN = { creator: 's4tools (your own reverb)', base: 'S4T_IRHALL' };
+  const P = S4.pack = { BASE, EXPERIMENTAL, FORMAT, SLOTS, OWN, list: [] };
 
   // The manifest: { name, plugins: [{ id, name, kind, about, description, files, params, actions, hash }] }.
   // Each param: { label, index, min, max, default, unit?, step?, states? } (a stepped choice has states and no
@@ -45,9 +48,9 @@
 
   // The slot's `user` block for a project: the plugin's folder and every knob's value in its own units. The S-4
   // starts a knob with no stored value at its minimum, not at the default the plugin declares, so every knob is
-  // stored. values: { [label]: value } to override the defaults. A modulator has 8 knobs and 3 actions.
-  P.userBlock = function (id, values) {
-    const p = P.get(id);
+  // stored. values: { [label]: value } to override the defaults. A modulator has 8 knobs and 3 actions. p: the plugin,
+  // if it isn't the pack's (a reverb of your own: S4.ownir.plugin).
+  P.userBlock = function (id, values, p = P.get(id)) {
     const nParams = p && p.kind === 'modulator' ? 8 : 16, nActions = p && p.kind === 'modulator' ? 3 : 8;
     const out = { plugin_path: P.path(id) };
     const params = p ? p.params : [], actions = p ? p.actions : [];
@@ -94,8 +97,32 @@
     try { return kind === 'file' ? await dir.getFileHandle(name) : await dir.getDirectoryHandle(name); } catch (e) { return null; }
   };
 
-  // What the drive has: { experimental, plugins: { [id]: 'current' | 'changed' | 'missing' }, others: [folder
-  // names of plugins not in the pack] }. root: the drive's top folder (S4.drive.root()).
+  // The reverbs of your own in a PLUGINS folder: [{ id, dir, settings (its settings.txt), current (its compiled part
+  // is the pack's) }].
+  async function ownIn(plugins) {
+    const out = [];
+    if (!plugins) return out;
+    let ext = null;
+    for await (const [name, d] of plugins.entries()) {
+      const id = name.replace(/\.torsoplugin$/i, '');
+      if (d.kind !== 'directory' || id === name || P.get(id)) continue;
+      const text = n => d.getFileHandle(n).then(f => f.getFile()).then(f => f.text()).catch(() => '');
+      let meta = null;
+      try { meta = JSON.parse(await text('metadata.json')); } catch (e) { continue; }
+      if (!meta || meta.creator !== OWN.creator) continue;
+      if (!ext) ext = (await P.files(OWN.base)).find(f => /\.pd_linux$/i.test(f.name));
+      const have = await child(d, ext.name, 'file');
+      const bytes = have ? await have.getFile().then(f => f.arrayBuffer()).then(b => new Uint8Array(b)).catch(() => null) : null;
+      // missing: no compiled part at all; current: the pack's
+      out.push({ id, dir: d, ext, settings: await text('settings.txt'), missing: !have,
+        current: !!bytes && bytes.length === ext.data.length && bytes.every((b, i) => b === ext.data[i]) });
+    }
+    return out;
+  }
+
+  // What the drive has: { experimental, plugins: { [id]: 'current' | 'changed' | 'missing' }, own: [reverbs of your
+  // own: { id, settings, current }], others: [folder names of other plugins not in the pack] }. root: the drive's top
+  // folder (S4.drive.root()).
   P.status = async function (root) {
     await P.load();
     const out = { experimental: !!(await child(root, EXPERIMENTAL, 'file')), plugins: {}, others: [] };
@@ -109,10 +136,11 @@
         out.plugins[p.id] = (await hashOf(files)) === p.hash ? 'current' : 'changed';
       } catch (e) { out.plugins[p.id] = 'changed'; }
     }
+    out.own = (await ownIn(dir)).map(o => ({ id: o.id, settings: o.settings, current: o.current, missing: o.missing }));
     if (dir) {
       for await (const [name, h] of dir.entries()) {
         const id = name.replace(/\.torsoplugin$/i, '');
-        if (h.kind === 'directory' && id !== name && !P.get(id)) out.others.push(id);
+        if (h.kind === 'directory' && id !== name && !P.get(id) && !out.own.some(o => o.id === id)) out.others.push(id);
       }
     }
     return out;
@@ -125,8 +153,9 @@
 
   // Put plugins onto the drive: PLUGINS/<ID>.torsoplugin/ with the pack's files (replacing those files, leaving
   // anything else in the folder alone), and the empty experimental-mode file at the top unless it's there.
-  // The S-4 reads them after a restart. onProgress(id, i, n). Returns { written: [ids], experimental: true if
-  // the file was added }.
+  // The S-4 reads them after a restart. onProgress(id, i, n). Reverbs of your own on the drive get the pack's compiled
+  // part, if theirs is another (only that file). Returns { written: [ids], refreshed: [ids of your own reverbs
+  // updated], failed: [ids of those that couldn't be], experimental: true if the file was added }.
   P.install = async function (root, ids, onProgress) {
     await P.load();
     const dir = await root.getDirectoryHandle('PLUGINS', { create: true });
@@ -141,7 +170,12 @@
     }
     let experimental = false;
     if (!(await child(root, EXPERIMENTAL, 'file'))) { await writeFile(root, EXPERIMENTAL, new Uint8Array(0)); experimental = true; }
-    return { written, experimental };
+    const refreshed = [], failed = [];
+    for (const o of await ownIn(dir)) {
+      if (o.current) continue;
+      try { await writeFile(o.dir, o.ext.name, o.ext.data); refreshed.push(o.id); } catch (e) { console.warn(o.id, e); failed.push(o.id); }
+    }
+    return { written, refreshed, failed, experimental };
   };
 
   // One plugin folder that isn't the pack's (S4.ownir: your own reverb) onto the drive: PLUGINS/<id>.torsoplugin/
@@ -199,7 +233,8 @@
         row('Tested on', 'S-4 OS 2.2.0, where the plugins were made.', other ? h('span', { class: 'pg-nt-warn' },
           ` This S-4's projects are in format ${other}, and 2.2.0 saves ${FORMAT}: it may run another OS, where the plugins are untested.`) : null),
         row('What it writes', action === 'Export' ? ['The project in ', code('PROJECTS'), ', its plugins in '] : 'Only the plugins in ',
-          code('PLUGINS'), ' (', code('S4T_*'), ' folders', own ? [', and ', code(own + '.torsoplugin'), ', your own reverb'] : '', ') and that file. Nothing else.'),
+          code('PLUGINS'), ' (', code('S4T_*'), ' folders', own ? [', and ', code(own + '.torsoplugin'), ', your own reverb'] : '',
+          ') and that file; in a reverb of your own already on the drive, only its compiled part, the pack\'s. Nothing else.'),
         row('To undo it', 'Delete that file and the ', code('S4T_*'), ' folders', own ? [' and ', code(own + '.torsoplugin')] : '', ' in ', code('PLUGINS'), ', then restart the S-4.'),
         row('No warranty', 'MIT licence: s4tools comes as it is, with no warranty of any kind.'),
         h('div', { class: 'pg-nt-btns' },

@@ -317,7 +317,7 @@ TAPE: a recordable tape loop.
 | | mode `"fifths"` | `-36`, `-29`, `-24`, `-17`, `-12`, `-5`, `0`, `7`, `12`, `19`, `24`, `31`, `36` | mode 'fifths' = FIFTHS: semitones on this scale's notes |
 | | mode `"free"` | number -36 to 36 | mode 'free' = FREE: continuous semitones |
 | `tape.rotate` | **ROTATE**<br>CC 48 | number -1 to 1 ±<br>default `0` | Rotate the tape loop, -1 to +1. |
-| `tape.length` | **LENGTH**<br>CC 49 | number beats | Tape length in beats at the project tempo, counted in tape time (VERIFY: a 100 BPM tape at 120 needs 9.6 beats), on the grid in mode; seconds in "free" (8.749521 s matched a recorded tape of 8.7495 s). On the 1/1 grid, CC 49 goes from 1 bar to the 30 s a TAPE holds at the project tempo, in whole bars: round(1 + x (B - 1)) bars, B = 30 s in bars, not rounded (15 at 120 BPM, 11.25 at 90; CAL4, CAL5). |
+| `tape.length` | **LENGTH**<br>CC 49 | number beats | Tape length in beats at the project tempo, counted in tape time (VERIFY: a 100 BPM tape at 120 needs 9.6 beats), on the grid in mode; seconds in "free" (8.749521 s matched a recorded tape of 8.7495 s). On a grid, CC 49 goes from one grid step to the 30 s a TAPE holds at the project tempo, in whole steps: g · round(1 + x (B - 1)) beats, at most the 30 s, with g the grid in beats and B the grid steps in 30 s, not rounded (on 1/1: 15 bars at 120 BPM, 11.25 at 90; on 4/1 at 90 BPM: 16, 32, then 45 beats). In "free", CC 49 sets 1/48 s to 30 s, linear (CAL4 to CAL6). |
 | | mode `"8/1"` | number 0 to … | mode '8/1' = 8/1: grid 8/1; value in beats |
 | | mode `"4/1"` | number 0 to … | mode '4/1' = 4/1: grid 4/1; value in beats |
 | | mode `"2/1"` | number 0 to … | mode '2/1' = 2/1: grid 2/1; value in beats |

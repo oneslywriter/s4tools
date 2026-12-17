@@ -115,13 +115,23 @@
     if (n.current) parts.push(`${n.current} installed`);
     if (n.changed) parts.push(`${n.changed} with an update`);
     if (n.missing) parts.push(`${n.missing} not installed`);
-    const good = drive.experimental && !n.changed && !n.missing;
+    const good = drive.experimental && !n.changed && !n.missing && !(drive.own || []).some(o => !o.current);
     s.classList.add(good ? 'ok' : 'warn');
     s.append(h('i', { class: 'dot' }),
       h('span', { class: 'pg-st-txt' },
         h('b', null, drive.experimental ? 'Experimental mode on' : 'Experimental mode off'),
         drive.experimental ? '' : ' (Install turns it on)', '. ', `On the drive: ${parts.join(', ')}.`,
+        drive.own && drive.own.length ? h('span', { class: 'pg-others', title: drive.own.map(o => o.id).join(', ') },
+          ` ${drive.own.length} reverb${drive.own.length === 1 ? '' : 's'} of your own` + ownNote(drive.own)) : null,
         drive.others.length ? h('span', { class: 'pg-others', title: drive.others.join(', ') }, ` And ${drive.others.length} other plugin${drive.others.length === 1 ? '' : 's'}.`) : null));
+  }
+
+  // the reverbs of your own whose compiled part isn't the pack's: what Install does for them
+  function ownNote(own) {
+    const old = own.filter(o => !o.current), n = old.length;
+    if (!n) return '.';
+    const none = old.every(o => o.missing);
+    return ` (${n} ${none ? 'without' : 'without the pack\'s latest'} compiled part: Install ${n === 1 ? 'gives it' : 'gives them'} the pack's).`;
   }
 
   function renderDone() {
@@ -130,6 +140,8 @@
     els.done.replaceChildren(
       h('span', { class: 'pg-done-t' },
         h('b', null, `${done.n} plugin${done.n === 1 ? ' is' : 's are'} on the S-4${done.experimental ? ', and experimental mode is on' : ''}.`),
+        done.refreshed && done.refreshed.length ? ` Your own reverb${done.refreshed.length === 1 ? '' : 's'} ${done.refreshed.join(', ')} got the pack's new compiled part.` : '',
+        done.failed && done.failed.length ? ` ${done.failed.join(', ')} couldn't be given it: make ${done.failed.length === 1 ? 'it' : 'them'} again.` : '',
         ' Now eject the S-4\'s drive, then switch the S-4 off and on again.'),
       h('span', { class: 'sp' }),
       h('button', { class: 'btn', title: 'Close', onclick: () => { done = null; renderDone(); } }, S4.icon('x')));
@@ -160,6 +172,12 @@
   async function readDrive(dir) {
     drive = await P.status(dir);
     checkedAt = Date.now();
+    // the reverbs of your own on it: remembered, so Live and Build know them (js/ownir.js)
+    if (S4.ownir) {
+      for (const o of drive.own || []) { const st = S4.ownir.parseSettings(o.settings); S4.ownir.remember(o.id, st.values, st.file); }
+      // a name s4tools remembers that holds another plugin now
+      for (const id of drive.others || []) if (S4.ownir.plugin(id)) S4.ownir.forget(id);
+    }
   }
 
   // When the view opens: the remembered drive, if this page may already read it (no prompt without a click).
@@ -201,7 +219,7 @@
     renderBar();
     try {
       const r = await P.install(dir, ids, (id, i, n) => { progress = `${i + 1} / ${n}`; renderBar(); });
-      done = { n: r.written.length, experimental: r.experimental || null };
+      done = { n: r.written.length, experimental: r.experimental || null, refreshed: r.refreshed || [], failed: r.failed || [] };
       try { await readDrive(dir); } catch (e) { drive = null; }
       S4.toast('Installed. Eject the S-4\'s drive, then restart the S-4');
     } catch (e) {
@@ -265,7 +283,7 @@
           h('span', { class: 'pg-gnote' }, g.note)),
         h('div', { class: 'pg-grid' }, list.map(p => card(p).el))));
     }
-    // a reverb from the user's own impulse response (a draft: js/ownir.js), after the groups, not one of them
+    // a reverb from the user's own impulse response (js/ownir.js), after the groups, not one of them
     if (S4.ownir && !els.own) els.groups.after(els.own = S4.ownir.section());
   }
 

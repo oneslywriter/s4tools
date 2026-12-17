@@ -3,7 +3,8 @@
 // experimental mode is on (device/user-plugins/README.md). In a project the slot's `selected` is its USER entry and
 // its `user` block holds the plugin's folder and each knob's value in the knob's own units (a stepped choice: its
 // position). The S-4 starts a knob with no stored value at its minimum, so s4tools stores every knob. The pack's
-// manifest (S4.pack) names a plugin's knobs, their ranges and units; a plugin it doesn't know keeps its block as it is.
+// manifest (S4.pack) names a plugin's knobs, their ranges and units, and so does S4.ownir for the reverbs of your own
+// that s4tools knows; a plugin neither knows keeps its block as it is.
 (function (S4) {
   const U = S4.user = {};
   // a slot's `selected` for USER (mod: a modulator slot)
@@ -27,12 +28,17 @@
     if (!path) return '';
     return S4.pack.idFromPath(path) || (String(path).match(/([^/]+?)(?:\.torsoplugin)?\/?$/i) || [])[1] || '';
   };
-  U.plugin = id => (id && S4.pack.get(id)) || null;
+  U.plugin = id => (id && (S4.pack.get(id) || (S4.ownir && S4.ownir.plugin(id)))) || null;
+  // the effect slots a reverb of your own can go in
+  const OWN_SLOTS = ['granular', 'filter', 'color', 'space'];
   U.name = id => (U.plugin(id) ? U.plugin(id).name : id || 'USER');
-  // the pack's plugins for a slot as menu items (value 'USER:<id>'); cur: the plugin there now, listed even when the
-  // pack doesn't have it
+  // the pack's plugins for a slot as menu items (value 'USER:<id>'), then the reverbs of your own s4tools knows in an
+  // effect slot; cur: the plugin there now, listed even when s4tools doesn't know it
   U.items = (slot, cur) => {
     const list = S4.pack.forSlot(isMod(slot) ? 'mod' : slot).map(p => ({ label: 'USER · ' + p.name, value: 'USER:' + p.id, checked: cur === p.id }));
+    if (S4.ownir && OWN_SLOTS.includes(slot)) {
+      for (const p of S4.ownir.list()) list.push({ label: 'USER · ' + p.name, value: 'USER:' + p.id, checked: cur === p.id, hint: 'your own reverb' });
+    }
     if (cur && !U.plugin(cur)) list.push({ label: 'USER · ' + cur, value: 'USER:' + cur, checked: true, hint: 'not in the pack' });
     return list;
   };
@@ -127,7 +133,7 @@
 
   // ---- the `user` block ----
   // a fresh block for a plugin: every knob and button at the plugin's default
-  U.block = id => (U.plugin(id) ? S4.pack.userBlock(id) : { plugin_path: S4.pack.path(id), array_data: [] });
+  U.block = id => (U.plugin(id) ? S4.pack.userBlock(id, null, U.plugin(id)) : { plugin_path: S4.pack.path(id), array_data: [] });
   U.value = (block, c) => {
     const x = block && block['param' + c.n];
     return x && typeof x.value === 'number' ? x.value : U.def(c);
@@ -192,7 +198,9 @@
     }
     const g = S4.s4p.peekGlobal(proj);
     for (let n = 1; n <= 4; n++) { mod(g['modulator' + n]); mod((g.mixer || {})['modulator' + n]); }
+    // pack: the pack's (an export can install them); own: reverbs of your own s4tools knows (they must be on the S-4
+    // already); other: plugins it doesn't know
     const all = [...ids];
-    return { pack: all.filter(id => U.plugin(id)), other: all.filter(id => !U.plugin(id)) };
+    return { pack: all.filter(id => S4.pack.get(id)), own: all.filter(id => !S4.pack.get(id) && U.plugin(id)), other: all.filter(id => !U.plugin(id)) };
   };
 })(window.S4);

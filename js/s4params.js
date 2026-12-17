@@ -196,6 +196,12 @@
   P.TEMPO = lin(20, 999);
   P.POLY_PITCH = lin(-12, 12);
   P.MIX_LEVEL = rexp(-100, 6, 3);
+  // MAIN (CC 61, channel 16) in dB: the mixer LEVEL's shape (k = 3) from -100 to 0 dB. Not in a project; the app keeps it as main_level in
+  // /data/settings.json, saved after each change: every CC 0-127 read there, the largest error 0.00001 dB (2026-12-16).
+  P.MAIN = rexp(-100, 0, 3);
+  // TAPE LENGTH (CC 49) in FREE: seconds, from 1/48 s to the 30 s a TAPE holds (calibration round 6, 24 points to 0.000002 s).
+  // On a grid it is whole steps, at most the 30 s: state.js and make_ccref.js.
+  P.TAPE_FREE_LENGTH = lin(1 / 48, 30);
 
   // value -> nearest CC, and the value that CC really gives (what the S-4 plays during the hardware preview)
   P.cc = (spec, v) => Math.round(S4.clamp(spec.curve.from(v), 0, 127));

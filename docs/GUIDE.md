@@ -79,7 +79,7 @@ Live shows the S-4 in three panes side by side: the tracks, the device you picke
 
 **What the knobs show.** On its own, the S-4 doesn't report its knobs, so Live shows what s4tools last sent. When you pick a scene, **Follow the project** (on by default) moves the knobs to that scene's values in the Build project, so open your S-4's project in Build first. The mixer and the macros belong to the whole project, not to a scene, so Live takes them once: on the first scene you pick after exporting or opening a project. After that they stay as you set them, as they do on the S-4. With [MIDI feedback](#midi-feedback) on the S-4, Live then asks the S-4 for its own values, and they replace the project's wherever it reads them; a knob turned on the S-4 shows up as you turn it. **Settings › Scenes and transport › Resend** goes the other way and sends every value to the S-4.
 
-**Units.** The knobs show values as the S-4 has them: dB, Hz, seconds, note lengths, semitones, percent. A knob starts at the exact value the project sets, or a fresh device's default. Once Live sends it a CC (you move it, reset it, or Resend), it shows what that CC sets on the S-4, on the measured curves. The two can differ by a hair: PAN starts at 0, but no CC gives exactly 0, so the middle CC reads +0.8. A **hollow pointer** means the knob shows the S-4's exact value; it fills in once Live has sent that knob a CC. Where a parameter has modes (a rate in FREE, a wet as a SEND, a speed in a scale), Live shows the mode the Build project sets; without a project, the S-4's default mode. DISC START and LENGTH show beats or seconds once the project's sample is known, and a share of the sample before. MAIN shows its CC, since an S-4 project doesn't store it.
+**Units.** The knobs show values as the S-4 has them: dB, Hz, seconds, note lengths, semitones, percent. A knob starts at the exact value the project sets, or a fresh device's default. Once Live sends it a CC (you move it, reset it, or Resend), it shows what that CC sets on the S-4, on the measured curves. The two can differ by a hair: PAN starts at 0, but no CC gives exactly 0, so the middle CC reads +0.8. A **hollow pointer** means the knob shows the S-4's exact value; it fills in once Live has sent that knob a CC. Where a parameter has modes (a rate in FREE, a wet as a SEND, a speed in a scale), Live shows the mode the Build project sets; without a project, the S-4's default mode. DISC START and LENGTH show beats or seconds once the project's sample is known, and a share of the sample before. MAIN shows dB, but never a project's value: an S-4 project doesn't store it, so until you move it Live doesn't know where the S-4's MAIN is.
 
 ### Knobs
 
@@ -312,9 +312,13 @@ Picked by hand, a plugin's knobs show their minimum on the S-4's screen, since t
 
 ### In Build and Live
 
-- **Build** offers the plugins as **USER** devices in each slot, with every knob set to a sensible value. Writing the project to the S-4 installs the plugins it uses, so it opens with the knobs as you set them. One exception: if every knob of a plugin is at its minimum, 0 or its starting value, the plugin can't tell the project from a fresh pick and plays its own starting values, so a Mix of 0 with every other knob untouched plays the default Mix ([known issues](https://github.com/oneslywriter/s4tools/blob/main/plugins/README.md#known-issues-and-limits)).
+- **Build** offers the plugins as **USER** devices in each slot, with every knob set to a sensible value. Writing the project to the S-4 installs the plugins it uses, so it opens with the knobs as you set them. One exception: if every knob of a plugin is at its minimum or 0, the plugin can't tell the project from a fresh pick and plays its own starting values (a Mix of 0 with the other knobs where Build sets them plays as stored) ([known issues](https://github.com/oneslywriter/s4tools/blob/main/plugins/README.md#known-issues-and-limits)).
 - In **SPACE**, s4tools sends only a plugin's first 10 knobs: knobs 11-16 would be on CC 120-125, which MIDI keeps for channel messages. Build still stores all 16.
 - **Live** shows a plugin's knobs by name and turns them over MIDI. With a controller, keys you haven't learned play the picked track (**Play notes on the S-4**), so you can play the synths from s4tools.
+
+### Your own reverb
+
+The last section of **Plugins** turns a reverb's impulse response of your own (a WAV, or any sound file the browser can open, up to 12 s) into a plugin like the pack's reverbs. Choose the file, give it a name, and set where its six knobs start: Mix, Pre, LoCut, HiCut, Width (for a stereo IR) and Level. **Listen** plays it on the drum demo in the browser; **Install** writes it to the S-4's drive in USB storage mode, and **Download** gives it as a zip. It runs the pack's reverb engine, and **Install all** keeps that up to date in it. Live and Build know the reverbs you made in that browser, and those **Check the S-4** finds; a project from Build expects them on the S-4 already.
 
 ### When a plugin doesn't work
 
@@ -335,7 +339,7 @@ Picked by hand, a plugin's knobs show their minimum on the S-4's screen, since t
 ### Turning them off and removing them
 
 - **Experimental mode off:** put the S-4 in USB storage mode, delete `__torso_experimental_mode__` from the top of the drive, eject it, and switch the S-4 off and on. USER, MODES and BLEND are gone then, and projects that use plugins play those slots dry until the file is back.
-- **Removing the plugins:** delete the `S4T_*.torsoplugin` folders from `PLUGINS` the same way. Installing changes nothing else on the S-4.
+- **Removing the plugins:** delete the `S4T_*.torsoplugin` folders from `PLUGINS` the same way. Installing changes nothing else on the S-4, but for the compiled part of a reverb you made in s4tools, which gets the pack's.
 
 **If the S-4 app won't start after installing:**
 

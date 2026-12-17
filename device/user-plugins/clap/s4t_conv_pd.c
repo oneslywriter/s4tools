@@ -14,7 +14,7 @@
  * The start: settings.txt in the plugin's folder gives every knob's starting value and the engine's settings. The
  * S-4 sends a project's stored knob values just after it makes the plugin, and every knob at its minimum (or 0) on
  * a fresh pick. So, as the pack's plugins do, the values of the 50 ms from the first one are held: if each is at its
- * minimum, 0 or its setting, they are dropped and settings.txt's values stay; otherwise they apply. The first IR is
+ * minimum or 0, they are dropped and settings.txt's values stay; otherwise they apply. The first IR is
  * built from settings.txt at once, and again if the project's values change it.
  *
  * Threads: the S-4 runs the patch on its track's audio thread (jack_trackN, SCHED_FIFO) and makes it on its GUI
@@ -233,9 +233,10 @@ static void px_knob(t_conv *x, t_floatarg fk, t_floatarg fv) {
     knob_apply(x, k, fv);
 }
 
-/* the start's values: dropped if each is at its minimum, 0 or its setting (a fresh pick, or a project that stored
- * nothing else), applied otherwise. They are the knobs' positions as the S-4 sent them: Reverse's setting is
- * compared as a position too (ON is position 0 in a patch made with argument 1). */
+/* the start's values: dropped if each is at its minimum or 0 (a fresh pick, a pick saved untouched and loaded
+ * again, or a swap: each sends every knob its minimum, or 0 where the range crosses 0, measured 2026-12-16), applied
+ * otherwise, so a project that stores knobs at settings.txt's values (as Build does) plays them. They are the knobs'
+ * positions as the S-4 sent them (Reverse's turned into on or off by knob_apply). */
 static void hold_end(t_conv *x) {
     __atomic_store_n(&x->holding, 0, __ATOMIC_SEQ_CST);
     struct timespec ts = {0, 5000000};
@@ -246,11 +247,8 @@ static void hold_end(t_conv *x) {
         if (!__atomic_load_n(&x->has[k], __ATOMIC_ACQUIRE))
             continue;
         const double v = x->held[k];
-        double d = conf_knob(&x->conf, k);
-        if (k == K_REVERSE && x->rev_inv)
-            d = 1 - d;
         n++;
-        if (!(fabs(v - KN[k].min) < 1e-4 || fabs(v) < 1e-4 || fabs(v - d) < 1e-4 * (1 + fabs(d))))
+        if (!(fabs(v - KN[k].min) < 1e-4 || fabs(v) < 1e-4))
             trivial = 0;
         /* Reverse as on or off (1 reversed), as the knob log has it, not as the knob's position */
         const double shown = k == K_REVERSE ? (double)((v >= 0.5) != x->rev_inv) : v;
@@ -259,8 +257,8 @@ static void hold_end(t_conv *x) {
     if (!n)
         flog(x, "no knob values in the first %.1f s: settings.txt's values", HOLD_MAX_S);
     else if (trivial)
-        flog(x, "the first %.0f ms gave each knob its minimum, 0 or its setting (a fresh pick): settings.txt's values "
-                "stay.%s", HOLD_S * 1000, seen);
+        flog(x, "the first %.0f ms gave each knob its minimum or 0 (a fresh pick): settings.txt's values stay.%s",
+             HOLD_S * 1000, seen);
     else {
         flog(x, "the project's knob values (applied):%s", seen);
         for (int k = 0; k < NK; k++)
