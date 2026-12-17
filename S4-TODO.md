@@ -45,22 +45,20 @@ The release items of 2026-12-06 are done (see Done, 2026-12-07). It went out on 
 Found by the release audit (2026-12-08), for the owner (the Ko-fi link is now in the app's Settings › About, so the SITE_SNIPPET secret isn't needed for it; the author name in the history stays, decided 2026-12-08):
 
 3. **The repository's About:** the description predates the plugin pack. Mention the 21 plugins, and add topics (torso-s4, pure-data, web-midi, sampler, plugins).
-4. **The two Torso bug reports** (To do 1): send them now that the pack is public, with the small projects that show each.
-5. **A tagged release** of the advertised build, with the pack zip attached, so a report can name a version.
-6. **Branch protection on main:** every push to main goes straight to the site, with no checks. Require a pull request to merge into main.
-7. **Private vulnerability reporting:** turn it on in the repository's security settings. SECURITY.md sends reports there first, and asks for a contact in an issue while it is off.
+4. **A tagged release** of the advertised build, with the pack zip attached, so a report can name a version.
+5. **Branch protection on main:** every push to main goes straight to the site, with no checks. Require a pull request to merge into main.
+6. **Private vulnerability reporting:** turn it on in the repository's security settings. SECURITY.md sends reports there first, and asks for a contact in an issue while it is off.
 
 From the privacy notice (2026-12-08), for the owner:
 
-8. **How long the host keeps the access logs:** check it in the hosting account, or ask the host, then put the period into [docs/privacy.html](docs/privacy.html) in place of "for as long as its settings say" (a TODO comment marks the place). The notice doesn't say what the host itself does with the logs (statistics, security filtering): add that too if the host says. It says only that you don't summarise or analyse them, and its only contact is GitHub issues, which are public, so a visitor can't ask privately what the logs hold about them; a private contact or the host's name would give them a way.
-9. **SITE_SNIPPET:** keep it to the Ko-fi link, or remove it (Settings › About has the link now). The notice says the snippet only places that link, which loads nothing until it is clicked, so a script that fetches or stores anything would make it untrue. If you remove it, take the Ko-fi section out of the notice too.
+7. **How long the host keeps the access logs:** check it in the hosting account, or ask the host, then put the period into [docs/privacy.html](docs/privacy.html) in place of "for as long as its settings say" (a TODO comment marks the place). The notice doesn't say what the host itself does with the logs (statistics, security filtering): add that too if the host says. It says only that you don't summarise or analyse them, and its only contact is GitHub issues, which are public, so a visitor can't ask privately what the logs hold about them; a private contact or the host's name would give them a way.
+8. **SITE_SNIPPET:** keep it to the Ko-fi link, or remove it (Settings › About has the link now). The notice says the snippet only places that link, which loads nothing until it is clicked, so a script that fetches or stores anything would make it untrue. If you remove it, take the Ko-fi section out of the notice too.
 
 ### To do
 
 0. **Your own reverb** (js/ownir.js, on the site since 2026-12-15): a sound file becomes a reverb plugin from the Plugins view. Checked: the selftest ("own reverb": the files, the patch, the WAV, the picture, settings.txt, Install into a folder in memory, the zip); two plugins made by it (1.5 s stereo, and 10 s mono reversed, which takes IRVAST's partitions) ran offline on the S-4 through pdtest with their knobs acting; one of them in the app: its page showed its picture and six knobs, its log built the IR from its WAV, and MIX and PRE turned on the panel reached it. Open:
    - Install on the real drive (like release item 1), and listening to one on the S-4.
    - Done 2026-12-16: Install all gives the reverbs of your own on the drive the pack's compiled part, and Check says when one has an older one (js/pack.js, by their metadata.json's creator); Live and Build know the ones made in that browser or found by Check (S4.ownir.plugin, through js/user.js): Live names their knobs, Build offers them in the effect slots, and an export names them as ones that must be on the S-4 already. The selftest checks each.
-1. **The two Torso bug reports:** CLAP knobs get 0, and a pick ignores the declared defaults ([device/user-plugins](device/user-plugins/README.md)). They are what is left of the release plan of 2026-12-06 (free, since selling plugins now would earn next to nothing; in stages, newest risk last), which the merge of the whole branch on 2026-12-07 overtook (see Done).
 
 ### Keep in mind
 
