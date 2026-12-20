@@ -52,7 +52,7 @@ On `/data` there is more. An OS update keeps these; deleting them is the undo.
 | What | Files | Remove |
 |---|---|---|
 | Experimental mode (s4tools' Plugins view writes it; on here since 2026-12-05) | `/data/__torso_experimental_mode__` | delete it, then restart the S-4. USER plugins, MODES and BLEND stop working |
-| The plugin pack and the test plugins | `/data/PLUGINS/S4T_*.torsoplugin/` | delete the folders |
+| The plugin pack (the test plugins were taken off on 2026-12-19) | `/data/PLUGINS/S4T_*.torsoplugin/` | delete the folders |
 | Test projects: the nine from [device/user-plugins](../device/user-plugins/README.md#test-plugins-and-projects) (copied 2026-12-05), S4T THRESH and THRESH4 ([device/thresh](../device/thresh/README.md)), S4T TIMING, and the S4T TEST, CAL and VERIFY projects from the earlier hardware tests ([S4-TODO.md](../S4-TODO.md), [VERIFY.md](../VERIFY.md)) | every `/data/PROJECTS/S4T *.s4project` | delete them |
 
 Which of the older test projects are still on the S-4 isn't recorded. S4T CAL4 and THRESH4 were, on 2026-12-06. Drum machine mode (`/data/__torso_drum_machine_mode__`) isn't listed: it was tried on 2026-12-07 and put back ([S4-TODO.md](../S4-TODO.md)).

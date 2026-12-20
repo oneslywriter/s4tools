@@ -314,7 +314,7 @@ Picked by hand, a plugin's knobs show their minimum on the S-4's screen, since t
 
 - **Build** offers the plugins as **USER** devices in each slot, with every knob set to a sensible value. Writing the project to the S-4 installs the plugins it uses, so it opens with the knobs as you set them. One exception: if every knob of a plugin is at its minimum or 0, the plugin can't tell the project from a fresh pick and plays its own starting values (a Mix of 0 with the other knobs where Build sets them plays as stored) ([known issues](https://github.com/oneslywriter/s4tools/blob/main/plugins/README.md#known-issues-and-limits)).
 - In **SPACE**, s4tools sends only a plugin's first 10 knobs: knobs 11-16 would be on CC 120-125, which MIDI keeps for channel messages. Build still stores all 16.
-- **Live** shows a plugin's knobs by name and turns them over MIDI. With a controller, keys you haven't learned play the picked track (**Play notes on the S-4**), so you can play the synths from s4tools.
+- **Live** shows a plugin's knobs by name and turns them over MIDI. With a controller, keys you haven't learned play the picked track (**Play notes on the S-4**), so you can play the synths from s4tools. Switching a plugin effect off in Live sets its Mix to 0, which passes the sound dry, though TAPE still delays it 8 ms and most effects still round off peaks above about -1 dBFS (CHORUS -2 dBFS).
 
 ### Your own reverb
 
@@ -324,15 +324,17 @@ The last section of **Plugins** turns a reverb's impulse response of your own (a
 
 **No USER in the menu, or the plugin isn't in the browser.** The experimental-mode file is missing, or the S-4 wasn't restarted after installing. Put the S-4 in storage mode and check **Plugins**, then switch the S-4 off and on.
 
-**A synth stays silent.** It plays only from MIDI notes on its track's channel (1–4 for tracks 1–4, unless the project sets others). If you've turned its Level, it jumped near 0 on the first turn: turn it up.
+**A synth stays silent.** It plays only from MIDI notes on its track's channel (1–4 for tracks 1–4, unless the project sets others). If you've turned its Level, it jumped near 0 on the first turn: turn it up. The filter can also silence it: FM goes quiet with Reso at 0, Env at 1 or Cutoff at 1, SYNTH with Reso at 0 and Cutoff high, and WAVE nearly so at Cutoff 1. The first turn of a knob jumps near its minimum, so one touch of FM's Reso does it: turn Reso up a little or Cutoff down.
 
 **A project's plugins pass the sound through dry** and their page is blank. Experimental mode is off. Install the pack again, or put the file back, and restart.
 
-**STEPS doesn't move anything.** Picked by hand, its knobs start at their minimum, Amount included. Turn Amount up and set its BPM, or add it in Build, which sets every knob.
+**STEPS doesn't move anything.** Its Amount is at 0: turn it up. Picked by hand, STEPS starts at Amount 1, but a project that stores some of its knobs may hold Amount at 0.
 
 **DELAY or STEPS is out of time.** No clock reaches a plugin on the S-4. Set its BPM knob to the project's tempo.
 
-**A plugin still sounds like the old version.** The S-4 keeps a loaded plugin until it restarts or the project is loaded again, and a convolution reverb's compiled part until it restarts.
+**A plugin still sounds like the old version.** The S-4 keeps a loaded plugin until it restarts or the project is loaded again, and a convolution reverb's compiled part until it restarts. The pack of 2026-12-19 changes that compiled part, so switch the S-4 off and on after installing it, and press **Install all** to give a reverb you made the new one.
+
+**A project saved with an older pack sounds louder or wetter.** Until 2026-12-19 several effects took 3-6 dB off the sound they got; now they keep its level. A project keeps the values it stored, and nothing converts them: at their starting values COMB, CLOUD, CHORUS and SHIFT play about 3-5.5 dB louder (CLOUD wetter too), VERB at Mix 0.3, where it used to start, about 3 dB louder, and DELAY at Mix 0.35 puts its first repeat as loud as the dry sound (0.2, where it starts now, gives the old balance). FM plays about 5 dB quieter at the same Level, and DRUM's hats much louder. Turn the knob or the track to match.
 
 **The S-4 clicks.** For about 20 seconds after it starts it does anyway. If it keeps clicking, take a plugin off the busiest track. The S-4's debug mode shows its load.
 

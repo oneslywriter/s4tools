@@ -19,6 +19,7 @@ signal, and --out keeps what comes out as a 16-bit WAV: sound from the plugin wi
 Exit code 1 on a Pd error or a non-finite output.
 """
 import argparse
+import array
 import ctypes as C
 import math
 import os
@@ -127,13 +128,18 @@ def read_wav(path):
             sys.exit(f'{path}: needs {SR} Hz, 16 or 24 bit')
         data = w.readframes(n)
     full = float(1 << (8 * width - 1))
-    vals = [int.from_bytes(data[i:i + width], 'little', signed=True) / full for i in range(0, len(data), width)]
-    return vals[0::ch], vals[min(1, ch - 1)::ch]
+    if width == 2:  # 4-byte arrays, not lists of Python floats: the S-4 has no memory to spare
+        ints = array.array('h', data)
+    else:
+        ints = array.array('i', (int.from_bytes(data[i:i + 3], 'little', signed=True) for i in range(0, len(data), 3)))
+    if sys.byteorder != 'little':
+        ints.byteswap()
+    return tuple(array.array('f', (v / full for v in ints[c::ch])) for c in (0, min(1, ch - 1)))
 
 
 def signal(kind, n, t0):
     if kind == 'wav':
-        l, r = (WAV_IN[c][t0:t0 + n] for c in (0, 1))
+        l, r = (list(WAV_IN[c][t0:t0 + n]) for c in (0, 1))
         return l + [0.0] * (n - len(l)), r + [0.0] * (n - len(r))
     if kind == 'silence':
         return [0.0] * n, [0.0] * n

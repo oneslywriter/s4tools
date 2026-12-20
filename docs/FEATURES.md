@@ -17,8 +17,9 @@ s4tools is a free browser app for the Torso S-4, a pack of plugins that run insi
 - Their own pictures on the S-4's screen, in one style (all but STEPS).
 - Playable from MIDI on the track's channel: the synths and drums; COMB and RING tune to the note, SHIFT follows it, FREEZE holds while a note is held.
 - Freeze and hold on the triangle button: VERB, CLOUD, FREEZE and DELAY.
-- Light on the S-4's CPU: about 1.5-4.5% of one core each, as voices, drum parts and grains compute only while they sound.
-- Their own starting values when picked by hand (all but STEPS), although the S-4 starts every knob at its minimum.
+- Light on the S-4's CPU, all but the convolution reverbs: about 1.5-4.5% of one core each, as voices, drum parts and grains compute only while they sound.
+- Effects that keep the level of the sound they get, within 1.5 dB at their starting values (measured on the S-4; the convolution reverbs add their tail, up to about 2 dB, and a full tremolo dips about 4 dB), and synths and drums that round off loud chords and hits instead of clipping.
+- Their own starting values when picked by hand, although the S-4 starts every knob at its minimum.
 - Installed in USB storage mode with no SSH: from s4tools, or by copying folders and one empty file.
 - Experimental mode also opens two hidden devices: MODES in FILTER and BLEND among the modulators.
 - For plugin makers: a write-up of the format as the S-4 reads it, and the kit that built the pack (a Pd patch builder, the pack's generator, and tools that test a plugin on the S-4).

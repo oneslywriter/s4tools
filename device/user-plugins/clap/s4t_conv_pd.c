@@ -14,13 +14,20 @@
  * The start: settings.txt in the plugin's folder gives every knob's starting value and the engine's settings. The
  * S-4 sends a project's stored knob values just after it makes the plugin, and every knob at its minimum (or 0) on
  * a fresh pick. So, as the pack's plugins do, the values of the 50 ms from the first one are held: if each is at its
- * minimum or 0, they are dropped and settings.txt's values stay; otherwise they apply. The first IR is
- * built from settings.txt at once, and again if the project's values change it.
+ * minimum or 0, they are dropped and settings.txt's values stay; otherwise they apply. The 50 ms are counted in
+ * the audio played (as the pack's [delay 50] counts them), and px_perform ends the hold, on the thread the knob values
+ * come on: on time, whatever the worker is doing. The first IR is built from settings.txt at once, and again if the
+ * project's values change it.
  *
  * Threads: the S-4 runs the patch on its track's audio thread (jack_trackN, SCHED_FIFO) and makes it on its GUI
- * thread. The audio thread only does arithmetic and swaps pointers; the worker (SCHED_OTHER, set explicitly)
- * builds IRs, frees replaced ones and writes the log, /tmp/<NAME>.log (log = on; up to LOG_MAX bytes from each
- * copy). With nothing to do the worker sleeps IDLE_S at a time, and a change of an IR knob wakes it at once.
+ * thread. The knob values come on the audio thread too, between its 64-sample ticks (Pd never runs px_knob and
+ * px_perform at once). The audio thread only does arithmetic and swaps pointers; the worker (SCHED_OTHER, set
+ * explicitly) builds IRs, frees replaced ones and writes the log, /tmp/<NAME>.log (log = on; up to LOG_MAX bytes
+ * from each copy). With nothing to do the worker sleeps IDLE_S at a time, and a change of an IR knob wakes it at
+ * once.
+ *
+ * The output has a soft limit (soft_limit): the dry at full level up to Mix 0.5 with the wet added, Level up to
+ * +12 dB, and a held note on a frequency where the IR rings over its average can all pass full scale.
  */
 #include "s4pd.h"
 #include "conv_engine.h"
@@ -46,8 +53,9 @@
 #define SETUP_FN(s) CAT3(s4t_, s, _tilde_setup)
 #define CLASSNAME "s4t_" STR(CONV_SLUG) "~"
 
-#define HOLD_S 0.05    /* the start's values are held this long from the first one */
-#define HOLD_MAX_S 1.5 /* with no value by then, there's nothing to hold */
+#define HOLD_S 0.05    /* the start's values are held for this much audio from the first one */
+#define HOLD_MAX_S 1.5 /* with no value in this much audio, there's nothing to hold */
+#define LIM_KNEE 0.9f  /* the output's soft limit is linear up to here (-0.9 dBFS) */
 #define SETTLE_S 0.1   /* an IR knob is rebuilt once it has been still this long */
 #define EVERY_S 0.35   /* or this long after it started moving, while it keeps moving */
 #define REPORTS 20
@@ -124,10 +132,14 @@ typedef struct {
     uint32_t gen;                 /* (atomic) bumped by each change of an IR knob */
     double changed_at;            /* (atomic) when, on the monotonic clock */
     int holding;                  /* (atomic) the start's values are being held */
-    double first_msg;             /* (atomic) when the first knob value came; 0: none yet */
+    /* the hold, on Pd's thread (px_knob, px_perform); the worker reads it for the log once hold_done is 1 */
+    int hold_seen;                /* the first knob value has come */
+    uint64_t hold_from;           /* frames played when it came */
+    uint64_t hold_len, hold_max;  /* HOLD_S and HOLD_MAX_S in frames */
+    int hold_done;                /* (atomic) 1: the hold has ended, the worker is to log it; 2: logged */
+    int hold_n, hold_trivial;     /* how many values were held; whether each was a minimum or 0 */
     double held[NK];
     int has[NK];
-    double t0;
     int rev_inv;                  /* the object's argument 1: Reverse's knob runs ON, OFF (its position 0 is ON) */
     /* the worker */
     pthread_t th;
@@ -219,15 +231,13 @@ static void px_knob(t_conv *x, t_floatarg fk, t_floatarg fv) {
         pthread_getname_np(pthread_self(), x->msg_thread, sizeof x->msg_thread);
         __atomic_store_n(&x->msg_seen, 1, __ATOMIC_RELEASE);
     }
-    if (__atomic_load_n(&x->holding, __ATOMIC_ACQUIRE)) {
-        double f0;
-        __atomic_load(&x->first_msg, &f0, __ATOMIC_RELAXED);
-        if (!f0) {
-            double t = mono_s();
-            __atomic_store(&x->first_msg, &t, __ATOMIC_RELAXED);
+    if (__atomic_load_n(&x->holding, __ATOMIC_RELAXED)) {
+        if (!x->hold_seen) {
+            x->hold_seen = 1;
+            x->hold_from = x->frames;
         }
         x->held[k] = fv;
-        __atomic_store_n(&x->has[k], 1, __ATOMIC_RELEASE);
+        x->has[k] = 1;
         return;
     }
     knob_apply(x, k, fv);
@@ -236,35 +246,48 @@ static void px_knob(t_conv *x, t_floatarg fk, t_floatarg fv) {
 /* the start's values: dropped if each is at its minimum or 0 (a fresh pick, a pick saved untouched and loaded
  * again, or a swap: each sends every knob its minimum, or 0 where the range crosses 0, measured 2026-12-16), applied
  * otherwise, so a project that stores knobs at settings.txt's values (as Build does) plays them. They are the knobs'
- * positions as the S-4 sent them (Reverse's turned into on or off by knob_apply). */
+ * positions as the S-4 sent them (Reverse's turned into on or off by knob_apply).
+ * px_perform calls it once HOLD_S of audio has played since the first value (HOLD_MAX_S with none), on the thread the
+ * knob values come on, so it neither sleeps, locks, allocates nor writes the log (the worker logs it: hold_log).
+ * Until 2026-12-19 the worker ended the hold, between IR builds: a knob turned while it built the first IR (IRVAST:
+ * 0.3 s) was held with a fresh pick's minimums, and then all of them applied as a project's values (HiCut 1 kHz,
+ * Decay 0.1 s, Width 0...; pdtest's minimums also Level -24 dB). */
 static void hold_end(t_conv *x) {
-    __atomic_store_n(&x->holding, 0, __ATOMIC_SEQ_CST);
-    struct timespec ts = {0, 5000000};
-    nanosleep(&ts, NULL); /* a message that saw "holding" just before has written its value by now */
     int n = 0, trivial = 1;
+    for (int k = 0; k < NK; k++)
+        if (x->has[k]) {
+            n++;
+            if (!(fabs(x->held[k] - KN[k].min) < 1e-4 || fabs(x->held[k]) < 1e-4))
+                trivial = 0;
+        }
+    __atomic_store_n(&x->holding, 0, __ATOMIC_RELEASE);
+    if (n && !trivial)
+        for (int k = 0; k < NK; k++)
+            if (x->has[k])
+                knob_apply(x, k, x->held[k]);
+    x->hold_n = n;
+    x->hold_trivial = trivial;
+    __atomic_store_n(&x->hold_done, 1, __ATOMIC_RELEASE);
+}
+
+/* the worker's log line for the hold's end */
+static void hold_log(t_conv *x) {
     char seen[600] = "";
     for (int k = 0; k < NK; k++) {
-        if (!__atomic_load_n(&x->has[k], __ATOMIC_ACQUIRE))
+        if (!x->has[k])
             continue;
         const double v = x->held[k];
-        n++;
-        if (!(fabs(v - KN[k].min) < 1e-4 || fabs(v) < 1e-4))
-            trivial = 0;
         /* Reverse as on or off (1 reversed), as the knob log has it, not as the knob's position */
         const double shown = k == K_REVERSE ? (double)((v >= 0.5) != x->rev_inv) : v;
         snprintf(seen + strlen(seen), sizeof seen - strlen(seen), " %s %.4g", KN[k].label, shown);
     }
-    if (!n)
+    if (!x->hold_n)
         flog(x, "no knob values in the first %.1f s: settings.txt's values", HOLD_MAX_S);
-    else if (trivial)
+    else if (x->hold_trivial)
         flog(x, "the first %.0f ms gave each knob its minimum or 0 (a fresh pick): settings.txt's values stay.%s",
              HOLD_S * 1000, seen);
-    else {
+    else
         flog(x, "the project's knob values (applied):%s", seen);
-        for (int k = 0; k < NK; k++)
-            if (x->has[k])
-                knob_apply(x, k, x->held[k]);
-    }
 }
 
 /* ---- the worker: builds IRs, frees replaced ones, writes the log ---- */
@@ -279,12 +302,9 @@ static void *worker(void *arg) {
     for (int k = 0; k < NK; k++)
         x->logged[k] = conf_knob(&x->conf, k);
     while (!__atomic_load_n(&x->stop, __ATOMIC_ACQUIRE)) {
-        if (__atomic_load_n(&x->holding, __ATOMIC_ACQUIRE)) {
-            double f0;
-            __atomic_load(&x->first_msg, &f0, __ATOMIC_RELAXED);
-            double t = mono_s();
-            if ((f0 && t - f0 >= HOLD_S) || t - x->t0 >= HOLD_MAX_S)
-                hold_end(x);
+        if (__atomic_load_n(&x->hold_done, __ATOMIC_ACQUIRE) == 1) {
+            hold_log(x);
+            __atomic_store_n(&x->hold_done, 2, __ATOMIC_RELEASE);
         }
         cv_built_t *old = cfx_take_old(&x->fx);
         if (old) {
@@ -300,7 +320,7 @@ static void *worker(void *arg) {
             flog(x, "knob values arrive on thread %s", x->msg_thread);
             __atomic_store_n(&x->msg_seen, 3, __ATOMIC_RELEASE);
         }
-        if (!__atomic_load_n(&x->holding, __ATOMIC_ACQUIRE) && mono_s() - last_knoblog >= 0.5) {
+        if (__atomic_load_n(&x->hold_done, __ATOMIC_ACQUIRE) == 2 && mono_s() - last_knoblog >= 0.5) {
             char moved[400] = "";
             for (int k = 0; k < NK; k++) {
                 double v;
@@ -366,7 +386,8 @@ static void *worker(void *arg) {
         }
         /* sleep: briefly while the first IR is due or anything is under way, else until IDLE_S or a knob */
         double s = first ? 0.002 : IDLE_S;
-        if (!first && (__atomic_load_n(&x->holding, __ATOMIC_ACQUIRE) || cfx_busy(&x->fx) ||
+        if (!first && (__atomic_load_n(&x->holding, __ATOMIC_ACQUIRE) ||
+                       __atomic_load_n(&x->hold_done, __ATOMIC_ACQUIRE) == 1 || cfx_busy(&x->fx) ||
                        __atomic_load_n(&x->gen, __ATOMIC_ACQUIRE) != built ||
                        __atomic_load_n(&x->first, __ATOMIC_ACQUIRE) == 1 ||
                        __atomic_load_n(&x->msg_seen, __ATOMIC_ACQUIRE) == 1 || since))
@@ -403,6 +424,17 @@ static inline uint64_t ftz_on(void) { return 0; }
 static inline void ftz_off(uint64_t old) { (void)old; }
 #endif
 
+/* Linear up to LIM_KNEE, then bending smoothly (slope 1 at the knee) toward full scale, which it never reaches:
+ * 1.0 comes out at 0.95, 2.0 (+6 dBFS) at 0.99. */
+static inline float soft_limit(float y) {
+    const float a = fabsf(y);
+    if (!(a > LIM_KNEE))
+        return y;
+    const float t = (a - LIM_KNEE) * (1.0f / (1.0f - LIM_KNEE));
+    const float r = LIM_KNEE + (1.0f - LIM_KNEE) * t / (1.0f + t);
+    return y < 0 ? -r : r;
+}
+
 static void apply_dirty(t_conv *x) {
     const uint32_t d = __atomic_exchange_n(&x->dirty, 0, __ATOMIC_ACQUIRE);
     for (int k = 0; d && k < NK; k++)
@@ -432,9 +464,16 @@ static t_int *px_perform(t_int *w) {
         clock_gettime(CLOCK_MONOTONIC, &ts);
         t0 = ts.tv_sec * 1e6 + ts.tv_nsec * 1e-3, c0 = cpu_us();
     }
+    if (__atomic_load_n(&x->holding, __ATOMIC_RELAXED) &&
+        (x->hold_seen ? x->frames - x->hold_from >= x->hold_len : x->frames >= x->hold_max))
+        hold_end(x);
     const uint64_t fpcr = ftz_on();
     apply_dirty(x);
     cfx_process(&x->fx, il, ir, ol, orr, n);
+    for (int i = 0; i < n; i++) {
+        ol[i] = soft_limit(ol[i]);
+        orr[i] = soft_limit(orr[i]);
+    }
     ftz_off(fpcr);
     if (timed) {
         clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -545,8 +584,9 @@ static void *px_new(t_floatarg rev_inv) {
         x->inst[k] = x->want[k] = conf_knob(&x->conf, k);
     }
     x->next_rep = (uint64_t)(x->sr * 10);
+    x->hold_len = (uint64_t)(HOLD_S * x->sr);
+    x->hold_max = (uint64_t)(HOLD_MAX_S * x->sr);
     x->holding = 1;
-    x->t0 = mono_s();
 
     x->wake_ok = !sem_init(&x->wake, 0, 0);
     pthread_attr_t at;

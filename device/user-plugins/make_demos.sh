@@ -15,7 +15,7 @@ q $T $P/S4T_DRUM.torsoplugin --input silence --seconds 8 --out drums.wav \
   --note 36@0+0.1 --note 36@1.0+0.1 --note 36@1.25+0.1 --note 38@0.5+0.1 --note 38@1.5+0.1 \
   --note 42@0+0.05 --note 42@0.25+0.05 --note 42@0.5+0.05 --note 42@0.75+0.05 --note 42@1.0+0.05 --note 42@1.25+0.05 --note 42@1.5+0.05 --note 46@1.75+0.2 \
   --loop 2
-# the same at Level 0.55, 3 dB down, for IRROOM: its early reflections land on the hits, and on drums.wav they clip
+# the same at Level 0.55, 3 dB down, for IRROOM: its early reflections land on the hits and pile up on them
 q $T $P/S4T_DRUM.torsoplugin --input silence --seconds 8 --out drums_q.wav --set Level=0.55 \
   --note 36@0+0.1 --note 36@1.0+0.1 --note 36@1.25+0.1 --note 38@0.5+0.1 --note 38@1.5+0.1 \
   --note 42@0+0.05 --note 42@0.25+0.05 --note 42@0.5+0.05 --note 42@0.75+0.05 --note 42@1.0+0.05 --note 42@1.25+0.05 --note 42@1.5+0.05 --note 46@1.75+0.2 \
@@ -48,14 +48,14 @@ fx() {   # NAME INPUT.wav "WET SETTINGS..." [extra pdtest arguments]
 q $T $P/S4T_TREMOLO.torsoplugin --in-wav synth.wav --seconds 8.5 --out tremolo.wav --set Depth=0@0.1 --set Depth=1@4 --set Rate=6@4
 fx CRUSH drums.wav "Mix=1 Bits=5 Down=6 Drive=6"
 # COMB rings on the chords, its note played from MIDI with the bass
-fx COMB synth.wav "Mix=0.8 Feedback=0.95 Damp=0.15" --note 48@4+1.9 --note 43@6+1.9
+fx COMB synth.wav "Mix=0.5 Feedback=0.95 Damp=0.15" --note 48@4+1.9 --note 43@6+1.9
 fx FREEZE drums.wav "Mix=1 Length=125" --action Freeze=1@5 --action Freeze=0@7
 fx TAPE synth.wav "Mix=1 Wow=0.7 Flutter=0.5 Drive=0.6 Tone=0.4"
 fx RING fm.wav "Mix=0.8 Note=50"
 fx CHORUS synth.wav "Mix=0.6 Rate=0.8 Depth=0.8"
 fx SHIFT fm.wav "Mix=0.6 Pitch=12 Feedback=0.6 Window=80"
-fx VERB fm.wav "Mix=0.45 Size=0.85 Damp=0.4"
-fx DELAY fm.wav "Mix=0.45 Div=3 Feedback=0.6 Ping=1"
+fx VERB fm.wav "Mix=0.7 Size=0.85 Damp=0.4"
+fx DELAY fm.wav "Mix=0.3 Div=3 Feedback=0.6 Ping=1"
 fx CLOUD synth.wav "Mix=0.8 Density=25 Size=180 Spray=0.5 Pitch=12 Width=1"
 # the convolution reverbs: a patch around a compiled external that builds its IR on a thread of its own, so they run
 # in real time (--realtime) as in the app. Mix is set at 0.1 s, after the start hold (as for the effects above), to
