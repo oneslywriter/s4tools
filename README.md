@@ -88,11 +88,9 @@ python tools/s4doctor.py "D:/PROJECTS" --move-to "C:/s4-moved"
 - [device/panel-shim](device/panel-shim/README.md) drives the S-4 app from the computer: it presses buttons, turns knobs, reads the LEDs and the text on the screen, loads projects and plugins by name, and records the screen as screenshots or video.
 - [device/backup](device/backup/s4-backup.sh) copies the S-4's whole eMMC to the computer and checks it. The copy holds your Wi-Fi password, Torso's update key and the S-4's SSH host keys: keep it private.
 
-[docs/S4-IDEAS.md](docs/S4-IDEAS.md) and [docs/S4-INTEGRATION.md](docs/S4-INTEGRATION.md) collect ideas for what could come next.
-
 ## Measurements
 
-Units, modes, defaults and the export format were measured on an S-4: test projects with known material, recorded over its ten USB channels and analysed, plus readings from its screen. [VERIFY.md](VERIFY.md) lists the results and `tools/` holds the scripts (`tools/devserver.py` is a local server that also accepts their uploads). [S4-TODO.md](S4-TODO.md) tracks what is still open.
+Units, modes, defaults and the export format were measured on an S-4: test projects with known material, recorded over its ten USB channels and analysed, plus readings from its screen. [VERIFY.md](VERIFY.md) lists the results and `tools/` holds the scripts (`tools/devserver.py` is a local server that also accepts their uploads).
 
 ## Running your own copy
 

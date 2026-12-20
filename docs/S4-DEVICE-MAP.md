@@ -352,7 +352,7 @@ On this unit: 31 projects (2.2 GB), 1.2 GB of samples, 344 WAV files. Folders a 
 {"version":"v4","data":{"display_brightness":10,"midi_settings":{"cc_control_enabled":true,"sync_in_enabled":true,"sync_out_enabled":true,"start_stop_enabled":true,"program_change_enabled":true},"debug_mode":false,"main_level":0,"theme":0,"led_backlight":true}}
 ```
 
-`main_level` lives here, not in the project, which is why MAIN can't be read from a project.json (S4-TODO.md).
+`main_level` lives here, not in the project, which is why MAIN can't be read from a project.json.
 
 `/factory/samples` ("01_FACTORY"): `01_MELODIC`, `02_HARMONIC`, `03_RHYTHMIC`, `04_NOTES & PADS`, `05_SHORTS`, `06_EFFECTS`, `07_FIELD RECORDINGS`, `08_TOOLBOX`, owned by uid 501 and with macOS `._*` files, so they were packed on a Mac.
 

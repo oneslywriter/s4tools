@@ -269,11 +269,11 @@ S4T IRHALL and IRROOM with their log on (it records every value of the first 50 
 - **Saved untouched, the app restarted, the project loaded:** the same. The save stored every knob as 0 (Decay 0 too), and the load brought each up to its minimum. Without a save, a restart keeps nothing: the app opens no project at start.
 - **A swap** (CLEAR + triangle, another plugin): the same, although IRROOM's MIX and DECAY had been turned before. The slot does not pass its values on.
 
-No pick gave a knob its declared default, so the pack's gate no longer drops stored values at their default (S4-TODO, Done, 2026-12-16): offline (pdtest), S4T VERB with Mix 0 and the rest at their defaults now plays dry (its tail at -180 dBFS against -55.6 before), and a fresh pick still keeps its own Mix.
+No pick gave a knob its declared default, so the pack's gate no longer drops stored values at their default (2026-12-16): offline (pdtest), S4T VERB with Mix 0 and the rest at their defaults now plays dry (its tail at -180 dBFS against -55.6 before), and a fresh pick still keeps its own Mix.
 
 ## Plugin levels (2026-12-19)
 
-Listening to the pack, the owner heard COMB and other effects as far too quiet, as if without their low end. `device/user-plugins/levelcheck.py` ran every plugin of the pack offline on the S-4, one at a time, through the app's own libpd (`pdtest.py` there; nothing plays aloud), before and after that day's changes ([S4-TODO.md](S4-TODO.md), Done, 2026-12-19). The effects got 2 s of music (a kick and a bass line under a chord and hats, -15.7 dBFS RMS) and then 2.5 s of pink noise (-20.1 dBFS RMS), peaking at -3.1 dBFS: once from a fresh pick (every knob at its minimum, so each keeps its own starting values), and once with Mix turned to 1 at 0.1 s. Out against in, music / noise, in dB:
+Listening to the pack, the owner heard COMB and other effects as far too quiet, as if without their low end. `device/user-plugins/levelcheck.py` ran every plugin of the pack offline on the S-4, one at a time, through the app's own libpd (`pdtest.py` there; nothing plays aloud), before and after that day's changes (2026-12-19). The effects got 2 s of music (a kick and a bass line under a chord and hats, -15.7 dBFS RMS) and then 2.5 s of pink noise (-20.1 dBFS RMS), peaking at -3.1 dBFS: once from a fresh pick (every knob at its minimum, so each keeps its own starting values), and once with Mix turned to 1 at 0.1 s. Out against in, music / noise, in dB:
 
 | Effect | Starting values, before → after | Mix 1, before → after |
 |---|---|---|
@@ -306,9 +306,9 @@ The synths played a velocity-100 C3, then C3 G3 C4 E4, then C2: the RMS of the n
 
 ## Not verified on the S-4
 
-The sanity check (VERIFY to VERIFY6, 2026-10-16 to 2026-10-20) left nothing open. These are still unchecked on the hardware; [S4-TODO.md](S4-TODO.md#open) tracks them:
+The sanity check (VERIFY to VERIFY6, 2026-10-16 to 2026-10-20) left nothing open. These are still unchecked on the hardware:
 
 - **Threshold REC on the S-4 from a real sound at its input** (the takes above were played into a track inside JACK).
 - **MIDI feedback and threshold REC armed from s4tools** (built 2026-12-08 as MIDI feedback 1.1.0; 1.3.0 since 2026-12-20, with the audio routing of 1.2.0 taken out): the hello and states in Settings, the snapshot after a scene or project load, and an arm, a take and each way a run ends. Only run on a computer so far. The setup is in [docs/threshold.html](docs/threshold.html).
 
-Left unchecked on purpose (decided 2026-12-20, so not tracked): Play on the S-4 by ear (only tested silently); the USB channel order on macOS and Linux (s4tools now uses the Windows order everywhere, as [Torso's USB audio table](https://docs.torsoelectronics.com/s4/miscellaneous/usb-audio-interface) gives it for all three, and Play on's menu offers the other); Install and Check from the Plugins view onto the real drive (only against a folder in memory), which would also be the first install of a `.pd_linux`; why ghost clips happen; the convolution reverbs by ear; and whether the app's fresh MIDI access revives a dead MIDI port. Projects on a USB stick stay a test in [docs/S4-IDEAS.md](docs/S4-IDEAS.md#tests-that-need-hands-on-the-s-4). The plugins' new levels (2026-12-19) are the owner's next listening, outside the list.
+Also unchecked on the hardware: Play on the S-4 by ear (only tested silently); the USB channel order on macOS and Linux (s4tools now uses the Windows order everywhere, as [Torso's USB audio table](https://docs.torsoelectronics.com/s4/miscellaneous/usb-audio-interface) gives it for all three, and Play on's menu offers the other); Install and Check from the Plugins view onto the real drive (only against a folder in memory), which would also be the first install of a `.pd_linux`; why ghost clips happen; the convolution reverbs by ear; whether the app's fresh MIDI access revives a dead MIDI port; projects on a USB stick ([device/stick-projects](device/stick-projects/README.md#running-the-test)); and the plugins' new levels (2026-12-19) by ear.
