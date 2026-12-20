@@ -53,9 +53,9 @@ On `/data` there is more. An OS update keeps these; deleting them is the undo.
 |---|---|---|
 | Experimental mode (s4tools' Plugins view writes it; on here since 2026-12-05) | `/data/__torso_experimental_mode__` | delete it, then restart the S-4. USER plugins, MODES and BLEND stop working |
 | The plugin pack (the test plugins were taken off on 2026-12-19) | `/data/PLUGINS/S4T_*.torsoplugin/` | delete the folders |
-| Test projects: the nine from [device/user-plugins](../device/user-plugins/README.md#test-plugins-and-projects) (copied 2026-12-05), S4T THRESH and THRESH4 ([device/thresh](../device/thresh/README.md)), S4T TIMING, and the S4T TEST, CAL and VERIFY projects from the earlier hardware tests ([S4-TODO.md](../S4-TODO.md), [VERIFY.md](../VERIFY.md)) | every `/data/PROJECTS/S4T *.s4project` | delete them |
+| Test projects: the nine from [device/user-plugins](../device/user-plugins/README.md#test-plugins-and-projects) (copied 2026-12-05), S4T THRESH and THRESH4 ([device/thresh](../device/thresh/README.md)), S4T TIMING, and the S4T TEST, CAL and VERIFY projects from the earlier hardware tests ([VERIFY.md](../VERIFY.md)) | every `/data/PROJECTS/S4T *.s4project` | delete them |
 
-Which of the older test projects are still on the S-4 isn't recorded. S4T CAL4 and THRESH4 were, on 2026-12-06. Drum machine mode (`/data/__torso_drum_machine_mode__`) isn't listed: it was tried on 2026-12-07 and put back ([S4-TODO.md](../S4-TODO.md)).
+Which of the older test projects are still on the S-4 isn't recorded. S4T CAL4 and THRESH4 were, on 2026-12-06. Drum machine mode (`/data/__torso_drum_machine_mode__`) isn't listed: it was tried on 2026-12-07 and put back.
 
 The panel shim lives in `/tmp` and leaves nothing behind. The stick test makes one empty folder in `/data/PROJECTS` (`STICKTEST.s4project` by default) and mounts the stick's copy on it. `stick-test.sh down` unmounts it and removes the folder only if it is empty: if the app wrote files into it on the S-4's own drive, `down` says so and leaves them. After a restart without `down`, the empty folder stays until `down` is run or it is deleted. On this unit `down` ran on 2026-12-05 and left nothing.
 
