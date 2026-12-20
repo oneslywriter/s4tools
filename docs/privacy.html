@@ -43,7 +43,7 @@
     body { margin: 0; background: var(--bg); color: var(--ink2); font: 16px/1.65 var(--sans); -webkit-font-smoothing: antialiased; }
     header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 16px;
       background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-    header a { color: var(--ink); text-decoration: none; white-space: nowrap; overflow-wrap: normal; } /* the published site adds a Ko-fi link here too */
+    header a { color: var(--ink); text-decoration: none; white-space: nowrap; overflow-wrap: normal; }
     .mark { display: inline-flex; align-items: center; gap: 10px; font: 300 19px var(--mono); letter-spacing: .02em; }
     .mark .box { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 3px; background: var(--ink); }
     .mark svg { height: 19px; fill: none; stroke: var(--bg); stroke-width: 1.7; stroke-linejoin: round; overflow: visible; }
@@ -86,7 +86,7 @@
       .short { padding: 16px 18px 16px 36px; }
       dl.rows dt small { display: inline; margin-left: 8px; }
     }
-    /* room for the mark, the Ko-fi link and Open s4tools on one line */
+    /* room for the mark and Open s4tools on one line */
     @media (max-width: 420px) { .mark .pg { display: none; } }
     @media (max-width: 360px) { .mark .nm { display: none; } }
   </style>
@@ -152,10 +152,8 @@
       <p>Like any web server, the one serving slywriter.net receives each request's IP address and time, the file asked for, your browser and operating system, your language preferences and the referrer (the page that led to it). The pages add nothing: no cookie, no identifier, nothing you made. The file asked for is the whole address up to any <code>#</code>, so tags that an ad adds to a link (after a <code>?</code>) reach the server too. The site has no ad or tracking script, so an ad network doesn't see what you do here.</p>
       <ul>
         <li>The app asks for <code>version.json</code> when it opens, every 5 minutes while its tab is visible and when you return to it, to check for updates. So these requests show roughly how long it stayed open.</li>
-        <li>Some requests show what you use: the Plugins view (each card's picture loads as it comes into view), a plugin demo, download or install, an Export to the S-4 with plugins, a stretch in Build, the guide or the ghost-clips page.</li>
+        <li>Some requests show what you use: the Plugins view (each card's picture loads as it comes into view), a plugin demo, download or install, an Export to the S-4 with plugins, a stretch in Build, the guide, the ghost-clips page or the threshold REC page.</li>
       </ul>
-      <!-- TODO (owner): check how long the host keeps the access logs, then put the period here in place of
-           "for as long as its settings say" (S4-TODO.md, release item 7). -->
       <p>The web host keeps these requests in its access logs for as long as its settings say. s4tools' owner doesn't summarise or analyse the logs.</p>
     </section>
 
@@ -165,13 +163,8 @@
     </section>
 
     <section>
-      <h2>The Ko-fi link</h2>
-      <p>The published site adds a Ko-fi link to each page's header with a small script. It isn't on GitHub, but you can read it in the page's source. It only places the link: it stores nothing, and the link loads nothing until clicked.</p>
-    </section>
-
-    <section>
       <h2>Changes</h2>
-      <p>Written on <time datetime="2026-12-08">2026-12-08</time>. Changes show on this page and in the <a href="https://github.com/oneslywriter/s4tools/commits/main/docs/privacy.html" target="_blank" rel="noopener">repository's history</a>.</p>
+      <p>Written on <time datetime="2026-12-08">2026-12-08</time>. Changed on <time datetime="2026-12-20">2026-12-20</time>: the site no longer adds a Ko-fi link to each page's header with a script of its own (Settings › About in the app links to Ko-fi). Changes show on this page and in the <a href="https://github.com/oneslywriter/s4tools/commits/main/docs/privacy.html" target="_blank" rel="noopener">repository's history</a>.</p>
     </section>
 
     <footer>

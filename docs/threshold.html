@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Threshold REC on the Torso S-4 itself: setting it up (s4tools)</title>
+  <meta name="description" content="Threshold REC inside the Torso S-4: install s4-thresh and MIDI feedback as Launcher packages, then arm it from s4tools' recorder so a track's take keeps the whole sound. Untested on the S-4.">
+  <link rel="canonical" href="https://slywriter.net/s4tools/docs/threshold.html">
+  <!-- what a shared link shows -->
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="s4tools">
+  <meta property="og:title" content="Threshold REC on the Torso S-4 itself: setting it up (s4tools)">
+  <meta property="og:description" content="Threshold REC inside the Torso S-4: install s4-thresh and MIDI feedback as Launcher packages, then arm it from s4tools' recorder so a track's take keeps the whole sound. Untested on the S-4.">
+  <meta property="og:url" content="https://slywriter.net/s4tools/docs/threshold.html">
+  <meta property="og:image" content="https://slywriter.net/s4tools/docs/img/card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="s4tools. Free browser tools and 21 plugins for the Torso S-4. Six plugin cards with the pictures they draw on the S-4's screen: S4T SYNTH, FM, DRUM, TAPE, RING and VERB.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 18 18%22%3E%3Crect x=%221%22 y=%221%22 width=%227%22 height=%227%22 rx=%222%22 fill=%22%23e4572e%22/%3E%3Crect x=%2210%22 y=%221%22 width=%227%22 height=%227%22 rx=%223.5%22 fill=%22%23c98a12%22/%3E%3Crect x=%221%22 y=%2210%22 width=%227%22 height=%227%22 rx=%223.5%22 fill=%22%2316907c%22/%3E%3Crect x=%2210%22 y=%2210%22 width=%227%22 height=%227%22 rx=%222%22 fill=%22%236a58c9%22/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../css/fonts.css">
+  <link rel="stylesheet" href="../css/themes.css">
+  <script>
+    // the app's theme (Settings > Theme), before anything is drawn; "system" follows the OS
+    (function () {
+      const apply = () => {
+        let t = 'system';
+        try { t = JSON.parse(localStorage.getItem('s4tools.theme') || '"system"'); } catch (e) { /* the default */ }
+        document.documentElement.dataset.theme = t === 'system' || !t ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : t;
+      };
+      apply();
+      matchMedia('(prefers-color-scheme: dark)').addEventListener('change', apply);
+      addEventListener('storage', e => { if (e.key === 's4tools.theme') apply(); });
+    })();
+  </script>
+  <style>
+    /* the colours are the app's (css/themes.css), as in guide.html */
+    :root { --sans: 'IBM Plex Sans', ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif; --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink2); font: 16px/1.65 var(--sans); -webkit-font-smoothing: antialiased; }
+    header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 16px;
+      background: var(--bg); border-bottom: 1px solid var(--rule); }
+    header a { color: var(--ink); text-decoration: none; }
+    .mark { display: inline-flex; align-items: center; gap: 9px; font-weight: 600; font-size: 18px; letter-spacing: -.01em; }
+    .mark svg { width: 20px; height: 20px; }
+    .mark span { color: var(--mute); font-weight: 500; }
+    header .sp { flex: 1; }
+    header .open { padding: 6px 14px; border: 1px solid var(--ink); border-radius: 6px; font-size: 14px; font-weight: 500; background: var(--ink); color: var(--bg); }
+    header .open:hover { opacity: .85; }
+    main { max-width: 760px; margin: 0 auto; padding: 28px 16px 96px; display: flex; flex-direction: column; gap: 34px; }
+    h1, h2 { color: var(--ink); text-wrap: balance; }
+    h1 { font-size: 34px; line-height: 1.15; letter-spacing: -.02em; margin: 12px 0 0; }
+    h2 { font-size: 23px; letter-spacing: -.01em; margin: 0 0 12px; padding-left: 12px; border-left: 4px solid var(--t1); scroll-margin-top: 72px; }
+    section:nth-of-type(2) h2 { border-color: var(--t2); }
+    section:nth-of-type(3) h2 { border-color: var(--t3); }
+    section:nth-of-type(4) h2 { border-color: var(--t4); }
+    section:nth-of-type(5) h2 { border-color: var(--t1); }
+    section:nth-of-type(6) h2 { border-color: var(--t2); }
+    section:nth-of-type(7) h2 { border-color: var(--t3); }
+    section:nth-of-type(8) h2 { border-color: var(--t4); }
+    .lede { margin: 12px 0 0; font-size: 18px; color: var(--ink); max-width: 64ch; }
+    p { margin: 10px 0; max-width: 68ch; }
+    a { color: var(--learn); }
+    strong { font-weight: 600; color: var(--ink); }
+    code, .file { font-family: var(--mono); font-size: .88em; }
+    code { padding: 1px 5px; border-radius: 4px; background: var(--card); border: 1px solid var(--rule); }
+    .file { color: var(--ink); font-weight: 500; }
+    main ul { margin: 10px 0; padding-left: 22px; max-width: 68ch; }
+    main ul li { margin: 6px 0; }
+    ol.steps { margin: 12px 0 0; padding: 0; list-style: none; counter-reset: step; display: flex; flex-direction: column; gap: 12px; }
+    ol.steps > li { counter-increment: step; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; }
+    ol.steps > li::before { content: counter(step); width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--rule); background: var(--card);
+      color: var(--mute); font: 600 13px/24px var(--mono); text-align: center; }
+    ol.steps > li > div { min-width: 0; padding-top: 1px; }
+    .cmd { display: flex; margin-top: 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--card); overflow: hidden; }
+    .cmd code { flex: 1; min-width: 0; padding: 9px 12px; border: 0; border-radius: 0; background: none; overflow-x: auto; white-space: pre; font-size: 13.5px; }
+    .cmd button { flex: none; border: 0; border-left: 1px solid var(--rule); background: transparent; color: var(--ink2); font: 500 13px var(--sans); padding: 0 12px; cursor: pointer; }
+    .cmd button:hover { color: var(--ink); }
+    a:focus-visible, button:focus-visible { outline: 2px solid var(--learn); outline-offset: 2px; }
+    .aside { margin-top: 16px; padding: 12px 16px; border-radius: 8px; background: var(--card); border: 1px solid var(--rule); }
+    .aside p { margin: 6px 0; }
+    .aside.warn { border-left: 4px solid var(--warn); }
+    h3 { color: var(--ink); font-size: 18px; margin: 26px 0 4px; }
+    footer { border-top: 1px solid var(--rule); padding-top: 14px; color: var(--mute); font-size: 14px; }
+    footer p { margin: 4px 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="mark" href="../" title="Open s4tools">
+      <svg viewBox="0 0 18 18" aria-hidden="true"><rect x="1" y="1" width="7" height="7" rx="2" fill="var(--t1)"/><rect x="10" y="1" width="7" height="7" rx="3.5" fill="var(--t2)"/><rect x="1" y="10" width="7" height="7" rx="3.5" fill="var(--t3)"/><rect x="10" y="10" width="7" height="7" rx="2" fill="var(--t4)"/></svg>
+      s4tools <span>setup</span>
+    </a>
+    <span class="sp"></span>
+    <a class="open" href="../">Open s4tools</a>
+  </header>
+  <main>
+    <div>
+      <h1>Threshold REC on the S-4 itself</h1>
+      <p class="lede">When s4tools' recorder hears a sound and starts a take on the Torso S-4, the take misses about the first 45 ms: the sound travels to the computer, and REC travels back. With two small tools installed on the S-4, it listens at its own inputs and presses REC itself, and in the tests a track's take kept the whole sound.</p>
+      <div class="aside warn">
+        <p><strong>Untested on the S-4.</strong> The program that listens and presses REC, s4-thresh, was tested on the S-4 on 2026-12-06, started by hand. Arming it from s4tools hasn't run on an S-4 yet: MIDI feedback 1.1.0 and later, which arms it, and s4-thresh's changes since that test have only run on a computer.</p>
+        <p><strong>Unofficial.</strong> Torso doesn't make or support these tools. They change the S-4's system, so use them at your own risk. Like the rest of s4tools, they come without warranty.</p>
+      </div>
+    </div>
+
+    <section>
+      <h2>How it works</h2>
+      <p>Two packages from s4tools' repository run on the S-4:</p>
+      <ul>
+        <li><strong>MIDI feedback</strong> (<span class="file">device/midi-bridge</span>) sits between the S-4 app and its MIDI ports. It takes the arm and stop from s4tools, and starts s4-thresh for one take.</li>
+        <li><strong>s4-thresh</strong> (<span class="file">device/thresh</span>) listens at the S-4's inputs and sends REC to the S-4 app as soon as the sound crosses the threshold.</li>
+      </ul>
+      <p>The S-4 app takes up to about 25 ms to act on REC, so takes started this way in the test still missed 3-26 ms. For a track, s4-thresh also holds the track's input back by 43 ms while armed (the pre-roll), so REC lands before the sound reaches the track. With it, all 14 test takes had the whole sound (2026-12-06, on TAPE tracks, with test hits played into the tracks inside the S-4 rather than through its inputs).</p>
+    </section>
+
+    <section>
+      <h2>What you need</h2>
+      <ul>
+        <li><strong>The Launcher on the S-4,</strong> a third-party loader that installs packages. <a href="https://github.com/desolationjones/s4launcher">Its project on GitHub</a> explains it and how to install it. s4tools doesn't support the Launcher or take responsibility for it.</li>
+        <li><strong>SSH access to the S-4 as root,</strong> from your computer. <code>ssh</code> and <code>scp</code> come with Windows 10 and 11, macOS and most Linux systems. In the commands below, <code>S4_IP</code> stands for the S-4's address on your network.</li>
+        <li><strong>Python 3</strong> on the computer, from <a href="https://www.python.org/downloads/">python.org</a> (on Windows, tick <strong>Add python.exe to PATH</strong> in the installer). It installs zig, which builds s4-thresh: there is no ready-made build yet.</li>
+        <li><strong>s4tools</strong> in Chrome or Edge, with the S-4 connected over USB.</li>
+      </ul>
+      <div class="aside">
+        <p><strong>On Wi-Fi,</strong> the S-4's stock root password is most likely the same on every S-4, so anyone on that network who knows it can log in as root. Join only networks you trust, and use a key: see <a href="https://github.com/oneslywriter/s4tools/blob/main/docs/S4-SAFETY.md#ssh-and-wi-fi">SSH and Wi-Fi</a>.</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Build s4-thresh</h2>
+      <ol class="steps">
+        <li><div>Get s4tools' repository: on <a href="https://github.com/oneslywriter/s4tools">its GitHub page</a> choose <strong>Code › Download ZIP</strong>, unzip it and open a terminal in its top folder, the one with <span class="file">device</span> and <span class="file">docs</span> in it. Or clone it with git:
+          <div class="cmd"><code id="c1">git clone https://github.com/oneslywriter/s4tools.git
+cd s4tools</code><button type="button" data-copy="c1">Copy</button></div></div></li>
+        <li><div>Install zig through Python. On a Mac or Linux, type <code>python3</code> for <code>python</code>, here and in the next step.
+          <div class="cmd"><code id="c2">python -m pip install ziglang</code><button type="button" data-copy="c2">Copy</button></div></div></li>
+        <li><div>Build s4-thresh for the S-4. It writes the program to <span class="file">device/thresh/s4-thresh</span>.
+          <div class="cmd"><code id="c3">python -m ziglang cc -target aarch64-linux-gnu.2.36 -O2 -std=c11 -D_GNU_SOURCE -Wall -Wextra -o device/thresh/s4-thresh device/thresh/s4thresh.c</code><button type="button" data-copy="c3">Copy</button></div></div></li>
+      </ol>
+      <p>With zig installed on its own, <code>zig cc</code> takes the same arguments in place of <code>python -m ziglang cc</code>.</p>
+    </section>
+
+    <section>
+      <h2 id="install">Install it on the S-4</h2>
+      <p>Both are library packages for the Launcher, installed from the computer over SSH. The Launcher hides libraries from its app list, so its INSTALL FROM USB screen probably won't offer them (not tried). Threshold REC needs MIDI feedback 1.1.0 or later; the repository has 1.3.0. Run the commands in the repository's top folder.</p>
+      <ol class="steps">
+        <li><div><strong>Save your project on the S-4.</strong> Installing or updating MIDI feedback restarts the S-4 app, and an unsaved project is lost.</div></li>
+        <li><div>Install MIDI feedback: copy its folder to the S-4, then run its install step. The S-4 app restarts. The same steps should update an older MIDI feedback in place (not yet tried on an S-4).
+          <div class="cmd"><code id="c4">scp -r device/midi-bridge root@S4_IP:/tmp/</code><button type="button" data-copy="c4">Copy</button></div>
+          <div class="cmd"><code id="c5">ssh root@S4_IP "sh /tmp/midi-bridge/install.sh"</code><button type="button" data-copy="c5">Copy</button></div></div></li>
+        <li><div>Install s4-thresh, with the program you built in its folder. Nothing restarts. The install stops if the program is missing or doesn't run on the S-4.
+          <div class="cmd"><code id="c6">scp -r device/thresh root@S4_IP:/tmp/</code><button type="button" data-copy="c6">Copy</button></div>
+          <div class="cmd"><code id="c7">ssh root@S4_IP "sh /tmp/thresh/install.sh"</code><button type="button" data-copy="c7">Copy</button></div></div></li>
+        <li><div>Once the S-4 app is back, open <strong>Settings › MIDI ports › MIDI feedback</strong> in s4tools and press <strong>Check</strong>. It should say that the S-4 answers with MIDI feedback, and that threshold REC on the S-4 is installed.</div></li>
+      </ol>
+      <p>The Launcher lists them under <strong>Options › Installed libraries</strong> as <strong>s4tools MIDI feedback</strong> and <strong>s4tools threshold REC</strong>, and they can be removed there.</p>
+      <p>MIDI feedback also does its main job from now on: knobs turned on the S-4 show up in Live, and it sends CCs out of the S-4's MIDI jacks, so a synth there that listens on channels 1-4 or 16 gets them too. <a href="guide.html#midi-feedback">The guide</a> says what it changes.</p>
+    </section>
+
+    <section>
+      <h2>Record with it</h2>
+      <ol class="steps">
+        <li><div>On the S-4, set TRACK RECORD (or MAIN RECORD) quantisation to <strong>NONE</strong>, or it waits for the beat.</div></li>
+        <li><div>In s4tools, open Live. In the recorder bar at the bottom, choose <strong>Threshold</strong>.</div></li>
+        <li><div>Press the <strong>→</strong> button and choose a track, <strong>T1</strong>-<strong>T4</strong>, or <strong>MAIN</strong>.</div></li>
+        <li><div>Press it again and choose <strong>Listen for sound › On the S-4, at its inputs</strong>. The button then reads <strong>→ T1 · S-4</strong>, or the target you chose.</div></li>
+        <li><div>Set the <strong>Threshold</strong> and <strong>Stops after</strong>: the seconds of quiet that end the take, up to 10, or 0 to stop it yourself.</div></li>
+        <li><div>Press <strong>Arm</strong>. It starts the S-4 if it is stopped. The bar says it is waiting for sound at the S-4's inputs.</div></li>
+        <li><div>Play into the S-4's inputs. When the sound crosses the threshold, the take starts and the button reads <strong>Stop take</strong>. Each arm gives one take: once it ends, press <strong>Arm</strong> again for the next.</div></li>
+      </ol>
+      <p><strong>Listen for sound</strong> appears in Threshold mode once the S-4 reports threshold REC installed. <strong>On the S-4, at its inputs</strong> stays greyed out while the target is <strong>PC</strong>.</p>
+    </section>
+
+    <section>
+      <h2>Settings and limits</h2>
+      <ul>
+        <li><strong>The threshold applies at the S-4's inputs,</strong> not to the main out the meter shows, so the same setting can trigger differently.</li>
+        <li><strong>MAIN has no pre-roll,</strong> since it records the mix, so a MAIN take can still miss the start. MAIN REC hasn't been tried on the S-4 yet, nor has a DISC track.</li>
+        <li><strong>While armed, the track hears its input 43 ms late.</strong> It gets it back when the run ends. Only the target track is changed.</li>
+        <li><strong>REC is a toggle, and s4-thresh can't see it.</strong> If a take stops on the S-4 (by hand, or an empty TAPE filling at 30 seconds), the next REC it sends starts a new take: stop that one on the S-4.</li>
+        <li><strong>Changes made while armed</strong> apply at the next arm.</li>
+        <li><strong>Nothing runs until you arm it.</strong> Any program on the computer that can send MIDI to the S-4 over USB can arm or stop it, as s4tools does. That lets it press REC and hold a track's input back while armed; it can't run code.</li>
+      </ul>
+      <h3>What ends a run</h3>
+      <ul>
+        <li>The take ends after Stops after's quiet, or you press <strong>Stop take</strong> (or <strong>Armed</strong>, to stop waiting).</li>
+        <li>You close the tab that armed it.</li>
+        <li>s4tools goes quiet for 90 seconds: it keeps the run alive every 5 seconds, so a crashed tab or a sleeping computer ends it.</li>
+        <li>The USB connection goes.</li>
+        <li>The S-4 app restarts.</li>
+        <li>The take reaches 10 minutes.</li>
+        <li>MIDI feedback stops on the S-4 (restarted, updated or removed).</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>If it doesn't work</h2>
+      <p>What <strong>Check</strong> says in <strong>Settings › MIDI ports › MIDI feedback</strong>:</p>
+      <ul>
+        <li><strong>No answer:</strong> MIDI feedback isn't running. See that it is listed in the Launcher, and that <span class="file">/persistent/s4-midi-bridge.off</span> isn't there.</li>
+        <li><strong>An older MIDI feedback:</strong> install the repository's version (step 2 of <a href="#install">Install it on the S-4</a>).</li>
+        <li><strong>Threshold REC is installed, but switched off:</strong> <span class="file">/persistent/s4-thresh.off</span> is there. Delete it and press <strong>Check</strong> again; no restart is needed.</li>
+        <li><strong>It answers with MIDI feedback but doesn't mention threshold REC:</strong> s4-thresh isn't installed, or doesn't run on the S-4. Install it again (step 3 of <a href="#install">Install it on the S-4</a>) and read what the install prints.</li>
+        <li><strong>The S-4's input isn't found:</strong> choose it under <strong>S-4 input</strong> on the same page.</li>
+      </ul>
+      <p><strong>An arm fails or a run stops with an error:</strong> s4tools says why, and MIDI feedback's log on the S-4, <span class="file">/tmp/s4-midi-bridge.log</span>, has the details. Its threshold REC lines:</p>
+      <div class="cmd"><code id="c8">ssh root@S4_IP "grep 'threshold REC' /tmp/s4-midi-bridge.log | tail -40"</code><button type="button" data-copy="c8">Copy</button></div>
+      <p><strong>A track hears no input after a run stopped badly:</strong> the log gives the <code>jack_connect</code> line that puts it back. Switching the S-4 off and on does too: save first.</p>
+      <p><strong>To stop a run by hand,</strong> stop it in s4tools. If that doesn't work, log in with <code>ssh root@S4_IP</code> and run this. Don't use <code>kill -9</code>: plain <code>kill</code> lets it put the track's input back and end its take.</p>
+      <div class="cmd"><code id="c9">kill $(pidof s4-thresh)</code><button type="button" data-copy="c9">Copy</button></div>
+      <p><strong>If the S-4 won't start properly,</strong> Torso's <a href="https://docs.torsoelectronics.com/s4/system-management/recovery-mode/">recovery mode</a> (hold <strong>CTRL</strong> at power-on) runs neither of them, and <a href="https://github.com/oneslywriter/s4tools/blob/main/docs/S4-SAFETY.md#getting-back-to-a-working-s-4">Getting back to a working S-4</a> says what to do next.</p>
+    </section>
+
+    <section>
+      <h2>Turn it off or remove it</h2>
+      <p><strong>Off without removing:</strong> create <span class="file">/persistent/s4-thresh.off</span>. MIDI feedback reads it at each arm, so no restart is needed, and at the next <strong>Check</strong> s4tools says it is switched off. Delete the file to switch it back on. Over SSH (in the Launcher's Terminal app, type just the part in quotes):</p>
+      <div class="cmd"><code id="c10">ssh root@S4_IP "touch /persistent/s4-thresh.off &amp;&amp; sync"</code><button type="button" data-copy="c10">Copy</button></div>
+      <p><span class="file">/persistent/s4-midi-bridge.off</span>, then a restart of the S-4, switches MIDI feedback off, and threshold REC with it.</p>
+      <p><strong>Remove</strong> either in the Launcher, under <strong>Options › Installed libraries</strong>: <strong>s4tools threshold REC</strong> or <strong>s4tools MIDI feedback</strong>. Or over SSH (<code>s4-midi-bridge</code> in place of <code>s4-thresh</code> for MIDI feedback):</p>
+      <div class="cmd"><code id="c11">ssh root@S4_IP "/opt/launcher/bin/launcher-pkg remove s4-thresh"</code><button type="button" data-copy="c11">Copy</button></div>
+      <ul>
+        <li>Removing threshold REC stops a run in progress first. Nothing restarts.</li>
+        <li>Removing MIDI feedback restarts the S-4 app, so save first. Threshold REC stops working with it.</li>
+        <li>An S-4 OS update removes both, along with the Launcher.</li>
+      </ul>
+      <p>More in the guide, under <a href="guide.html#threshold">Threshold</a> and <a href="guide.html#13-tools-that-run-on-the-s-4-advanced">Tools that run on the S-4</a>, and in the READMEs: <a href="https://github.com/oneslywriter/s4tools/blob/main/device/thresh/README.md">device/thresh</a> and <a href="https://github.com/oneslywriter/s4tools/blob/main/device/midi-bridge/README.md">device/midi-bridge</a>.</p>
+    </section>
+
+    <footer>
+      <p>Written on 2026-12-20 for MIDI feedback 1.3.0 and s4-thresh 1.0.0.</p>
+      <p>s4tools is free and open source under the MIT license. The source is on <a href="https://github.com/oneslywriter/s4tools">GitHub</a>. What s4tools keeps in this browser, and what the web server sees: the <a href="privacy.html">privacy notice</a>.</p>
+      <p>Part of <a href="../">s4tools</a>, an independent project, not affiliated with Torso Electronics.</p>
+    </footer>
+  </main>
+  <script>
+    document.querySelectorAll('button[data-copy]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const code = document.getElementById(btn.dataset.copy);
+        const say = t => { btn.textContent = t; setTimeout(() => { btn.textContent = 'Copy'; }, 1500); };
+        const select = () => { const r = document.createRange(); r.selectNodeContents(code); const s = getSelection(); s.removeAllRanges(); s.addRange(r); say('Selected'); };
+        try { navigator.clipboard.writeText(code.textContent).then(() => say('Copied'), select); } catch (e) { select(); }
+      });
+    });
+  </script>
+</body>
+</html>

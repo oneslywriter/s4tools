@@ -306,16 +306,9 @@ The synths played a velocity-100 C3, then C3 G3 C4 E4, then C2: the RMS of the n
 
 ## Not verified on the S-4
 
-The sanity check (VERIFY to VERIFY6, 2026-10-16 to 2026-10-20) left nothing open. These are still unchecked on the hardware; [S4-TODO.md](S4-TODO.md#open) tracks each one:
+The sanity check (VERIFY to VERIFY6, 2026-10-16 to 2026-10-20) left nothing open. These are still unchecked on the hardware; [S4-TODO.md](S4-TODO.md#open) tracks them:
 
-- **Play on, by ear:** the S-4's main out, and its tracks with all four in BYPASS. Only tested silently.
-- **The USB channel order on macOS and Linux:** there, Play on the S-4's tracks and the pre-click's click on the S-4 assume the main out on 1/2 and T1 on 3/4 … T4 on 9/10. Only Windows was measured: T1 on 1/2 … T4 on 7/8, the main out on 9/10, as in [Torso's USB audio table](https://docs.torsoelectronics.com/s4/miscellaneous/usb-audio-interface), which gives that order for Windows, macOS and Linux.
-- **Install on the real drive:** the Plugins view's Install and Check with the S-4 in USB storage mode, then a restart and a pick. The selftest covers them only against a folder in memory.
-- **Why ghost clips happen:** whether a save leaves a deleted clip's file behind and a load picks it up by its name.
-- **Projects on a USB stick,** and **threshold REC on the S-4 from a real sound at its input** (the takes above were played into a track inside JACK).
-- **MIDI feedback 1.1.0 and threshold REC armed from s4tools** (built 2026-12-08): the hello and states in Settings, the snapshot after a scene or project load, and an arm, a take and each way a run ends. Only run on a computer so far.
-- **Audio routing in MIDI feedback 1.2.0** (built 2026-12-09): applying a routing from Settings › Experimental, keeping it while the S-4 app reconnects and after a restart, the Launcher check, the off file and Factory. Only run on a computer so far, against a fake JACK.
-- **The convolution reverbs by ear** (S4T IR*, 2026-12-14): every knob was checked from the plugins' logs and a recording, but nobody has listened, IRSWELL's Reverse included; nor has the pack's first binary file (each reverb's `.pd_linux`) been installed onto the real drive from the Plugins view.
-- **The plugins' new levels by ear** (2026-12-19): measured offline through the app's own Pd ([above](#plugin-levels-2026-12-19)), but nobody has listened in the app. The whole pack is on the S-4: IRHALL's, IRPLATE's and IRVAST's compiled parts went on after an app restart on 2026-12-20, and all 72 files match the repo (md5).
-- **A dead MIDI port:** whether the app's fresh MIDI access, after an unanswered START / STOP, brings a dead port back.
+- **Threshold REC on the S-4 from a real sound at its input** (the takes above were played into a track inside JACK).
+- **MIDI feedback and threshold REC armed from s4tools** (built 2026-12-08 as MIDI feedback 1.1.0; 1.3.0 since 2026-12-20, with the audio routing of 1.2.0 taken out): the hello and states in Settings, the snapshot after a scene or project load, and an arm, a take and each way a run ends. Only run on a computer so far. The setup is in [docs/threshold.html](docs/threshold.html).
 
+Left unchecked on purpose (decided 2026-12-20, so not tracked): Play on the S-4 by ear (only tested silently); the USB channel order on macOS and Linux (s4tools now uses the Windows order everywhere, as [Torso's USB audio table](https://docs.torsoelectronics.com/s4/miscellaneous/usb-audio-interface) gives it for all three, and Play on's menu offers the other); Install and Check from the Plugins view onto the real drive (only against a folder in memory), which would also be the first install of a `.pd_linux`; why ghost clips happen; the convolution reverbs by ear; and whether the app's fresh MIDI access revives a dead MIDI port. Projects on a USB stick stay a test in [docs/S4-IDEAS.md](docs/S4-IDEAS.md#tests-that-need-hands-on-the-s-4). The plugins' new levels (2026-12-19) are the owner's next listening, outside the list.

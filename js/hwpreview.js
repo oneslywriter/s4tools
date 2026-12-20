@@ -10,7 +10,6 @@
 // straight to the master. While Live plays on it, the stream to the S-4 never stops: between sounds it carries
 // silence, and stopping fades out and keeps sending silence for a moment first. (With no stream the S-4 keeps
 // replaying the last 1024 samples it received, which is heard as a 47 Hz buzz on a track in BYPASS.)
-// Audio routing on the S-4 (js/routing.js, untested there) can move its USB inputs: starting then warns, nothing remaps.
 (function (S4) {
   const A = S4.audio;
   const HW = S4.hw = {
@@ -29,13 +28,15 @@
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   // First channel (0-based, as the browser numbers them) of each track's input pair, and of the pair that
-  // goes straight to the master. Measured on Windows: the S-4's own "1/2" (master) is the browser's last
-  // pair, so T1 is the browser's 1/2. The other order follows the S-4's own numbering.
+  // goes straight to the master. 'windows' is the order Torso's USB audio table gives for what the S-4 takes from
+  // the computer: T1 = 1/2 ... T4 = 7/8, master 9/10 (Torso's one table for Windows, macOS and Linux; measured on Windows).
+  // 'auto', the default, and any value not in ORDERS mean it on every OS. 's4' follows the S-4's own numbering
+  // (master on its "1/2"), for an S-4 whose USB channels were changed, for example with the Launcher's Audio Routing.
   HW.ORDERS = {
     windows: { label: 'T1 = 1/2 … T4 = 7/8, master 9/10', pairs: [0, 2, 4, 6], master: 8 },
     s4: { label: 'master 1/2, T1 = 3/4 … T4 = 9/10', pairs: [2, 4, 6, 8], master: 0 },
   };
-  HW.order = () => (HW.settings.order !== 'auto' ? HW.settings.order : /Windows/.test(navigator.userAgent) ? 'windows' : 's4');
+  HW.order = () => (Object.hasOwn(HW.ORDERS, HW.settings.order) ? HW.settings.order : 'windows');
   const map = () => HW.ORDERS[HW.order()] || HW.ORDERS.windows;
 
   // ---------- output device ----------
@@ -81,7 +82,6 @@
   // ---------- on the S-4 / off ----------
   HW.start = async function (mode = 'tracks') {
     if (HW.mode !== 'here') return;
-    if (S4.route && S4.route.inMoved()) S4.toast(`Audio routing on the S-4${S4.midi.ROUTE_UNTESTED ? ' (untested)' : ''} has moved some of its USB inputs, so Play on the S-4 may not land where it expects. Test shows where it lands.`, 'err');
     const opts = { latencyHint: 'interactive', sampleRate: 48000 };
     if (HW.settings.s4Id && HW.settings.s4Id !== 'default') opts.sinkId = HW.settings.s4Id;
     let ctx;
