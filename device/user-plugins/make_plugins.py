@@ -338,17 +338,42 @@ class FX:
         self.p.chain(sig, a, b)
         return b
 
-    def mix_out(self, c, dry_src, dry_outlet, wet, mix):
-        """dry * (1 - mix) + wet * mix into dac~ channel c. mix is an [unpack f f]."""
-        g = self.smooth(mix, c)
-        w, d, s = self.p.obj('*~'), self.p.obj('*~'), self.p.obj('+~')
-        self.p.connect(wet, 0, w, 0)
-        self.p.connect(g, 0, w, 1)
-        self.p.connect(dry_src, dry_outlet, d, 0)
-        self.p.connect(self.inverse(g), 0, d, 1)
-        self.p.connect(w, 0, s, 0)
-        self.p.connect(d, 0, s, 1)
-        self.p.connect(s, 0, self.dac, c)
+    MIX_LAWS = {  # (wet gain, dry gain) for a Mix of $f1, 0 to 1
+        'linear': None,  # wet * mix + dry * (1 - mix): for a wet sound that is the dry one changed (CRUSH, TAPE)
+        # the dry sound stays whole up to Mix 0.5 while the wet comes up to full, then the dry fades: for a wet
+        # sound added to the dry one (a reverb, a delay: VERB, DELAY), so Mix never makes the track quieter. The
+        # same law as the IR reverbs (cfx_set_mix in clap/conv_engine.h).
+        'dryfull': ('min(1, 2 * $f1)', 'min(1, 2 - 2 * $f1)'),
+        # equal power: sin and cos of Mix x 90 degrees, for a wet sound uncorrelated with the dry (CHORUS's
+        # voices, SHIFT's other pitch, CLOUD's grains). Not a ring modulator: its wet is the dry times the carrier,
+        # so their peaks add (ring() has a law of its own, as COMB and FREEZE do). The effects on 'dryfull' or
+        # 'power' write the mix out themselves with these expressions, to put a soft limit on the sum.
+        'power': ('sin($f1 * 1.570796)', 'cos($f1 * 1.570796)'),
+    }
+
+    def mix_out(self, c, dry_src, dry_outlet, wet, mix, law='linear'):
+        """dry and wet into dac~ channel c by Mix, with one of MIX_LAWS. mix is an [unpack f f]."""
+        p = self.p
+        if self.MIX_LAWS[law] is None:  # objects and wires in the same order as before the laws: the same patch
+            g = self.smooth(mix, c)
+            w, d, s = p.obj('*~'), p.obj('*~'), p.obj('+~')
+            p.connect(wet, 0, w, 0)
+            p.connect(g, 0, w, 1)
+            p.connect(dry_src, dry_outlet, d, 0)
+            p.connect(self.inverse(g), 0, d, 1)
+        else:
+            gw_e, gd_e = self.MIX_LAWS[law]
+            t = chainobj(p, mix, c, 't f f')
+            g = self.smooth(chainobj(p, t, 1, 'expr ' + gw_e.replace(',', ' \\,')), 0)
+            gd = self.smooth(chainobj(p, t, 0, 'expr ' + gd_e.replace(',', ' \\,')), 0)
+            w, d, s = p.obj('*~'), p.obj('*~'), p.obj('+~')
+            p.connect(wet, 0, w, 0)
+            p.connect(g, 0, w, 1)
+            p.connect(dry_src, dry_outlet, d, 0)
+            p.connect(gd, 0, d, 1)
+        p.connect(w, 0, s, 0)
+        p.connect(d, 0, s, 1)
+        p.connect(s, 0, self.dac, c)
 
     def finish(self):
         if self.params:
@@ -447,14 +472,16 @@ def tremolo():
         p.connect(zero, 0, ph, 1)
         pos = ph
         if c == 1:
-            off = p.obj('+~ 0')
+            off = p.obj('+~')
             p.connect(ph, 0, off, 0)
-            p.connect(phase, 0, off, 1)
+            p.connect(fx.smooth(phase, 0), 0, off, 1)
             pos = chainobj(p, off, 0, 'wrap~')
         cos = chainobj(p, pos, 0, 'cos~')
         sine = chainobj(p, cos, 0, '*~ -0.5', '+~ 0.5')
-        tri = chainobj(p, pos, 0, '*~ 2', '-~ 1', 'abs~')
-        sq = chainobj(p, cos, 0, '*~ -1000', 'clip~ -1 1', '*~ 0.5', '+~ 0.5')
+        # each shape is the cut, 0 (full volume) at phase 0 and on a note's restart, 1 half a cycle on
+        tri = chainobj(p, pos, 0, '-~ 0.5', 'abs~', '*~ -2', '+~ 1')
+        # edges 1% of a cycle (1.8 ms at 6 Hz): a steeper square clicks on every edge
+        sq = chainobj(p, cos, 0, '*~ -30', 'clip~ -1 1', '*~ 0.5', '+~ 0.5')
         gains = []
         for k, src in enumerate((sine, tri, sq)):
             g = p.obj('*~ 0')
@@ -466,9 +493,9 @@ def tremolo():
         p.connect(gains[1], 0, s1, 1)
         p.connect(s1, 0, s2, 0)
         p.connect(gains[2], 0, s2, 1)
-        dep = p.obj('*~ 0')
+        dep = p.obj('*~')
         p.connect(s2, 0, dep, 0)
-        p.connect(depth, c, dep, 1)
+        p.connect(fx.smooth(depth, c), 0, dep, 1)
         vca = p.obj('*~')
         p.connect(fx.adc, c, vca, 0)
         p.connect(fx.inverse(dep), 0, vca, 1)
@@ -489,20 +516,26 @@ def crush():
         dg = p.obj('*~ 0')
         p.connect(fx.adc, c, dg, 0)
         p.connect(chainobj(p, drive, c, '* 0.115129', 'exp'), 0, dg, 1)  # dB to gain
-        q, iq = p.obj('*~ 0'), p.obj('*~ 0')
-        tb = chainobj(p, bits, c, '- 1', 't f f')
-        p.connect(chainobj(p, tb, 0, '* 0.693147', 'exp'), 0, q, 1)  # 2^(bits-1) levels each side
-        p.connect(chainobj(p, tb, 1, '* -0.693147', 'exp'), 0, iq, 1)
-        half = chainobj(p, dg, 0, 'clip~ -1 1')
-        p.connect(half, 0, q, 0)
+        d = chainobj(p, dg, 0, 'clip~ -1 1')
+        # the step: 2^(1-bits) (2^(bits-1) levels each side), but never coarser than 1.5 times the sound's mean
+        # level (nor finer than 2^-10), so few bits crush a quiet sound instead of rounding all of it to silence.
+        # Not 2: a square's mean is its level, so at 2 it would sit on the rounding edge and drop out as it decays
+        step = chainobj(p, d, 0, 'abs~', 'lop~ 20', '*~ 1.5', 'clip~ 0.000977 1')
+        tb = chainobj(p, bits, c, '- 1', '* -0.693147', 'exp', 't f f')
+        p.connect(tb, 0, step, 2)
+        p.connect(chainobj(p, tb, 1, 'min 0.000977'), 0, step, 1)  # from 11 bits, just 2^(1-bits)
+        q, iq = p.obj('/~'), p.obj('*~')
+        p.connect(d, 0, q, 0)
+        p.connect(step, 0, q, 1)
         half = chainobj(p, q, 0, '+~ 0.5')
         wr, fl = p.obj('wrap~'), p.obj('-~')  # floor(x + 0.5) = (x + 0.5) - wrap(x + 0.5)
         p.connect(half, 0, wr, 0)
         p.connect(half, 0, fl, 0)
         p.connect(wr, 0, fl, 1)
         p.connect(fl, 0, iq, 0)
+        p.connect(step, 0, iq, 1)
         sh = p.obj('samphold~')
-        p.connect(iq, 0, sh, 0)
+        p.connect(chainobj(p, iq, 0, 'clip~ -1 1'), 0, sh, 0)  # a step under 2^(1-bits) can round past 1
         sw, div = p.obj('swap 47952'), p.obj('/')  # just under 48 kHz, so Down 1 still samples every sample
         p.connect(chainobj(p, down, c, 'max 1'), 0, sw, 0)
         p.connect(sw, 0, div, 0)
@@ -530,6 +563,20 @@ def comb():
     m = p.msg('$1 $1')
     p.connect(strip, 0, m, 0)
     p.connect(m, 0, p.obj('s ' + FX.inner('Note_values')), 0)
+
+    def knee(src, t):
+        """src as it is up to +-t, then t + (1 - t) e / (1 - t + |e|) for the e beyond: a soft limit, never past 1."""
+        lin, e, out = p.obj(f'clip~ -{t:g} {t:g}'), p.obj('-~'), p.obj('+~')
+        p.connect(src, 0, lin, 0)
+        p.connect(src, 0, e, 0)
+        p.connect(lin, 0, e, 1)
+        q = p.obj('/~')
+        p.connect(e, 0, q, 0)
+        p.connect(chainobj(p, e, 0, 'abs~', f'+~ {1 - t:g}'), 0, q, 1)
+        p.connect(lin, 0, out, 0)
+        p.connect(chainobj(p, q, 0, f'*~ {1 - t:g}'), 0, out, 1)
+        return out
+
     for c, line in ((0, '$0-combL'), (1, '$0-combR')):
         sw, div = p.obj('swap 1000'), p.obj('/')
         p.connect(chainobj(p, note, c, 'mtof', 'max 1'), 0, sw, 0)
@@ -540,18 +587,35 @@ def comb():
         lop = p.obj('lop~ 5000')
         p.connect(rd, 0, lop, 0)
         p.connect(chainobj(p, damp, c, '* -17800', '+ 18000'), 0, lop, 1)
-        fbg, wet = p.obj('*~ 0'), p.obj('*~ 0')
+        fbg, wet = p.obj('*~ 0'), p.obj('*~')
         p.connect(lop, 0, fbg, 0)
         p.connect(lop, 0, wet, 0)
         tf = chainobj(p, fb, c, 'clip 0 0.98', 't f f')
         p.connect(tf, 0, fbg, 1)
-        p.connect(chainobj(p, tf, 1, '* -1', '+ 1', '* 1.5'), 0, wet, 1)  # keeps the resonance near unity
         add = p.obj('+~')
         p.connect(fx.adc, c, add, 0)
         p.connect(fbg, 0, add, 1)
         p.connect(add, 0, p.obj(f'delwrite~ {line} 200'), 0)
-        safe = chainobj(p, wet, 0, 'clip~ -1 1')
-        fx.mix_out(c, fx.adc, c, safe, mix)
+        # The wet, 1.5 (1 - fb) z^-D / (1 - fb z^-D), rings at 1.5 on the note's harmonics but passes broadband sound
+        # at k = 1.5 sqrt((1 - fb) / (1 + fb)) (-9.3 dB at 0.9: a comb's mean power gain is 1 / (1 - fb^2)), so with
+        # a linear Mix the track was 6 dB down at Mix 0.5 and 10-15 dB at Mix 1. Dry and wet now get the same make-up
+        # c = 1 / sqrt((1 - Mix)^2 + (Mix k)^2): the old balance at every Mix, at the input's level, and at Mix 1 the
+        # comb normalised by power. Each gain is ramped as one value (dry c (1 - Mix), wet 1.5 (1 - fb) c), so a jump
+        # of Mix or Feedback can't swell the dry, or read the ringing loop at a new scale before c catches up.
+        n = '(1 - $f1) * (1 - $f1) + $f1 * $f1 * 2.25 * (1 - $f2) / (1 + $f2)'
+        gains = calc(p, [(mix, c), (tf, 1)], f'(1 - $f1) / sqrt({n})', f'1.5 * (1 - $f2) / sqrt({n})')
+        p.connect(fx.smooth(gains, 1), 0, wet, 1)
+        dry, wl, s = p.obj('*~'), p.obj('*~'), p.obj('+~')
+        p.connect(fx.adc, c, dry, 0)
+        p.connect(fx.smooth(gains, 0), 0, dry, 1)
+        # On its harmonics the comb now sits sqrt((1 + fb) / (1 - fb)) over that level (+12.8 dB at 0.9, +20 dB at
+        # 0.98), and in-key sound at a high Mix adds dry and wet in phase: a soft limit on the wet from 0.5, and one
+        # on the sum from 0.9. Below -0.9 dBFS the sum passes as it is, so Mix 0 is the dry sound.
+        p.connect(knee(wet, 0.5), 0, wl, 0)
+        p.connect(fx.smooth(mix, c), 0, wl, 1)
+        p.connect(wl, 0, s, 0)
+        p.connect(dry, 0, s, 1)
+        p.connect(knee(s, 0.9), 0, fx.dac, c)
     return fx.finish()
 
 
@@ -571,7 +635,10 @@ def freeze():
     p.connect(fm, 0, f, 0)
     nf = fx.inverse(f)
     for c, line in ((0, '$0-frzL'), (1, '$0-frzR')):
-        loop = chainobj(p, fx.smooth(length, c, 30), 0, f'delread4~ {line}')
+        # Length in whole samples (48 kHz): a held loop goes through delread4~ once a turn, and between samples its
+        # interpolation takes some highs each turn (251.3 ms: 4-12 kHz 4 dB down after 10 s, 12-20 kHz 50 dB)
+        whole = chainobj(p, length, c, 'expr floor($f1 * 48 + 0.5) / 48')
+        loop = chainobj(p, fx.smooth(whole, 0, 30), 0, f'delread4~ {line}')
         a, d, b, w = p.obj('*~'), p.obj('*~ 0'), p.obj('*~'), p.obj('+~')
         p.connect(fx.adc, c, a, 0)
         p.connect(nf, 0, a, 1)
@@ -582,12 +649,20 @@ def freeze():
         p.connect(a, 0, w, 0)
         p.connect(b, 0, w, 1)
         p.connect(w, 0, p.obj(f'delwrite~ {line} 1100'), 0)
-        g = p.obj('*~')  # what's heard of the loop: frozen x mix
+        # Mix while frozen: the loop at Mix^0.75, the input at (1 - Mix)^0.75, each 0.59 at Mix 0.5: between a
+        # crossfade (3 dB down at 0.5 when the loop and the input differ) and equal power (3 dB up when they match,
+        # as a Length in time with the music puts the loop's beats on the input's). Mix 1 and 0 are as before.
+        t = chainobj(p, mix, c, 't f f')
+        gw = fx.smooth(chainobj(p, t, 1, 'expr ' + 'pow(min(max($f1, 0), 1), 0.75)'.replace(',', ' \\,')), 0)
+        gd = fx.smooth(chainobj(p, t, 0, 'expr ' + '1 - pow(1 - min(max($f1, 0), 1), 0.75)'.replace(',', ' \\,')), 0)
+        g, gi = p.obj('*~'), p.obj('*~')  # frozen x the loop's gain; frozen x what the input gives up
         p.connect(f, 0, g, 0)
-        p.connect(fx.smooth(mix, c), 0, g, 1)
+        p.connect(gw, 0, g, 1)
+        p.connect(f, 0, gi, 0)
+        p.connect(gd, 0, gi, 1)
         o1, o2, s = p.obj('*~'), p.obj('*~'), p.obj('+~')
         p.connect(fx.adc, c, o1, 0)
-        p.connect(fx.inverse(g), 0, o1, 1)
+        p.connect(fx.inverse(gi), 0, o1, 1)
         p.connect(loop, 0, o2, 0)
         p.connect(g, 0, o2, 1)
         p.connect(o1, 0, s, 0)
@@ -634,7 +709,10 @@ def tape():
         hz = chainobj(p, tone, c, '* 3.258', 'exp', '* 700')
         p.connect(hz, 0, lop, 1)
         p.connect(hz, 0, lop2, 1)
-        fx.mix_out(c, fx.adc, c, lop2, mix)
+        # the dry from the same tape at the wet's 8 ms centre, so a Mix in between blends two copies only the wow
+        # and flutter apart; the plain input against the wet 8 ms late combed the low end (notches at 62.5 Hz,
+        # 187 Hz, ...: at Mix 0.5 the test music 6 dB down, a 55 Hz tone 11 dB). Mix 0 is 8 ms late too, as Mix 1 is.
+        fx.mix_out(c, p.obj(f'delread~ {line} 8'), 0, lop2, mix)
     return fx.finish()
 
 
@@ -652,10 +730,13 @@ def ring():
     m = p.msg('$1 $1')
     p.connect(strip, 0, m, 0)
     p.connect(m, 0, p.obj('s ' + FX.inner('Note_values')), 0)
+    # A sine carrier of peak 1 halves the power (-3 dB, measured; the square's keeps it). At a peak of 1.35 the
+    # sine loses 0.4 dB, and the sound peaks at most 1.35 times (+2.6 dB) the input: -0.5 dBFS from -3 dBFS.
+    sine_peak = 1.35
     t = p.obj('t f f')
     p.connect(shape, 0, t, 0)
     is_sq = chainobj(p, t, 0, '== 1')
-    is_sine = chainobj(p, t, 1, '== 0')
+    is_sine = chainobj(p, t, 1, '== 0', f'* {sine_peak}')
     for c in (0, 1):
         pitch = p.obj('+~')
         p.connect(fx.smooth(note, c, 10), 0, pitch, 0)
@@ -669,17 +750,34 @@ def ring():
         p.connect(is_sq, 0, gq, 1)
         p.connect(gs, 0, car, 0)
         p.connect(gq, 0, car, 1)
-        wet = p.obj('*~')
-        p.connect(fx.adc, c, wet, 0)
-        p.connect(car, 0, wet, 1)
-        fx.mix_out(c, fx.adc, c, wet, mix)
+        # Mix: in x (dry + wet x carrier), wet = Mix, dry = min(1, sine_peak (1 - Mix)). The wet is the dry times
+        # the carrier, so at the carrier's peaks the two add: the dry stays whole (to Mix 0.26) only while they
+        # can't peak above the wet alone, then falls. The level dips 2.3 dB at most on the way (Mix 2/3); the
+        # linear crossfade dipped 4.9 dB, and equal power would peak 4.5 dB over the input.
+        dry = expr(p, f'min(1, {sine_peak} * (1 - $f1))')
+        p.connect(mix, c, dry, 0)
+        wc, gain, out = p.obj('*~'), p.obj('+~'), p.obj('*~')
+        p.connect(car, 0, wc, 0)
+        p.connect(fx.smooth(mix, c), 0, wc, 1)
+        p.connect(wc, 0, gain, 0)
+        p.connect(fx.smooth(dry, 0), 0, gain, 1)
+        p.connect(fx.adc, c, out, 0)
+        p.connect(gain, 0, out, 1)
+        p.connect(soft_knee(p, out, 0.9), 0, fx.dac, c)  # up to 1.35 x the input: a soft limit from -0.9 dBFS
     return fx.finish()
 
 
 
 
 def chorus():
-    """Two delay voices per channel, swept by a slow sine, the right channel's sweep offset by Width."""
+    """Two delay voices per channel, swept by a slow sine, the right channel's sweep offset by Width. Below about
+    150 Hz the sound passes dry at every Mix (a one-pole split, hip~ 150 and its complement): the two voices' delays
+    always add up to 31 ms, so against the dry sound they made a notch at 32 Hz that the sweep never moved (-13 dB
+    at Mix 0.5 for B0-C1). Above it, each voice x 0.7, so the two carry the input's power, and Mix is equal-power
+    (FX.MIX_LAWS 'power'): the level holds from Mix 0 to 1 (2026-12-19: x 0.6 and a linear Mix put Mix 0.5 3.6 dB
+    under the input). Where the dry sound and both voices meet in phase (a held tone at the right pitch) they reach
+    1.7 times the input, so the sum goes through a soft limit: untouched up to 0.8, the excess e above it made
+    e / (1 + 5|e|), so it never passes 1."""
     fx = FX('S4T CHORUS: stereo chorus. 1 Rate, 2 Depth, 3 Width, 4 Mix.')
     p = fx.p
     rate = fx.param('Rate', 0.6, index=0, min=0.05, max=5, default=0.6, unit='Hz')
@@ -687,7 +785,8 @@ def chorus():
     width = fx.scalar('Width', 0.25, index=2, min=0, max=0.5, default=0.25)
     mix = fx.param('Mix', 0.5, index=3, min=0, max=1, default=0.5)
     for c, line in ((0, '$0-chL'), (1, '$0-chR')):
-        p.connect(fx.adc, c, p.obj(f'delwrite~ {line} 60'), 0)
+        hp = chainobj(p, fx.adc, c, 'hip~ 150')  # the part the chorus works on; the rest (input - hp) stays dry
+        p.connect(hp, 0, p.obj(f'delwrite~ {line} 60'), 0)
         ph = p.obj('phasor~')
         p.connect(rate, c, ph, 0)
         if c == 1:
@@ -696,7 +795,7 @@ def chorus():
             p.connect(width, 0, off, 1)
             ph = chainobj(p, off, 0, 'wrap~')
         amt = chainobj(p, fx.smooth(depth, c), 0, '*~ 5')  # up to 5 ms either way
-        wet = p.obj('*~ 0.6')
+        wet = p.obj('*~ 0.7')
         for base, shift in ((12, 0), (19, 0.5)):  # two voices, half a cycle apart
             pos = ph
             if shift:
@@ -705,7 +804,31 @@ def chorus():
             p.connect(chainobj(p, pos, 0, 'cos~'), 0, sweep, 0)
             p.connect(amt, 0, sweep, 1)
             p.connect(chainobj(p, sweep, 0, f'+~ {base}', f'delread4~ {line}'), 0, wet, 0)
-        fx.mix_out(c, fx.adc, c, wet, mix)
+        # FX.mix_out's 'power' law on the part above 150 Hz, built here so the sum can take the part below and
+        # pass the soft limit on its way to dac~
+        t = chainobj(p, mix, c, 't f f')
+        gw = fx.smooth(chainobj(p, t, 1, 'expr ' + FX.MIX_LAWS['power'][0]), 0)
+        gd = fx.smooth(chainobj(p, t, 0, 'expr ' + FX.MIX_LAWS['power'][1]), 0)
+        w, d, s, low, s2 = p.obj('*~'), p.obj('*~'), p.obj('+~'), p.obj('-~'), p.obj('+~')
+        p.connect(wet, 0, w, 0)
+        p.connect(gw, 0, w, 1)
+        p.connect(hp, 0, d, 0)
+        p.connect(gd, 0, d, 1)
+        p.connect(w, 0, s, 0)
+        p.connect(d, 0, s, 1)
+        p.connect(fx.adc, c, low, 0)
+        p.connect(hp, 0, low, 1)
+        p.connect(s, 0, s2, 0)
+        p.connect(low, 0, s2, 1)
+        # soft limit: k = clip(s2, -0.8, 0.8), e = s2 - k, out = k + e / (1 + 5|e|)
+        knee, e, q, out = chainobj(p, s2, 0, 'clip~ -0.8 0.8'), p.obj('-~'), p.obj('/~'), p.obj('+~')
+        p.connect(s2, 0, e, 0)
+        p.connect(knee, 0, e, 1)
+        p.connect(e, 0, q, 0)
+        p.connect(chainobj(p, e, 0, 'abs~', '*~ 5', '+~ 1'), 0, q, 1)
+        p.connect(knee, 0, out, 0)
+        p.connect(q, 0, out, 1)
+        p.connect(out, 0, fx.dac, c)
     return fx.finish()
 
 
@@ -719,25 +842,39 @@ FV_SPREAD = 23
 
 
 def verb():
-    """Freeverb's tuning in Pd, made lighter: the input summed to mono (x 0.015) through a pre-delay into eight
-    parallel combs, each with a one-pole low-pass in its feedback (the damping). The input is mono, so one bank of
-    combs serves both sides: left gets their sum, right the even ones minus the odd ones, which sounds as wide as a
-    second bank and costs nothing. Then four allpasses in series per side, the right ones 23 samples longer. Half
-    the work of two banks (2026-12-05: 4.9% of a core before, in LAB3). Size and Damp follow the left channel of
-    the S-4's modulation. Freeze (the triangle button) stops the input, sets the combs' feedback to 1 and opens
-    their low-pass, so the tail holds."""
+    """Freeverb's tuning in Pd, made lighter: the input summed to mono (x 0.011, scaled by Size: below) through a
+    pre-delay into eight parallel combs, each with a one-pole low-pass in its feedback (the damping). The input is
+    mono, so one bank of combs serves both sides: left gets their sum, right the even ones minus the odd ones,
+    which sounds as wide as a second bank and costs nothing. Then four allpasses in series per side, the right ones
+    23 samples longer. Half the work of two banks (2026-12-05: 4.9% of a core before, in LAB3). Size and Damp
+    follow the left channel of the S-4's modulation. Freeze (the triangle button) stops the input, sets the combs'
+    feedback to 1 and opens their low-pass, so the tail holds.
+
+    Levels (2026-12-19, from levelcheck.py's S-4 run and a model of this patch that matched it to the sample): at
+    Mix 1 the wet was 2.5 dB over the input (Freeverb's x 0.015), and 9-11 dB over it at Size 1, where it clipped;
+    the old crossfade took the dry down to 0.7 at Mix 0.3, so the start was 1.8 dB under the input. Now the input
+    goes in at 0.011 x sqrt((1 - fb^2) / (1 - 0.868^2)) (fb = 0.7 + 0.28 Size: the reverb's energy stays about the
+    same at every Size, while its length still follows Size), the wet at Mix 1 is about the input's level, and Mix
+    keeps the dry whole up to 0.5 ('dryfull', as the IR reverbs). Mix starts at 0.2: the reverb is then as loud as
+    Mix 0.3 made it before (2 x 0.2 x 0.011 against 0.3 x 0.015), now over the whole dry instead of a dry at 0.7
+    (3.3 dB lower against it). A soft limit on the wet (a cubic with a flat top at 0.95) catches a sustained tone
+    on a comb's resonance, which can come out 12 dB over the input at Size 0.6 and 18 dB at Size 1."""
     fx = FX('S4T VERB: Freeverb (public domain). 1 Size, 2 Damp, 3 Width, 4 Mix, 5 Pre-delay; triangle freezes.')
     p = fx.p
     size = fx.param('Size', 0.6, index=0, min=0, max=1, default=0.6)
     damp = fx.param('Damp', 0.5, index=1, min=0, max=1, default=0.5)
     width = fx.scalar('Width', 1, index=2, min=0, max=1, default=1)
-    mix = fx.param('Mix', 0.3, index=3, min=0, max=1, default=0.3)
+    mix = fx.param('Mix', 0.2, index=3, min=0, max=1, default=0.2)
     pre = fx.scalar('Pre', 10, index=4, min=0, max=100, default=10, unit='ms')
     frz = fx.action('Freeze', index=0, states=['OFF', 'ON'], default=0)
     fz = fx.smooth(frz, 0, 30)
-    mono = p.obj('*~ 0.015')
+    # the input's gain by Size: 0.011 at Size 0.6, times sqrt((1 - fb^2) / (1 - 0.868^2)), fb = 0.7 + 0.28 * Size
+    gin = expr(p, '0.011 * sqrt(max(1 - pow(0.7 + 0.28 * $f1, 2), 0) / 0.246576)')
+    p.connect(size, 0, gin, 0)
+    mono = p.obj('*~')
     p.connect(fx.adc, 0, mono, 0)
     p.connect(fx.adc, 1, mono, 0)
+    p.connect(fx.smooth(gin, 0, 50), 0, mono, 1)
     gate = p.obj('*~')
     p.connect(mono, 0, gate, 0)
     p.connect(fx.inverse(fz), 0, gate, 1)
@@ -797,7 +934,29 @@ def verb():
         p.connect(w2, 0, b, 1)
         p.connect(a, 0, s2, 0)
         p.connect(b, 0, s2, 1)
-        fx.mix_out(c, fx.adc, c, s2, mix)
+        # a soft limit: u - 0.16415 u^3, u the wet clipped to +-1.425, which tops out flat at 0.95 (-0.45 dBFS) and
+        # takes under 0.1 dB off the wet at its usual level (0.1-0.2)
+        u, u2, lim = p.obj('clip~ -1.425 1.425'), p.obj('*~'), p.obj('*~')
+        p.connect(s2, 0, u, 0)
+        p.connect(u, 0, u2, 0)
+        p.connect(u, 0, u2, 1)
+        p.connect(u, 0, lim, 0)
+        p.connect(chainobj(p, u2, 0, '*~ -0.16415', '+~ 1'), 0, lim, 1)
+        # Mix as FX.mix_out's 'dryfull' wires it, written out for a soft limit on the sum (soft_knee, as DELAY's): the
+        # dry stays whole up to Mix 0.5 and the wet adds to it, so a hot or held input can pass full scale there (a
+        # -3 dBFS pad at Mix 0.5: +2.2 dBFS). Below 0.9 (-0.9 dBFS) the sum passes as it is.
+        gw_e, gd_e = FX.MIX_LAWS['dryfull']
+        tm = chainobj(p, mix, c, 't f f')
+        gw = fx.smooth(chainobj(p, tm, 1, 'expr ' + gw_e.replace(',', ' \\,')), 0)
+        gd = fx.smooth(chainobj(p, tm, 0, 'expr ' + gd_e.replace(',', ' \\,')), 0)
+        wg, dg, sm = p.obj('*~'), p.obj('*~'), p.obj('+~')
+        p.connect(lim, 0, wg, 0)
+        p.connect(gw, 0, wg, 1)
+        p.connect(fx.adc, c, dg, 0)
+        p.connect(gd, 0, dg, 1)
+        p.connect(wg, 0, sm, 0)
+        p.connect(dg, 0, sm, 1)
+        p.connect(soft_knee(p, sm, 0.9), 0, fx.dac, c)
     return fx.finish()
 
 
@@ -810,7 +969,8 @@ def poly_synth(fx, k, voices, source, filt='vcf', gain=1):
     source(vo, freq, env, v) makes voice v's raw sound in vo.q from its frequency signal and envelope (vo.ctl and
     vo.sig bring the parent's values in). Knobs used from k: Cutoff, Reso, Env, Attack, Decay, Sustain, Release,
     Glide, Spread, Level, Octave, Velocity (all 0-1 except Octave), mapped inside to musical ranges because the
-    S-4 maps a knob straight from min to max. gain scales the output, for a source quieter than the others.
+    S-4 maps a knob straight from min to max. gain sets the source's output level (SYNTH_LEVELS). The output goes
+    through soft_knee() at SYNTH_KNEE, not a hard clip~, so a chord too loud for it rounds off instead of clipping.
     filt='bob' uses Pd's Moog-style bob~: warmer, but six voices of it took 38% of a core on the S-4 against 6.6%
     for vcf~ (pdtest.py, 2026-12-05)."""
     p = fx.p
@@ -926,8 +1086,55 @@ def poly_synth(fx, k, voices, source, filt='vcf', gain=1):
         q.connect(vca, 0, gr, 0)
         vo.out(gl, sides='L')
         vo.out(gr, sides='R')
-    p.connect(chainobj(p, out_l, 0, 'clip~ -1 1'), 0, fx.dac, 0)
-    p.connect(chainobj(p, out_r, 0, 'clip~ -1 1'), 0, fx.dac, 1)
+    p.connect(soft_knee(p, out_l, SYNTH_KNEE), 0, fx.dac, 0)
+    p.connect(soft_knee(p, out_r, SYNTH_KNEE), 0, fx.dac, 1)
+
+
+# The synths' output level and stage (2026-12-19: levelcheck.py on the S-4 with the old gains, and a model of these
+# patches that matched those WAVs sample for sample, for the new ones). A note's envelope peaks at 1/Sustain times
+# its sustain (SYNTH 6 dB, WAVE 4.4, FM 9.1), and four held voices already peak 15-21 dB over one held note's RMS,
+# so at the starting values a four-note chord's attack is the loudest thing a synth plays. The old gains were set
+# on held chords: that attack went 0.4-2.1 dB past full scale and the clip~ cut it. These put levelcheck's C3 G3 C4
+# E4 at velocity 100 at -1.5 dBFS (FM lower, to sit with the others) and one held C3 about -25 dBFS RMS (SYNTH
+# -25.2, WAVE -25.6, FM -24.0). From voices that have played, such a chord peaks about -3.5 dBFS (SYNTH now and then
+# past -1); on SYNTH or WAVE voices that haven't played since the plugin loaded, about -2, and one chord in ten
+# past -1 (their two oscillators start in step). That, velocity 127, six notes or a knob at its extreme can pass
+# -1.4 dBFS: the knee rounds it off and never reaches 1.
+SYNTH_LEVELS = {'SYNTH': 1.06, 'WAVE': 0.58, 'FM': 1.15}
+SYNTH_KNEE = 0.85
+
+
+def soft_knee(p, sig, t):
+    """sig unchanged up to +-t, then t + (1 - t) d / ((1 - t) + |d|) for the part d past it: smooth (no bend at t),
+    never reaching 1. Seven plain signal objects per side, in place of a clip~."""
+    c = chainobj(p, sig, 0, f'clip~ {-t:g} {t:g}')
+    d = p.obj('-~')
+    p.connect(sig, 0, d, 0)
+    p.connect(c, 0, d, 1)
+    den = chainobj(p, d, 0, 'abs~', f'+~ {1 - t:g}')
+    ratio, out = p.obj('/~'), p.obj('+~')
+    p.connect(d, 0, ratio, 0)
+    p.connect(den, 0, ratio, 1)
+    p.connect(c, 0, out, 0)
+    p.connect(chainobj(p, ratio, 0, f'*~ {1 - t:g}'), 0, out, 1)
+    return out
+
+
+def start_phases(q, v, phasors):
+    """Voice v's oscillators start at their own place in the cycle when the plugin loads, (v x 0.382 + 0.1) mod 1
+    times each phasor~'s frequency ratio to the note (so a voice's own waveform is the same, only shifted: a sub
+    keeps its place under the first oscillator), instead of every voice at 0, where a fresh plugin's first chord had
+    every voice's saw edge at once: levelcheck's chord 2-2.4 dB over these phases (a model matched to the S-4,
+    2026-12-19). A voice's two oscillators still start in step, as before, so Detune 0 stays one plain wave, and a
+    chord on voices that haven't played yet is still louder than one on voices that have (by about 2 dB). After
+    that the phases run on from note to note. Not FM: sines that start together are no louder than usual.
+    phasors: [(phasor~, ratio)]."""
+    lb = q.obj('loadbang')
+    phase = (v * 0.381966 + 0.1) % 1
+    for ph, ratio in phasors:
+        m = q.msg(f'{phase * ratio:.4f}')
+        q.connect(lb, 0, m, 0)
+        q.connect(m, 0, ph, 1)
 
 
 def knobs(fx, spec):
@@ -980,10 +1187,13 @@ DELAY_DIVS = [('1/2', 2), ('1/4', 1), ('3/16', 0.75), ('1/8', 0.5), ('1/8T', 1 /
 
 def delay():
     """A stereo tape-style delay with ping-pong. No clock reaches a plugin, so the time is BPM x a division: set
-    BPM to the project's tempo (s4tools can store it). In the loop: a low cut at 80 Hz, a Tone low-pass, Drive (a
+    BPM to the project's tempo (s4tools can store it). In the loop: a low cut at 50 Hz, a Tone low-pass, Drive (a
     soft saturation, crossfaded in) and Wobble, a slow wow on the time; a time change glides like tape. Ping
     crossfeeds the repeats: at 1 the input enters left and bounces left, right, left. The triangle button holds
-    the loop: input off, feedback 1."""
+    the loop: input off, feedback 1. Mix keeps the dry whole up to 0.5 (FX.MIX_LAWS 'dryfull'). The repeats on
+    their way out (not round the loop) get a pan law, x1.41 at Ping 1, where each sits on one side, so Ping moves
+    them without making them quieter. Dry plus repeats then pass a soft limit, straight up to 0.9 (-0.9 dBFS) and
+    never reaching 1, so no Mix setting hard-clips."""
     fx = FX('S4T DELAY: ping-pong tape delay. 1 BPM, 2 Div, 3 Feedback, 4 Ping, 5 Tone, 6 Drive, 7 Wobble, 8 Mix; '
             'triangle holds.')
     p = fx.p
@@ -994,7 +1204,8 @@ def delay():
     tone = fx.param('Tone', 0.6, index=4, min=0, max=1, default=0.6)
     drive = fx.param('Drive', 0.2, index=5, min=0, max=1, default=0.2)
     wob = fx.scalar('Wobble', 0.15, index=6, min=0, max=1, default=0.15)
-    mix = fx.param('Mix', 0.35, index=7, min=0, max=1, default=0.35)
+    # 0.2: with 'dryfull' and the pan law the first repeat sits 4.9 dB under the dry, as at 0.35 before (5.4 dB)
+    mix = fx.param('Mix', 0.2, index=7, min=0, max=1, default=0.2)
     hold = fx.action('Hold', index=0, states=['OFF', 'ON'], default=0)
 
     sel = chainobj(p, div, 0, 'sel ' + ' '.join(str(i) for i in range(len(DELAY_DIVS))))
@@ -1013,6 +1224,34 @@ def delay():
     pg = fx.smooth(ping, 0, 30)
     npg = fx.inverse(pg)
     wamt = chainobj(p, fx.smooth(wob, 0, 50), 0, '*~ 2.5')  # up to 2.5 ms of wow
+    pan = chainobj(p, pg, 0, '*~ 0.414214', '+~ 1')  # 1 + (sqrt 2 - 1) x Ping: a repeat on one side, 3 dB up
+
+    def mix_limit(c):
+        """Channel c into dac~: dry and repeats by FX.MIX_LAWS['dryfull'], wired as FX.mix_out wires it, the
+        repeats x pan, then a soft limit on the sum: straight up to 0.9, then 0.9 + e / (1 + e / 0.1) for the
+        excess e, so it never reaches 1 (the dry stays whole up to Mix 0.5 and the repeats add to it)."""
+        gw_e, gd_e = FX.MIX_LAWS['dryfull']
+        t = chainobj(p, mix, c, 't f f')
+        gw = fx.smooth(chainobj(p, t, 1, 'expr ' + gw_e.replace(',', ' \\,')), 0)
+        gd = fx.smooth(chainobj(p, t, 0, 'expr ' + gd_e.replace(',', ' \\,')), 0)
+        pw, w, d, s = p.obj('*~'), p.obj('*~'), p.obj('*~'), p.obj('+~')
+        p.connect(pan, 0, pw, 0)
+        p.connect(gw, 0, pw, 1)
+        p.connect(reads[c], 0, w, 0)
+        p.connect(pw, 0, w, 1)
+        p.connect(fx.adc, c, d, 0)
+        p.connect(gd, 0, d, 1)
+        p.connect(w, 0, s, 0)
+        p.connect(d, 0, s, 1)
+        cl, e = chainobj(p, s, 0, 'clip~ -0.9 0.9'), p.obj('-~')
+        p.connect(s, 0, e, 0)
+        p.connect(cl, 0, e, 1)
+        den, q, y = chainobj(p, e, 0, 'abs~', '*~ 10', '+~ 1'), p.obj('/~'), p.obj('+~')
+        p.connect(e, 0, q, 0)
+        p.connect(den, 0, q, 1)
+        p.connect(cl, 0, y, 0)
+        p.connect(q, 0, y, 1)
+        p.connect(y, 0, fx.dac, c)
 
     reads, outs = [], []
     for c, line, rate in ((0, '$0-dlL', 0.61), (1, '$0-dlR', 0.67)):
@@ -1027,7 +1266,7 @@ def delay():
         lp = p.obj('lop~')
         p.connect(rd, 0, lp, 0)
         p.connect(hz, 0, lp, 1)
-        hp = chainobj(p, lp, 0, 'hip~ 80')
+        hp = chainobj(p, lp, 0, 'hip~ 50')  # at 80 the first repeat lost 5.5 dB at 50 Hz, the kick and bass
         d = fx.smooth(drive, c, 30)
         g = chainobj(p, d, 0, '*~ 5', '+~ 1')
         sat = p.obj('/~')  # softclip / g: the same level for quiet repeats, squashed loud ones, so no gain in the loop
@@ -1089,7 +1328,7 @@ def delay():
         p.connect(ins, 0, wr, 0)
         p.connect(back, 0, wr, 1)
         p.connect(chainobj(p, wr, 0, 'clip~ -1.5 1.5'), 0, p.obj(f'delwrite~ {line} 3100'), 0)
-        fx.mix_out(c, fx.adc, c, reads[c], mix)
+        mix_limit(c)
     return fx.finish()
 
 
@@ -1105,7 +1344,16 @@ def cloud():
     voices replay pieces of it, each with a smooth (Hann) window, Size long, Density a second, from Position back
     in time with some Spray, at Pitch (± Wander, random per grain), placed across the stereo field by Width.
     Feedback sends the cloud back into the buffer. The triangle button freezes the buffer: recording stops and the
-    grains keep playing what's there. Each grain voice is a Voice: it computes only while its grain plays."""
+    grains keep playing what's there. Each grain voice is a Voice: it computes only while its grain plays.
+
+    Level: the cloud is about as loud as its input, and Mix is equal power (the grains are decorrelated from the
+    dry sound). The grain gain divides by the square root of the overlap, Density x Size up to 8 (the metro never
+    runs faster than Size / 8), as grains from random moments add in power; when they all read the same moment
+    (Spray 0, Pitch 0, Wander 0, not frozen) they add in phase, a sum of Hann windows overlap / 2 high, and it
+    divides by that instead. A soft limit holds the cloud under 0.98. Feedback takes the cloud before both, at
+    0.2: every loop stays under 1 at Feedback 0.9, in phase or not. (2026-12-19: the old patch measured -5 dB at
+    Mix 0.5 and -6.8 dB at Mix 1 on the S-4; a model of it that matches those runs sample for sample ran away at
+    Feedback 0.9 with Spray 0 and a high Density x Size.)"""
     fx = FX('S4T CLOUD: granular cloud. 1 Position, 2 Size, 3 Density, 4 Pitch, 5 Spray, 6 Wander, 7 Width, '
             '8 Feedback, 9 Mix; triangle freezes.')
     p = fx.p
@@ -1180,7 +1428,11 @@ def cloud():
     route = chainobj(p, lp, 0, 'route ' + ' '.join(str(v) for v in range(CLOUD_VOICES)))
 
     sum_l, sum_r = p.obj('*~'), p.obj('*~')
-    gain = calc(p, [(dens, 0), (size, 0)], '0.9 / sqrt(max(1, $f1 * $f2 / 1000))')
+    # The grain gain (see above): $f1 Density, $f2 Size, $f3 Spray, $f4 Pitch, $f5 Wander, $f6 Freeze.
+    ov = 'max(1, min($f1 * $f2 / 1000, 8))'
+    inphase = 'max(0, 1 - 50 * $f3) * max(0, 1 - $f5) * ($f4 == 0) * ($f6 < 0.5)'
+    gain = calc(p, [(dens, 0), (size, 0), (spray, 0), (pitch, 0), (wander, 0), (frz, 0)],
+                f'1.8 / sqrt({ov} + {inphase} * max(0, {ov} * ({ov} * 2 / 3 - 1)))')
     gm, gl = p.msg('$1 50'), p.obj('line~')
     p.connect(gain, 0, gm, 0)
     p.connect(gm, 0, gl, 0)
@@ -1219,7 +1471,7 @@ def cloud():
     p.connect(fx.adc, 0, mono, 0)
     p.connect(fx.adc, 1, mono, 0)
     back = p.obj('*~')
-    wm = p.obj('*~ 0.5')
+    wm = p.obj('*~ 0.2')  # the cloud back into the buffer: every loop under 1 at Feedback 0.9
     p.connect(sum_l, 0, wm, 0)
     p.connect(sum_r, 0, wm, 0)
     p.connect(wm, 0, back, 0)
@@ -1228,8 +1480,29 @@ def cloud():
     p.connect(mono, 0, inp, 0)
     p.connect(back, 0, inp, 1)
     p.connect(chainobj(p, inp, 0, 'clip~ -1 1'), 0, tw, 0)
-    fx.mix_out(0, fx.adc, 0, sum_l, mix)
-    fx.mix_out(1, fx.adc, 1, sum_r, mix)
+    # Out: the cloud through a soft limit, x - x^3 / (3 * 1.47^2) on clip~ -1.47 1.47 (slope 1 at 0, flat at 0.98),
+    # then Mix at equal power.
+    for c, s in ((0, sum_l), (1, sum_r)):
+        cl = chainobj(p, s, 0, 'clip~ -1.47 1.47')
+        sq, lim = p.obj('*~'), p.obj('*~')
+        p.connect(cl, 0, sq, 0)
+        p.connect(cl, 0, sq, 1)
+        p.connect(cl, 0, lim, 0)
+        p.connect(chainobj(p, sq, 0, '*~ -0.15426', '+~ 1'), 0, lim, 1)
+        # Mix as FX.mix_out's 'power' wires it, written out for a soft limit on the sum (soft_knee): the dry at 0.71
+        # and the limited cloud add, so a hot input can pass full scale at Mix 0.3-0.7. Below 0.9 it passes as it is.
+        gw_e, gd_e = FX.MIX_LAWS['power']
+        tm = chainobj(p, mix, c, 't f f')
+        gw = fx.smooth(chainobj(p, tm, 1, 'expr ' + gw_e), 0)  # sin and cos: no commas to escape
+        gd = fx.smooth(chainobj(p, tm, 0, 'expr ' + gd_e), 0)
+        wg, dg, sm = p.obj('*~'), p.obj('*~'), p.obj('+~')
+        p.connect(lim, 0, wg, 0)
+        p.connect(gw, 0, wg, 1)
+        p.connect(fx.adc, c, dg, 0)
+        p.connect(gd, 0, dg, 1)
+        p.connect(wg, 0, sm, 0)
+        p.connect(dg, 0, sm, 1)
+        p.connect(soft_knee(p, sm, 0.9), 0, fx.dac, c)
     return fx.finish()
 
 
@@ -1285,7 +1558,7 @@ def fm(voices=6):
         q.connect(pm, 0, ph, 1)
         return chainobj(q, ph, 0, 'cos~')
 
-    poly_synth(fx, k, voices, source, gain=2)  # two sines alone are quieter than SYNTH or WAVE
+    poly_synth(fx, k, voices, source, gain=SYNTH_LEVELS['FM'])
     return fx.finish()
 
 
@@ -1309,7 +1582,9 @@ def drum():
     closed hat, A# open hat (a closed hat chokes it); every other note plays a tom at its own pitch, so toms are
     melodic. Kick: a sine with a pitch drop (Punch) and saturation (Drive). Snare: two sines and filtered noise
     (Snap). Hats: six square waves and noise through a high-pass (Tone). Tune transposes everything. Each part
-    (kick, snare, hats, two toms) is a Voice: it computes from its hit until its decay is over."""
+    (kick, snare, hats, two toms) is a Voice: it computes from its hit until its decay is over. The sum goes out
+    through a soft knee, not a hard clip: hits that coincide (a kick and a snare on one step) bend toward full
+    scale instead of clipping."""
     fx = FX('S4T DRUM: drum synth for MATERIAL. C kick, D snare, F# closed hat, A# open hat, other notes toms. '
             '16 knobs: kick 1-4, snare 5-7, hats 8-10, toms 11-12, 13 Spread, 14 Level, 15 Velocity, 16 Tune.')
     p = fx.p
@@ -1427,7 +1702,7 @@ def drum():
     kg = chainobj(q, kv.ctl(k['KickDrive']), 0, '* 8', '+ 1')
     ksig = q.obj('sig~ 1')
     q.connect(kg, 0, ksig, 0)
-    to_out(kv, chainobj(q, softclip(q, kbody, ksig), 0, '*~ 1.5'), 0.8)
+    to_out(kv, chainobj(q, softclip(q, kbody, ksig), 0, '*~ 1.5'), 0.94)  # peaks at -2.5 dBFS at the start values
 
     # Snare
     sv = Voice(p, 'snare', bus)
@@ -1455,7 +1730,7 @@ def drum():
     snare = q.obj('+~')
     q.connect(sb, 0, snare, 0)
     q.connect(sn_sig, 0, snare, 1)
-    to_out(sv, snare, 0.7)
+    to_out(sv, snare, 0.88)
 
     # Hats: one metallic source, two envelopes; a closed hat chokes the open one.
     hv = Voice(p, 'hats', bus)
@@ -1487,7 +1762,9 @@ def drum():
     henv = q.obj('+~')
     q.connect(squared(q, cenv), 0, henv, 0)
     q.connect(squared(q, oenv), 0, henv, 1)
-    to_out(hv, times(q, h2, henv), 0.9, k['Spread'], 1)
+    # hip~ can't go above sr / 2pi (7.6 kHz): from HatTone 0.45 up both are a plain difference, which leaves a
+    # few percent of the metal's power. 4 (it was 0.9) puts the hats about 4 dB under the kick's peak.
+    to_out(hv, times(q, h2, henv), 4, k['Spread'], 1)
 
     # Toms: two voices in turn, each a sine at the note's pitch, dropping by Bend.
     tc, tinc = p.obj('f 0'), p.obj('+ 1')
@@ -1522,9 +1799,17 @@ def drum():
         fb_ = chainobj(q, ctl_times(q, squared(q, pb), tbend), 0, '+~ 1')
         osc = q.obj('osc~')
         q.connect(ctl_times(q, fb_, tf), 0, osc, 0)
-        to_out(tv, times(q, osc, squared(q, tenv)), 0.6, k['Spread'], side)
-    p.connect(chainobj(p, out_l, 0, 'clip~ -1 1'), 0, fx.dac, 0)
-    p.connect(chainobj(p, out_r, 0, 'clip~ -1 1'), 0, fx.dac, 1)
+        to_out(tv, times(q, osc, squared(q, tenv)), 0.8, k['Spread'], side)
+    for c, o in enumerate((out_l, out_r)):  # a soft knee: straight to 0.8, then 0.8 + e / (1 + 5|e|), e the excess
+        lin = chainobj(p, o, 0, 'clip~ -0.8 0.8')
+        ex, bent, y = p.obj('-~'), p.obj('/~'), p.obj('+~')
+        p.connect(o, 0, ex, 0)
+        p.connect(lin, 0, ex, 1)
+        p.connect(ex, 0, bent, 0)
+        p.connect(chainobj(p, ex, 0, 'abs~', '*~ 5', '+~ 1'), 0, bent, 1)
+        p.connect(lin, 0, y, 0)
+        p.connect(bent, 0, y, 1)
+        p.connect(y, 0, fx.dac, c)
     return fx.finish()
 
 
@@ -1561,12 +1846,15 @@ def synth(voices=6, filt='vcf'):
 
     def source(vo, freq, env, v):
         q = vo.q
-        osc1 = morph(vo, chainobj(q, freq, 0, 'phasor~'))
+        ph1 = chainobj(q, freq, 0, 'phasor~')
+        osc1 = morph(vo, ph1)
         f2 = q.obj('*~ 1')
         q.connect(freq, 0, f2, 0)
         q.connect(vo.ctl(ratio), 0, f2, 1)
-        osc2 = morph(vo, chainobj(q, f2, 0, 'phasor~'))
-        sq = chainobj(q, freq, 0, '*~ 0.5', 'phasor~', 'cos~', '*~ 1000', 'clip~ -1 1')
+        ph2 = chainobj(q, f2, 0, 'phasor~')
+        osc2 = morph(vo, ph2)
+        ph3 = chainobj(q, freq, 0, '*~ 0.5', 'phasor~')
+        sq = chainobj(q, ph3, 0, 'cos~', '*~ 1000', 'clip~ -1 1')
         subl = q.obj('*~')
         q.connect(sq, 0, subl, 0)
         q.connect(vo.sig(sub), 0, subl, 1)
@@ -1577,9 +1865,10 @@ def synth(voices=6, filt='vcf'):
         q.connect(mix, 0, src, 0)
         q.connect(subl, 0, src, 1)
         q.connect(vo.sig(nz), 0, src, 0)
+        start_phases(q, v, [(ph1, 1), (ph2, 1), (ph3, 0.5)])
         return src
 
-    poly_synth(fx, k, voices, source, filt)
+    poly_synth(fx, k, voices, source, filt, gain=SYNTH_LEVELS['SYNTH'])
     return fx.finish()
 
 
@@ -1685,7 +1974,9 @@ def wave(voices=6):
     ratio = chainobj(p, k['Detune'], 0, '* 0.0173287', 'exp')  # 0-30 cents
 
     def osc(q, freq, base, frac):
-        idx = chainobj(q, freq, 0, 'phasor~', f'*~ {WT_SIZE}')
+        """One oscillator: its output and its phasor~."""
+        ph = chainobj(q, freq, 0, 'phasor~')
+        idx = chainobj(q, ph, 0, f'*~ {WT_SIZE}')
         a = q.obj('+~')
         q.connect(idx, 0, a, 0)
         q.connect(base, 0, a, 1)
@@ -1698,7 +1989,7 @@ def wave(voices=6):
         q.connect(frac, 0, w, 1)
         q.connect(w, 0, o, 0)
         q.connect(ra, 0, o, 1)
-        return o
+        return o, ph
 
     def source(vo, freq, env, v):
         q = vo.q
@@ -1721,11 +2012,14 @@ def wave(voices=6):
         q.connect(freq, 0, f2, 0)
         q.connect(vo.ctl(ratio), 0, f2, 1)
         mix = q.obj('*~ 0.8')
-        q.connect(osc(q, freq, base2, frac), 0, mix, 0)
-        q.connect(osc(q, f2, base2, frac), 0, mix, 0)
+        o1, ph1 = osc(q, freq, base2, frac)
+        q.connect(o1, 0, mix, 0)
+        o2, ph2 = osc(q, f2, base2, frac)
+        q.connect(o2, 0, mix, 0)
+        start_phases(q, v, [(ph1, 1), (ph2, 1)])
         return mix
 
-    poly_synth(fx, k, voices, source, gain=0.7)  # a three-note chord reached full scale at 1 (pdtest.py, 2026-12-06)
+    poly_synth(fx, k, voices, source, gain=SYNTH_LEVELS['WAVE'])
     return fx.finish()
 
 
@@ -1741,7 +2035,10 @@ def shift():
     """A pitch shifter after Pd's own example G09 (BSD): a delay line read by two taps whose delay ramps with a
     phasor, each faded in and out by a half-sine window, half a cycle apart. The phasor's rate (1 - ratio) /
     window sets the transposition. Feedback sends the shifted sound back in, through a gentle low-pass: at +12 it
-    climbs in octaves (a shimmer). MIDI notes on the track's channel set Pitch relative to middle C."""
+    climbs in octaves (a shimmer). A soft knee on the shifted sound keeps that build-up under full scale. Mix is
+    equal power: the shifted sound is another pitch, so at 0.5 both sit 3 dB down and the sum keeps the input's
+    level; a second soft knee on the sum keeps a shimmer or a hot input plus its octave under full scale there.
+    MIDI notes on the track's channel set Pitch relative to middle C."""
     fx = FX('S4T SHIFT: pitch shifter. 1 Pitch, 2 Fine, 3 Window, 4 Feedback, 5 Mix. MIDI notes set the pitch from C4.')
     p = fx.p
     pitch = fx.param('Pitch', 12, index=0, min=-24, max=24, default=12, step=1, unit='st')
@@ -1756,6 +2053,20 @@ def shift():
     p.connect(chainobj(p, strip, 0, '- 60'), 0, m, 0)
     p.connect(m, 0, p.obj('s ' + FX.inner('Pitch_values')), 0)
     win = fx.smooth(window, 0, 50)
+
+    def knee(src, at, k):
+        """src as it is up to +-at, above that at plus r / (1 + k r) for the r over it: never past at + 1 / k"""
+        lim = chainobj(p, src, 0, f'clip~ -{at:g} {at:g}')
+        over = p.obj('-~')
+        p.connect(src, 0, over, 0)
+        p.connect(lim, 0, over, 1)
+        soft = p.obj('/~')
+        p.connect(over, 0, soft, 0)
+        p.connect(chainobj(p, over, 0, 'abs~', f'*~ {k:g}', '+~ 1'), 0, soft, 1)
+        y = p.obj('+~')
+        p.connect(lim, 0, y, 0)
+        p.connect(soft, 0, y, 1)
+        return y
     for c, line in ((0, '$0-shL'), (1, '$0-shR')):
         st = p.obj('+~')
         p.connect(fx.smooth(pitch, c, 20), 0, st, 0)
@@ -1783,14 +2094,32 @@ def shift():
             p.connect(tap, 0, g, 0)
             p.connect(wnd, 0, g, 1)
             p.connect(g, 0, out, 0)
+        # a soft knee on the shifted sound, for the mix and the loop alike, so never past 1. At Feedback 0.9 a held
+        # tone used to build the loop up to its clip~ -2 2 and the output to +6 dBFS; now the shimmer rounds off
+        wet = knee(out, 0.8, 5)
         back = p.obj('*~')
-        p.connect(chainobj(p, out, 0, 'lop~ 7000'), 0, back, 0)
+        p.connect(chainobj(p, wet, 0, 'lop~ 7000'), 0, back, 0)
         p.connect(fx.smooth(fb, c, 20), 0, back, 1)
         w = p.obj('+~')
         p.connect(fx.adc, c, w, 0)
         p.connect(back, 0, w, 1)
         p.connect(chainobj(p, w, 0, 'clip~ -2 2'), 0, p.obj(f'delwrite~ {line} 400'), 0)
-        fx.mix_out(c, fx.adc, c, out, mix)
+        # equal power, not the crossfade: that put dry and shifted 6 dB down each at Mix 0.5, 3.9 dB under the
+        # input. Written out here rather than by fx.mix_out, for a second knee on the sum: at Mix 0.5 the dry and
+        # a shimmer built up by Feedback, or a 0 dBFS pad and its octave, add up past full scale (+0.8 and +1.7
+        # dBFS). It leaves anything under 0.9 (-0.9 dBFS) alone: a -3 dBFS input at Mix 0 passes untouched
+        gw_e, gd_e = FX.MIX_LAWS['power']
+        tf = chainobj(p, mix, c, 't f f')
+        gw = fx.smooth(chainobj(p, tf, 1, 'expr ' + gw_e), 0)  # sin and cos: no commas to escape
+        gd = fx.smooth(chainobj(p, tf, 0, 'expr ' + gd_e), 0)
+        wg, dg, s = p.obj('*~'), p.obj('*~'), p.obj('+~')
+        p.connect(wet, 0, wg, 0)
+        p.connect(gw, 0, wg, 1)
+        p.connect(fx.adc, c, dg, 0)
+        p.connect(gd, 0, dg, 1)
+        p.connect(wg, 0, s, 0)
+        p.connect(dg, 0, s, 1)
+        p.connect(knee(s, 0.9, 10), 0, fx.dac, c)
     return fx.finish()
 
 
@@ -1803,33 +2132,29 @@ def steps():
     (array_data doesn't save). Change is the chance, each step, that the step just played is replaced. No clock
     reaches a plugin, so BPM is a knob; the pattern restarts from step 1 when the S-4 starts playing (_playhead), so
     it stays in step at the project's tempo. Knobs: 1 BPM, 2 Div, 3 Length, 4 Change, 5 Smooth, 6 Seed, 7 Amount,
-    8 Offset (a modulator has eight)."""
-    p = Patch()
-    p.text('S4T STEPS: random step modulator. 1 BPM, 2 Div, 3 Length, 4 Change, 5 Smooth, 6 Seed, 7 Amount, 8 Offset.')
-    lb = p.obj('loadbang')
+    8 Offset (a modulator has eight). They go through FX's start hold, as the effects' knobs do: a fresh pick (each
+    knob at its minimum or 0, so Amount 0, which moved nothing) keeps the starting values below, and a project's stored values apply."""
+    fx = FX('S4T STEPS: random step modulator. 1 BPM, 2 Div, 3 Length, 4 Change, 5 Smooth, 6 Seed, 7 Amount, 8 Offset.')
+    p = fx.p
     p.obj('table $0-steps 16')
-    names = ['BPM', 'Div', 'Length', 'Change', 'Smooth', 'Seed', 'Amount', 'Offset']
-    decl = (p.control('param', 'BPM', index=0, min=40, max=240, default=120, step=1)
-            + p.control('param', 'Div', index=1, states=['1/4', '1/8', '1/16', '1/32'], default=2)
-            + p.control('param', 'Length', index=2, min=2, max=16, default=8, step=1)
-            + p.control('param', 'Change', index=3, min=0, max=1, default=0)
-            + p.control('param', 'Smooth', index=4, min=0, max=1, default=0)
-            + p.control('param', 'Seed', index=5, min=0, max=127, default=1, step=1)
-            + p.control('param', 'Amount', index=6, min=0, max=1, default=1)
-            + p.control('param', 'Offset', index=7, min=-1, max=1, default=0))
-    p.declare('_torso_param', decl, lb)
-    r = {n: p.obj(f'r {n}') for n in names}
-    for n, v in zip(names, (120, 2, 8, 0, 0, 1, 1, 0)):
-        p.chain(lb, p.msg(str(v)), p.obj(f's {n}'))
+    r = {'BPM': fx.scalar('BPM', 120, index=0, min=40, max=240, default=120, step=1),
+         'Div': fx.scalar('Div', 2, index=1, states=['1/4', '1/8', '1/16', '1/32'], default=2),
+         'Length': fx.scalar('Length', 8, index=2, min=2, max=16, default=8, step=1),
+         'Change': fx.scalar('Change', 0, index=3, min=0, max=1, default=0),
+         'Smooth': fx.scalar('Smooth', 0, index=4, min=0, max=1, default=0),
+         'Seed': fx.scalar('Seed', 1, index=5, min=0, max=127, default=1, step=1),
+         'Amount': fx.scalar('Amount', 1, index=6, min=0, max=1, default=1),
+         'Offset': fx.scalar('Offset', 0, index=7, min=-1, max=1, default=0)}
 
-    # Step time in ms = 60000 / BPM / (1, 2, 4, 8). A new BPM sets the beat; a new Div re-sends it.
+    # Step time in ms = 60000 / BPM / (1, 2, 4, 8). A new BPM sets the beat; a new Div re-sends it. The hold has
+    # already rounded BPM, Div and Length to their steps.
     beat, swp = p.obj('/ 60000'), p.obj('swap 60000')  # swap sends BPM (right) first, then 60000 (left)
-    p.connect(chainobj(p, r['BPM'], 0, 'max 1'), 0, swp, 0)
+    p.connect(r['BPM'], 0, swp, 0)
     p.connect(swp, 1, beat, 1)
     p.connect(swp, 0, beat, 0)
     per = p.obj('/ 4')
     p.connect(beat, 0, per, 0)
-    divs = chainobj(p, r['Div'], 0, FX._snap({'states': [0] * 4}), 'sel 0 1 2 3')
+    divs = chainobj(p, r['Div'], 0, 'sel 0 1 2 3')
     tdiv = p.obj('t b f')
     for i, d in enumerate((1, 2, 4, 8)):
         m = p.msg(str(d))
@@ -1869,7 +2194,7 @@ def steps():
     pos, nxt, md = p.obj('f 0'), p.obj('+ 1'), p.obj('mod 8')
     p.connect(met, 0, pos, 0)
     p.connect(pos, 0, nxt, 0)
-    p.connect(chainobj(p, r['Length'], 0, FX._snap({'min': 2, 'max': 16, 'step': 1})), 0, md, 1)
+    p.connect(r['Length'], 0, md, 1)
     p.connect(nxt, 0, md, 0)
     p.connect(md, 0, pos, 1)
     step = p.obj('t f f')
@@ -1893,8 +2218,10 @@ def steps():
     p.connect(chainobj(p, rnd2, 0, '- 1000', '/ 1000'), 0, wr2, 0)
 
     # Output: the step, slewed over Smooth x the step time, x Amount, + Offset
-    slew = p.obj('* 0')
-    p.connect(per, 0, slew, 1)
+    slew, newper = p.obj('* 0'), p.obj('t b f')  # a new step time recomputes it too, whichever knob comes first
+    p.connect(per, 0, newper, 0)
+    p.connect(newper, 1, slew, 1)
+    p.connect(newper, 0, slew, 0)
     p.connect(r['Smooth'], 0, slew, 0)
     sm = p.obj('pack f f')
     p.connect(slew, 0, sm, 1)
@@ -1908,9 +2235,8 @@ def steps():
     p.connect(amt, 0, off, 0)
     p.connect(r['Offset'], 0, off, 1)
     out = chainobj(p, off, 0, 'clip~ -1 1')
-    dac = p.obj('dac~ 1 2')
-    p.connect(out, 0, dac, 0)
-    p.connect(out, 0, dac, 1)
+    p.connect(out, 0, fx.dac, 0)
+    p.connect(out, 0, fx.dac, 1)
 
     # Transport: back to step 1 when the S-4 starts; the clock runs only while it plays.
     play = chainobj(p, p.obj('r _playhead'), 0, 'list trim', 'route playing', 'change')
@@ -1921,7 +2247,33 @@ def steps():
     p.connect(restart, 0, z, 0)
     p.connect(z, 0, pos, 1)
     p.connect(tp, 0, met, 0)
-    return p
+
+    # A modulator seems to get its knobs only once the S-4 plays, so the hold can end 50 ms into the pattern, with a
+    # clock started at the starting BPM and Div. If it ends while playing, the clock goes back on the grid of the
+    # knobs as they are now, counted from the start: the step due now plays (from the table as it is now), and the
+    # next comes on time. A change of transport cancels it.
+    since, playing = p.obj('timer'), p.obj('spigot')
+    p.connect(restart, 0, since, 0)
+    p.connect(tp, 0, playing, 1)
+    p.connect(p.obj('r $0-pass'), 0, playing, 0)
+    p.connect(chainobj(p, playing, 0, 't b'), 0, since, 1)  # [timer] takes a bang only
+    due = expr(p, 'floor($f1 / $f2)', '$f2 * (floor($f1 / $f2) + 1) - $f1')  # the step due now; ms to the next
+    p.connect(since, 0, due, 0)
+    p.connect(per, 0, due, 1)
+    wait, halt, later = p.obj('t f b'), p.msg('stop'), p.obj('delay')
+    p.connect(due, 1, wait, 0)
+    p.connect(wait, 1, halt, 0)
+    p.connect(halt, 0, met, 0)
+    p.connect(wait, 0, later, 0)
+    p.connect(later, 0, met, 0)
+    now = p.obj('t b f')
+    p.connect(due, 0, now, 0)
+    p.connect(now, 1, md, 0)
+    p.connect(now, 0, pos, 0)
+    cancel = p.msg('stop')
+    p.connect(play, 0, cancel, 0)
+    p.connect(cancel, 0, later, 0)
+    return fx.finish()
 
 
 def modprobe():

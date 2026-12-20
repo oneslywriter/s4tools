@@ -76,9 +76,9 @@ FX_VALUES = {
     'S4T_CHORUS': [0.6, 0.5, 0.25, 0.5],    # Rate Hz, Depth, Width, Mix
     'S4T_SYNTH': [v for _, v, _ in SYNTH_KNOBS],
     'S4T_WAVE': [v for _, v, _ in WAVE_KNOBS],
-    'S4T_VERB': [0.6, 0.5, 1, 0.3, 10],     # Size, Damp, Width, Mix, Pre-delay ms
+    'S4T_VERB': [0.6, 0.5, 1, 0.2, 10],     # Size, Damp, Width, Mix, Pre-delay ms
     'S4T_SHIFT': [12, 0, 60, 0, 0.5],       # Pitch st, Fine, Window ms, Feedback, Mix
-    'S4T_DELAY': [120, 3, 0.45, 1, 0.6, 0.2, 0.15, 0.35],  # BPM, Div 1/8, Feedback, Ping, Tone, Drive, Wobble, Mix
+    'S4T_DELAY': [120, 3, 0.45, 1, 0.6, 0.2, 0.15, 0.2],  # BPM, Div 1/8, Feedback, Ping, Tone, Drive, Wobble, Mix
     'S4T_CLOUD': [0.2, 120, 12, 0, 0.2, 0, 0.7, 0, 0.5],   # Position, Size ms, Density, Pitch, Spray, Wander, Width, Fb, Mix
     'S4T_FM': [v for _, v, _ in FM_KNOBS],
     'S4T_DRUM': [v for _, v, _ in DRUM_KNOBS],

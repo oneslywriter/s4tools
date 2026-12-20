@@ -271,6 +271,39 @@ S4T IRHALL and IRROOM with their log on (it records every value of the first 50 
 
 No pick gave a knob its declared default, so the pack's gate no longer drops stored values at their default (S4-TODO, Done, 2026-12-16): offline (pdtest), S4T VERB with Mix 0 and the rest at their defaults now plays dry (its tail at -180 dBFS against -55.6 before), and a fresh pick still keeps its own Mix.
 
+## Plugin levels (2026-12-19)
+
+Listening to the pack, the owner heard COMB and other effects as far too quiet, as if without their low end. `device/user-plugins/levelcheck.py` ran every plugin of the pack offline on the S-4, one at a time, through the app's own libpd (`pdtest.py` there; nothing plays aloud), before and after that day's changes ([S4-TODO.md](S4-TODO.md), Done, 2026-12-19). The effects got 2 s of music (a kick and a bass line under a chord and hats, -15.7 dBFS RMS) and then 2.5 s of pink noise (-20.1 dBFS RMS), peaking at -3.1 dBFS: once from a fresh pick (every knob at its minimum, so each keeps its own starting values), and once with Mix turned to 1 at 0.1 s. Out against in, music / noise, in dB:
+
+| Effect | Starting values, before → after | Mix 1, before → after |
+|---|---|---|
+| COMB | -6.4 / -5.6 → -0.9 / -0.1 | -15.1 / -9.6 → -5.8 / -0.3 |
+| CLOUD | -5.0 / -5.3 → -0.3 / -0.5 | -6.8 / -6.8 → -1.0 / -0.8 |
+| SHIFT | -3.9 / -3.9 → -0.8 / -0.9 | -1.7 / -1.4, unchanged |
+| CHORUS | -3.6 / -3.5 → -0.5 / -0.1 | -2.1 / -1.2 → -0.8 / -0.2 |
+| DELAY (Mix 0.35 → 0.2) | -3.5 / -3.4 → +0.6 / +0.4 | -6.6 / -5.4 → -1.8 / -2.0 |
+| RING | -3.0 / -3.0 → -0.4 / -0.4 | starts at Mix 1 |
+| VERB (Mix 0.3 → 0.2) | -1.8 / -2.0 → +0.7 / +0.5 | +2.5 / +1.9, peak -0.8 dBFS → -0.3 / -0.8, peak -4.4 |
+| TAPE | -0.3 / +1.3, unchanged | starts at Mix 1 |
+| CRUSH, FREEZE (not frozen) | 0.0 / 0.0, unchanged | start at Mix 1 |
+| TREMOLO | -4.7 / -4.3, unchanged | no Mix |
+| IRROOM, IRHALL, IRPLATE, IRSWELL, IRVAST | 0.0 to +1.2 / +0.8 to +2.2, unchanged (the tail over the whole dry) | ROOM -6.8 / -2.5, HALL -3.8 / -1.4, PLATE -9.6 / -2.7, SWELL -10.2 / -2.6, unchanged; VAST -12.1 / -15.5 → -2.9 / +0.2 |
+
+- **What stays under the input is the effect's own:** at Mix 1 COMB keeps only its note's harmonics, and at Note 48 (C3, 130.8 Hz) it has none below that, so the music's sub band (20-80 Hz) is -12.4 dB (-21.6 before). RING moves the lows (sub -15.2 dB on the music), and so does SHIFT's octave up (-12.9 at Mix 1). At Mix 1 the convolution reverbs' LoCut (80-200 Hz, on the wet) takes the lows, where 70-89% of the test music's power lies. TREMOLO's -4.3 dB is a full tremolo's dip.
+- **IRVAST at Mix 1** shows the reverbs' start-hold fault: the Mix turned at 0.1 s came while its first IR was still building, was held with the fresh pick's minimums (pdtest's, Level -24 dB among them; the S-4 sends Level 0) and applied with them (on noise: mids -37.5 dB, highs -71.5).
+
+The synths played a velocity-100 C3, then C3 G3 C4 E4, then C2: the RMS of the note and of the chord, and the whole run's peak, in dBFS:
+
+| | Note | Chord | Peak |
+|---|---|---|---|
+| SYNTH | -25.7 → -25.2 | -18.3 → -18.6 | 0.0, 12 samples clipped → -1.5 |
+| WAVE | -24.0 → -25.6 | -15.6 → -18.1 | 0.0, 57 clipped → -1.6 |
+| FM | -19.2 → -24.0 | -12.6 → -17.5 | 0.0, 32 clipped → -3.5 |
+
+- **DRUM** (RMS / peak, dBFS): kicks -10.7 / -3.9 → -9.3 / -2.5, snares and hats -25.5 / -4.7 → -22.8 / -1.5, toms -21.2 / -8.5 → -18.7 / -6.0; nothing clipped either time.
+- **STEPS** from a fresh pick sat still before (Amount 0; pdtest read -1.0, as it gives Offset its minimum where the S-4 sends 0), and now steps over -0.86 to +0.88.
+- **CPU** (pdtest, share of one core): up 0.0 to 0.3 points per plugin, the most IRHALL (7.7 → 8.0) and IRPLATE (7.3 → 7.6), so the app's figures in the docs stand.
+
 ## Not verified on the S-4
 
 The sanity check (VERIFY to VERIFY6, 2026-10-16 to 2026-10-20) left nothing open. These are still unchecked on the hardware; [S4-TODO.md](S4-TODO.md#open) tracks each one:
@@ -283,5 +316,6 @@ The sanity check (VERIFY to VERIFY6, 2026-10-16 to 2026-10-20) left nothing open
 - **MIDI feedback 1.1.0 and threshold REC armed from s4tools** (built 2026-12-08): the hello and states in Settings, the snapshot after a scene or project load, and an arm, a take and each way a run ends. Only run on a computer so far.
 - **Audio routing in MIDI feedback 1.2.0** (built 2026-12-09): applying a routing from Settings › Experimental, keeping it while the S-4 app reconnects and after a restart, the Launcher check, the off file and Factory. Only run on a computer so far, against a fake JACK.
 - **The convolution reverbs by ear** (S4T IR*, 2026-12-14): every knob was checked from the plugins' logs and a recording, but nobody has listened, IRSWELL's Reverse included; nor has the pack's first binary file (each reverb's `.pd_linux`) been installed onto the real drive from the Plugins view.
+- **The plugins' new levels by ear** (2026-12-19): measured offline through the app's own Pd ([above](#plugin-levels-2026-12-19)), but nobody has listened in the app. The whole pack is on the S-4: IRHALL's, IRPLATE's and IRVAST's compiled parts went on after an app restart on 2026-12-20, and all 72 files match the repo (md5).
 - **A dead MIDI port:** whether the app's fresh MIDI access, after an unanswered START / STOP, brings a dead port back.
 
