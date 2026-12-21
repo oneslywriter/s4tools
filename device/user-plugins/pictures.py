@@ -56,6 +56,8 @@ float segment(vec2 p, vec2 a, vec2 b) {
   vec2 pa = p - a, ba = b - a;
   return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
 }
+// the state a stepped choice of n states is in, from its k: rounded down, as the S-4's screen shows it (FX._snap)
+float pick(float k, float n) { return clamp(floor(k * (n - 1.0) + 0.001), 0.0, n - 1.0); }
 float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 // ink over the dim layer
 vec4 paint(float ink, float dim) { return vec4(max(INK * ink, DIM * dim), 1.0); }
@@ -69,7 +71,8 @@ float lfo(float ph) {
   float s = 0.5 + 0.5 * sin(2.0 * PI * ph);
   float t = 1.0 - abs(fract(ph + 0.25) * 2.0 - 1.0);
   float q = 0.5 + 0.5 * clamp(sin(2.0 * PI * ph) * 8.0, -1.0, 1.0);
-  return k3 < 0.25 ? s : k3 < 0.75 ? t : q;
+  float sh = pick(k3, 3.0);
+  return sh < 0.5 ? s : sh < 1.5 ? t : q;
 }
 float edge(float x, float ph0) {
   float ph = (x / A + 0.5) * (2.0 + 2.0 * k1) - time * (0.3 + 0.6 * k1) + ph0;
@@ -171,7 +174,7 @@ void main() {
   float r = length(P), a = atan(P.y, P.x);
   float n = floor(mix(6.0, 26.0, k1)) + floor(k2 * 2.0 + 0.5);
   float w = sin(n * a - time * 0.6);
-  w = k3 < 0.5 ? w : clamp(w * 6.0, -1.0, 1.0);
+  w = pick(k3, 2.0) < 0.5 ? w : clamp(w * 6.0, -1.0, 1.0);
   float outer = 0.38 + 0.05 * w * (0.6 + 0.4 * level());
   float d = max(r - outer, 0.2 - r);
   color = paint(max(shape(d * 0.7), solid(circle(P, 0.05))), 0.0);
@@ -235,7 +238,7 @@ PICTURES['S4T_DELAY'] = """
 void main() {
   setup();
   float divs[6] = float[6](2.0, 1.0, 0.75, 0.5, 0.3333, 0.25);
-  float div = divs[int(clamp(floor(k2 * 5.0 + 0.5), 0.0, 5.0))];
+  float div = divs[int(pick(k2, 6.0))];
   float sp = 0.22 + 0.2 * div;
   float fb = 0.45 + 0.5 * k3;
   float beat = time * (40.0 + 200.0 * k1) / 60.0 / div;
@@ -342,7 +345,7 @@ PICTURES['S4T_FM'] = """
 void main() {
   setup();
   float ratios[9] = float[9](0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0);
-  float ratio = ratios[int(clamp(floor(k1 * 8.0 + 0.5), 0.0, 8.0))] + k4;
+  float ratio = ratios[int(pick(k1, 9.0))] + k4;
   float n = floor(2.0 + 2.0 * ratio + 0.5);
   float r = length(P), a = atan(P.y, P.x);
   float depth = 0.08 + 0.32 * k2 + 0.12 * k3 * level();
@@ -425,7 +428,7 @@ void main() {
   setup();
   float dec = max(param2, 0.05), att = clamp(param11, 0.0, 2.0), T = dec + att;
   float lt = clamp(log(T / 0.1) / log(140.0), 0.0, 1.0);
-  REV = k13;
+  REV = pick(k13, 2.0);
   ATT = att / T;
   NE = floor(clamp(param12, 0.0, 64.0) + 0.5);
   W1 = clamp(param9, 0.0, 1.0);
@@ -470,7 +473,7 @@ void main() {
 """
 PICTURES['S4T_IRROOM'] = PICTURES['S4T_IRHALL'] = PICTURES['S4T_IRPLATE'] = PICTURES['S4T_IRVAST'] = IR_PICTURE
 # SWELL starts reversed, and its Reverse knob runs ON to OFF (reverbs.py), so a fresh pick's knob at its minimum reads ON
-PICTURES['S4T_IRSWELL'] = IR_PICTURE.replace('REV = k13;', 'REV = 1.0 - k13;  // SWELL: Reverse runs ON, OFF')
+PICTURES['S4T_IRSWELL'] = IR_PICTURE.replace('REV = pick(k13, 2.0);', 'REV = 1.0 - pick(k13, 2.0);  // SWELL: Reverse runs ON, OFF')
 assert PICTURES['S4T_IRSWELL'] != IR_PICTURE
 
 

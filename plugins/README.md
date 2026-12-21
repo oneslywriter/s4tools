@@ -72,7 +72,8 @@ A project keeps the values you set. Projects from s4tools store every knob's val
 - **The synths** (SYNTH, WAVE, FM, DRUM) play from MIDI notes on the track's MIDI channel: 1-4 for tracks 1-4, unless the project sets others. They are silent until notes arrive.
 - **Some effects take notes too:** COMB and RING tune to the note, SHIFT takes its pitch from it (counted from C4), FREEZE freezes while a note is held, and TREMOLO restarts its cycle on each note.
 - **MIDI CCs** on the track's channel turn a plugin's knobs, with the slot's own CC numbers: knob n is the slot's first CC + n - 1. The first CCs are MATERIAL 46, GRANULAR 62, FILTER 78, COLOR 94 and SPACE 110. Knob k of a USER modulator in modulator slot n is CC 14 + (n - 1) × 8 + k - 1.
-- **In s4tools,** Live shows a plugin's knobs by name and sends those CCs for you. With a MIDI controller, keys you haven't learned play the track picked in Live (**Play notes on the S-4**, in the control map).
+- **A knob with named states** (Shape, Div, Ratio, Table, Reverse...) spreads its states over CC 0-127, and the S-4's screen shows a CC between two states as the lower one. The plugins play the state the screen shows (since 2026-12-20; before, they played the nearer state, so the upper half of each step played the next one). A controller of your own should send each state's CC rounded up: state s of n is CC ceil(s × 127 / (n - 1)).
+- **In s4tools,** Live shows a plugin's knobs by name and sends those CCs for you, each state on the CC the screen shows as that state. With a MIDI controller, keys you haven't learned play the track picked in Live (**Play notes on the S-4**, in the control map).
 
 ### The triangle button
 

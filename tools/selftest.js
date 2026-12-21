@@ -1598,12 +1598,26 @@
     const tile = (t, k) => $$('.lane')[t].querySelectorAll('.tile')[k];
     ok(tile(0, 0).querySelector('.tile-dev').textContent.startsWith('S4T SYNTH') && tile(1, 1).querySelector('.tile-dev').textContent.startsWith('MYTHING'), 'the tiles show the plugins');
     ok(t0.vals['USER.60'] === U.toCC({ min: -2, max: 2 }, 2) && S4.ctl.format('p.0.material.60', t0.vals['USER.60']) === '+2', 'the project\'s Octave +2 on CC 60', [t0.vals['USER.60'], S4.ctl.format('p.0.material.60', t0.vals['USER.60'])]);
-    // a CC onto a plugin knob as measured on the S-4 (VERIFY.md, 2026-12-07): linear, a choice the nearest state, `curve` exponential
+    // a CC onto a plugin knob as measured on the S-4 (VERIFY.md, 2026-12-07): linear, a choice the state below (as its
+    // screen shows it, 2026-12-20), `curve` exponential
     const rate = { min: 1, max: 20 }, shape = { states: ['SINE', 'SQUARE', 'SAW'] }, level = { min: 0, max: 1, curve: 2 };
-    ok(Math.abs(U.fromCC(rate, 64) - 10.575) < 0.001 && U.fromCC(shape, 64) === 1 && U.fromCC(shape, 42) === 1 && U.fromCC(shape, 21) === 0
+    ok(Math.abs(U.fromCC(rate, 64) - 10.575) < 0.001 && U.fromCC(shape, 64) === 1 && U.fromCC(shape, 63) === 0 && U.fromCC(shape, 42) === 0 && U.fromCC(shape, 127) === 2
       && Math.abs(U.fromCC(level, 64) - 0.2723) < 0.0005 && Math.abs(U.fromCC(level, 96) - 0.5533) < 0.0005
       && U.toCC(level, U.fromCC(level, 96)) === 96 && U.toCC(shape, 1) === 64 && U.toCC(rate, 20) === 127,
     'a CC onto a plugin knob maps as the S-4 does', [U.fromCC(rate, 64), U.fromCC(shape, 64), U.fromCC(level, 64), U.toCC(level, U.fromCC(level, 96))]);
+    // every CC on a choice of 2-16 states: the S-4 sets CC / 127 of the range and its screen shows that rounded down;
+    // s4tools (fromCC) and the pack's plugins (FX._snap: floor(v + 0.001)) read the same state, and each state s4tools
+    // sends (toCC) is the one the screen shows
+    const odd = [];
+    for (let n = 2; n <= 16; n++) {
+      const ch = { states: Array.from({ length: n }, (_, i) => 'S' + i) };
+      for (let cc = 0; cc <= 127; cc++) {
+        const v = cc / 127 * (n - 1), screen = Math.floor(v);
+        if (U.fromCC(ch, cc) !== screen || Math.min(Math.max(Math.floor(v + 0.001), 0), n - 1) !== screen) odd.push([n, cc]);
+      }
+      for (let s = 0; s < n; s++) if (Math.floor(U.toCC(ch, s) / 127 * (n - 1)) !== s || U.fromCC(ch, U.toCC(ch, s)) !== s) odd.push([n, 's' + s, U.toCC(ch, s)]);
+    }
+    ok(!odd.length && U.toCC({ states: Array(12).fill('x') }, 2) === 24, 'a choice: every CC reads as the S-4\'s screen shows it, and every state sent lands on it', odd.slice(0, 8));
     // a synth in SPACE (an imported project can have one): knobs 11-16 would be CC 120-125, MIDI's channel-mode
     // messages, so nothing sends them; Build still edits all 16
     const synthCCs = U.knobs('S4T_SYNTH', 'space').map(c => U.CC0.space + c.n - 1);

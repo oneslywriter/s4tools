@@ -77,7 +77,7 @@
   U.snap = (c, v) => {
     const [a, b] = U.range(c);
     v = S4.clamp(Number(v), Math.min(a, b), Math.max(a, b));
-    if (c.states) return Math.round(v);
+    if (c.states) return Math.floor(v + 0.001); // as the S-4's screen shows a value between states: rounded down
     if (c.step) return r6(a + Math.round((v - a) / c.step) * c.step);
     return r6(v);
   };
@@ -102,7 +102,8 @@
 
   // MIDI. How the S-4 maps CC 0-127 onto a plugin knob (measured with S4T PROBE, 2026-12-07): linear over min..max,
   // x = CC / 127, with no rounding to the knob's step; a stepped choice too, so CC 64 on a choice of three gives
-  // 1.008 and the plugin rounds it (the pack's all do: make_plugins.py, FX._snap); a knob declared with `curve` k
+  // 1.008 and the plugin rounds it (the pack's all do: make_plugins.py, FX._snap), down, as the S-4's screen shows a
+  // choice between states (2026-12-20); a knob declared with `curve` k
   // takes (e^(k·x) - 1) / (e^k - 1) of its range instead.
   const shape = (c, x) => (c.curve ? Math.expm1(c.curve * x) / Math.expm1(c.curve) : x);
   const unshape = (c, y) => (c.curve ? Math.log1p(y * Math.expm1(c.curve)) / c.curve : y);
@@ -110,7 +111,10 @@
     const [a, b] = U.range(c);
     return b === a ? 0 : unshape(c, S4.clamp((v - a) / (b - a), 0, 1));
   };
-  U.toCC = (c, v) => Math.round(toX(c, v) * 127);
+  // A choice (`states`) goes up to the next CC, so every state lands on or just over its value and the screen (which
+  // rounds a value between states down, 2026-12-20) and the pack's plugins (FX._snap) both read it as that state:
+  // state 2 of 12 as CC 24 (2.08), not CC 23 (1.99, shown as 1).
+  U.toCC = (c, v) => { const x = toX(c, v) * 127; return c.states ? Math.min(127, Math.ceil(x - 1e-9)) : Math.round(x); };
   U.fromCC = (c, cc) => {
     const [a, b] = U.range(c);
     return U.snap(c, a + (b - a) * shape(c, S4.clamp(cc, 0, 127) / 127));
@@ -118,7 +122,7 @@
   // the knob as an S4.params spec (Live's units, state.js): its curve turns a CC into the value
   U.spec = c => ({
     key: 'param' + c.n, label: c.label, unit: '', def: U.def(c), int: !!(c.states || c.step),
-    curve: { to: cc => U.fromCC(c, cc), from: v => toX(c, v) * 127 },
+    curve: { to: cc => U.fromCC(c, cc), from: v => (c.states ? U.toCC(c, v) : toX(c, v) * 127) },
     fmt: v => U.fmt(c, v), parse: t => U.parse(c, t),
   });
   // the knob as a model for S4.knob (Build): get / set the value in its own units

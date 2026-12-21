@@ -50,7 +50,7 @@
     }
    ],
    "actions": [],
-   "hash": "66ab150b5a694e64",
+   "hash": "a49c444071139f50",
    "demo": "demos/S4T_TREMOLO.ogg"
   },
   {
@@ -99,7 +99,7 @@
     }
    ],
    "actions": [],
-   "hash": "6e1bd1eadfe45394",
+   "hash": "a906673ed5c82fe6",
    "demo": "demos/S4T_CRUSH.ogg"
   },
   {
@@ -145,7 +145,7 @@
     }
    ],
    "actions": [],
-   "hash": "6e77e701ec586ecc",
+   "hash": "95db179e3a3a1ec7",
    "demo": "demos/S4T_COMB.ogg"
   },
   {
@@ -194,7 +194,7 @@
      "default": 0
     }
    ],
-   "hash": "669598a6bfd37c2c",
+   "hash": "78553929ea556c39",
    "demo": "demos/S4T_FREEZE.ogg"
   },
   {
@@ -246,7 +246,7 @@
     }
    ],
    "actions": [],
-   "hash": "c0dd138e078abeec",
+   "hash": "0a9827c62e2b4f30",
    "demo": "demos/S4T_TAPE.ogg"
   },
   {
@@ -295,7 +295,7 @@
     }
    ],
    "actions": [],
-   "hash": "6fb6d7c85830cf3c",
+   "hash": "9f573693da0b66c9",
    "demo": "demos/S4T_RING.ogg"
   },
   {
@@ -341,7 +341,7 @@
     }
    ],
    "actions": [],
-   "hash": "bbec72c400f82b1e",
+   "hash": "147f4e9b2da8a482",
    "demo": "demos/S4T_CHORUS.ogg"
   },
   {
@@ -397,7 +397,7 @@
     }
    ],
    "actions": [],
-   "hash": "4d90231a147a2cd9",
+   "hash": "6dc1e39df1fedff7",
    "demo": "demos/S4T_SHIFT.ogg"
   },
   {
@@ -460,7 +460,7 @@
      "default": 0
     }
    ],
-   "hash": "6664398c41ca6ece",
+   "hash": "6f4b758c6756c7b8",
    "demo": "demos/S4T_VERB.ogg"
   },
   {
@@ -550,7 +550,7 @@
      "default": 0
     }
    ],
-   "hash": "bf46bd224a29e4db",
+   "hash": "985e664c95947975",
    "demo": "demos/S4T_DELAY.ogg"
   },
   {
@@ -645,7 +645,7 @@
      "default": 0
     }
    ],
-   "hash": "4b783c36622e2b72",
+   "hash": "9fbb429f2f583dc5",
    "demo": "demos/S4T_CLOUD.ogg"
   },
   {
@@ -775,7 +775,7 @@
     }
    ],
    "actions": [],
-   "hash": "87a6449fb5235f70",
+   "hash": "77a870989480446f",
    "demo": "demos/S4T_SYNTH.ogg"
   },
   {
@@ -909,7 +909,7 @@
     }
    ],
    "actions": [],
-   "hash": "61ee89e5bda155cc",
+   "hash": "6ce8880eb0442691",
    "demo": "demos/S4T_WAVE.ogg"
   },
   {
@@ -1048,7 +1048,7 @@
     }
    ],
    "actions": [],
-   "hash": "850c1812420f45e5",
+   "hash": "033686a56788d6b9",
    "demo": "demos/S4T_FM.ogg"
   },
   {
@@ -1186,7 +1186,7 @@
     }
    ],
    "actions": [],
-   "hash": "89b6f9b7698684b7",
+   "hash": "a805e587bb36caee",
    "demo": "demos/S4T_DRUM.ogg"
   },
   {
@@ -1265,7 +1265,7 @@
     }
    ],
    "actions": [],
-   "hash": "2f0e2c9914d90b93"
+   "hash": "efb18de41966dc9d"
   },
   {
    "id": "S4T_IRROOM",
@@ -1393,7 +1393,7 @@
     }
    ],
    "actions": [],
-   "hash": "0d4f875da19c9d91",
+   "hash": "8d5163cb6e100a71",
    "demo": "demos/S4T_IRROOM.ogg"
   },
   {
@@ -1522,7 +1522,7 @@
     }
    ],
    "actions": [],
-   "hash": "74c3a4ac940322ee",
+   "hash": "a3740641a9fd8832",
    "demo": "demos/S4T_IRHALL.ogg"
   },
   {
@@ -1651,7 +1651,7 @@
     }
    ],
    "actions": [],
-   "hash": "279f8577669d2952",
+   "hash": "97b5225c6f50094d",
    "demo": "demos/S4T_IRPLATE.ogg"
   },
   {
@@ -1780,7 +1780,7 @@
     }
    ],
    "actions": [],
-   "hash": "b52d61b10a117fd3",
+   "hash": "708dccd279f8e91f",
    "demo": "demos/S4T_IRSWELL.ogg"
   },
   {
@@ -1909,7 +1909,7 @@
     }
    ],
    "actions": [],
-   "hash": "ffb4bc083601869a",
+   "hash": "ff5790842d86ceae",
    "demo": "demos/S4T_IRVAST.ogg"
   }
  ]

@@ -38,7 +38,7 @@
 #X msg 190 272 120;
 #X obj 360 272 r \$0-k-BPM;
 #X obj 530 272 r Div;
-#X obj 700 272 expr min(max(floor(\$f1 + 0.5) \, 0) \, 3);
+#X obj 700 272 expr min(max(floor(\$f1 + 0.001) \, 0) \, 3);
 #X obj 20 308 t a a a b;
 #X obj 190 308 s \$0-any;
 #X obj 360 308 unpack f f;
