@@ -44,8 +44,10 @@ The tools in `device/` work over SSH, as root. The S-4's own `sshd` allows root 
 | Threshold REC on the S-4 (`device/thresh`), Launcher package `s4-thresh`; not on this S-4 yet | `/opt/launcher/apps/s4-thresh/`; while armed, the JACK client `s4-thresh` with the target track's input through it | `/persistent/s4-thresh.off` (read at each arm, no reboot) | Launcher › Options › Installed libraries, or `/opt/launcher/bin/launcher-pkg remove s4-thresh` |
 | USB-stick auto-backup (`device/autobackup`), Launcher package `s4-autobackup` | `/opt/launcher/apps/s4-autobackup/`, `/etc/init.d/S35s4-autobackup` | `/persistent/s4-autobackup.off` | Launcher › Options › Installed libraries, or `/opt/launcher/bin/launcher-pkg remove s4-autobackup` |
 | The Launcher (third-party: [its project](https://github.com/desolationjones/s4launcher)) | `/opt/launcher/`, its own `S30s4`, `S29zaudio-routing` | – | `/opt/launcher/uninstall.sh` (Launcher > Options > Restore factory boot) |
+| JACK port limit (2026-12-21): jackd starts with `--port-max 256`. JACK's shared memory, held in RAM, went from 107 MB (room for 2048 ports) to 47 MB; the S-4 uses 83 ports | `/etc/init.d/S29jackd` (stock file, edited); the original is `/etc/S29jackd.factory` | – | copy `/etc/S29jackd.factory` over `/etc/init.d/S29jackd`, `sync`, reboot |
+| No login prompt on `tty1` (2026-12-21): the kernel has no screen consoles, so init restarted that getty about once a second and wrote two syslog lines each time to the eMMC | `/etc/inittab` (stock file, the `tty1` line commented out); the original is `/etc/inittab.factory` | – | copy `/etc/inittab.factory` over `/etc/inittab`, `sync`, reboot |
 
-All of these live on the root filesystem. **An S-4 OS update removes them all**, apart from the SSH key in `/persistent` and the off-switch files.
+All of these live on the root filesystem. **An S-4 OS update removes them all**, apart from the SSH key in `/persistent` and the off-switch files, and brings back the stock `S29jackd` and `inittab`.
 
 On `/data` there is more. An OS update keeps these; deleting them is the undo.
 
@@ -127,7 +129,7 @@ Day to day, projects are covered by:
 
 ## Rules for anything new on the S-4
 
-- Add files; don't edit stock files. Where a stock file must change, save the original next to it (as the Launcher does with `msd.factory`).
+- Add files; don't edit stock files. Where a stock file must change, save the original next to it (as the Launcher does with `msd.factory`). Never save one inside `/etc/init.d`: `rcS` runs every `S??*` there, so a copy such as `S29jackd.factory` would run at boot too.
 - Every service gets an off file in `/persistent`, an `uninstall.sh`, and a number after `S25`. It must skip itself when `S4-recovery` runs or `ctrl-button-check` succeeds.
 - Don't touch `autoboot.txt`, `config.txt`, the boot partitions or the partition table.
 - Keep memory small: write recordings to files and analyse them on the PC, and never hold audio as per-sample Python lists (32 bytes a sample).
