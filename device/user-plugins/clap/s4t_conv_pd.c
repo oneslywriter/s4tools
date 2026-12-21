@@ -202,8 +202,8 @@ static void flog(t_conv *x, const char *fmt, ...) {
 static void knob_apply(t_conv *x, int k, double v) {
     if (k == K_EARLY)
         v = floor(v + 0.5);
-    if (k == K_REVERSE) /* the knob's position, then on or off */
-        v = (v >= 0.5) != x->rev_inv;
+    if (k == K_REVERSE) /* the knob's position, rounded down as the S-4's screen shows it, then on or off */
+        v = (v >= 0.999) != x->rev_inv;
     if (KN[k].rebuild) {
         double cur;
         __atomic_load(&x->want[k], &cur, __ATOMIC_RELAXED);
@@ -278,7 +278,7 @@ static void hold_log(t_conv *x) {
             continue;
         const double v = x->held[k];
         /* Reverse as on or off (1 reversed), as the knob log has it, not as the knob's position */
-        const double shown = k == K_REVERSE ? (double)((v >= 0.5) != x->rev_inv) : v;
+        const double shown = k == K_REVERSE ? (double)((v >= 0.999) != x->rev_inv) : v;
         snprintf(seen + strlen(seen), sizeof seen - strlen(seen), " %s %.4g", KN[k].label, shown);
     }
     if (!x->hold_n)

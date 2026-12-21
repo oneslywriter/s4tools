@@ -82,6 +82,8 @@ float segment(vec2 p, vec2 a, vec2 b) {
   vec2 pa = p - a, ba = b - a;
   return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
 }
+// the state a stepped choice of n states is in, from its k: rounded down, as the S-4's screen shows it (FX._snap)
+float pick(float k, float n) { return clamp(floor(k * (n - 1.0) + 0.001), 0.0, n - 1.0); }
 float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 // ink over the dim layer
 vec4 paint(float ink, float dim) { return vec4(max(INK * ink, DIM * dim), 1.0); }
@@ -90,7 +92,8 @@ float lfo(float ph) {
   float s = 0.5 + 0.5 * sin(2.0 * PI * ph);
   float t = 1.0 - abs(fract(ph + 0.25) * 2.0 - 1.0);
   float q = 0.5 + 0.5 * clamp(sin(2.0 * PI * ph) * 8.0, -1.0, 1.0);
-  return k3 < 0.25 ? s : k3 < 0.75 ? t : q;
+  float sh = pick(k3, 3.0);
+  return sh < 0.5 ? s : sh < 1.5 ? t : q;
 }
 float edge(float x, float ph0) {
   float ph = (x / A + 0.5) * (2.0 + 2.0 * k1) - time * (0.3 + 0.6 * k1) + ph0;

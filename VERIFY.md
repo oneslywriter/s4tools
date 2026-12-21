@@ -237,7 +237,7 @@ Fed back into Live (`S4.follow.apply` on the imported save), every followed CC g
 S4T PROBE on T2's COLOR slot (channel 2, knobs on CC 94-96), sent CCs from inside the S-4 through the MIDI bridge's virtual port as if over USB; the patch printed each value it got to the app's log.
 
 - **Linear over the range:** Rate (1-20 Hz) read 5.787 at CC 32, 10.575 at CC 64 and 20 at CC 127, min + (max - min) · CC / 127.
-- **Not rounded to a stepped choice:** Shape (three states) read 0.3307, 0.6614, 1.00787 and 2 at CC 21, 42, 64 and 127, (CC / 127) · 2. No CC lands exactly on the middle state, so a plugin must round; the pack's plugins do ([device/user-plugins](device/user-plugins/README.md#midi-ccs)).
+- **Not rounded to a stepped choice:** Shape (three states) read 0.3307, 0.6614, 1.00787 and 2 at CC 21, 42, 64 and 127, (CC / 127) · 2. No CC lands exactly on the middle state, so a plugin must round; the pack's plugins do, down, as the S-4's screen shows a choice (since 2026-12-20: [device/user-plugins](device/user-plugins/README.md#midi-ccs)).
 - **`curve` k is exponential, `step` is ignored:** Level (0-1, step 0.1, curve 2) read 0.2723 at CC 64 and 0.5533 at CC 96, (e^(2x) - 1) / (e^2 - 1) with x = CC / 127.
 
 ## MAIN (2026-12-16)

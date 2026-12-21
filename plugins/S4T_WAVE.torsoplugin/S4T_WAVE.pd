@@ -54,8 +54,8 @@
 #X obj 360 380 r Table_values;
 #X obj 530 380 unpack f f;
 #X obj 700 380 pack f f;
-#X obj 20 416 expr min(max(floor(\$f1 + 0.5) \, 0) \, 3);
-#X obj 190 416 expr min(max(floor(\$f1 + 0.5) \, 0) \, 3);
+#X obj 20 416 expr min(max(floor(\$f1 + 0.001) \, 0) \, 3);
+#X obj 190 416 expr min(max(floor(\$f1 + 0.001) \, 0) \, 3);
 #X obj 360 416 t a a a b;
 #X obj 530 416 s \$0-any;
 #X obj 700 416 unpack f f;

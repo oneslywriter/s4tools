@@ -61,7 +61,7 @@
 #X obj 700 416 r \$0-k-Depth_values;
 #X obj 20 452 unpack f f;
 #X obj 190 452 r Shape;
-#X obj 360 452 expr min(max(floor(\$f1 + 0.5) \, 0) \, 2);
+#X obj 360 452 expr min(max(floor(\$f1 + 0.001) \, 0) \, 2);
 #X obj 530 452 t a a a b;
 #X obj 700 452 s \$0-any;
 #X obj 20 488 unpack f f;

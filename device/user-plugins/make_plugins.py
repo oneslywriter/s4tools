@@ -243,9 +243,13 @@ class FX:
     def _snap(fields):
         """An [expr] that rounds a stepped knob to its steps, a stepped choice to one of its states; None for a
         smooth knob. A CC or one of the S-4's modulators gives a plugin any value in between: CC 64 on a choice of
-        three arrived as 1.00787, CC 6 on a 0-1 knob with step 0.1 as 0.047 (measured 2026-12-07)."""
+        three arrived as 1.00787, CC 6 on a 0-1 knob with step 0.1 as 0.047 (measured 2026-12-07). A choice is
+        rounded down, as the S-4's screen shows it (CC 64 on a choice of twelve, 5.54, shows state 5: 2026-12-20),
+        with 0.001 to spare for a value a hair under its state; until 2026-12-20 it went to the nearest state, so
+        the upper half of each step played the state above the one on the screen. A `step` knob still goes to the
+        nearest step: how the screen rounds one isn't measured."""
         if 'states' in fields:
-            e = f'min(max(floor($f1 + 0.5), 0), {len(fields["states"]) - 1})'
+            e = f'min(max(floor($f1 + 0.001), 0), {len(fields["states"]) - 1})'
         elif fields.get('step'):
             lo, hi, st = fields.get('min', 0), fields.get('max', 1), fields['step']
             e = f'min(max({lo:g} + floor(($f1 - {lo:g}) / {st:g} + 0.5) * {st:g}, {lo:g}), {hi:g})'

@@ -65,7 +65,7 @@
 #X obj 530 452 r \$0-k-Fine_values;
 #X obj 700 452 unpack f f;
 #X obj 20 488 r Shape;
-#X obj 190 488 expr min(max(floor(\$f1 + 0.5) \, 0) \, 1);
+#X obj 190 488 expr min(max(floor(\$f1 + 0.001) \, 0) \, 1);
 #X obj 360 488 t a a a b;
 #X obj 530 488 s \$0-any;
 #X obj 700 488 unpack f f;

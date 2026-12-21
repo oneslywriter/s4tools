@@ -21,8 +21,8 @@
 #X obj 700 128 r Ratio_values;
 #X obj 20 164 unpack f f;
 #X obj 190 164 pack f f;
-#X obj 360 164 expr min(max(floor(\$f1 + 0.5) \, 0) \, 8);
-#X obj 530 164 expr min(max(floor(\$f1 + 0.5) \, 0) \, 8);
+#X obj 360 164 expr min(max(floor(\$f1 + 0.001) \, 0) \, 8);
+#X obj 530 164 expr min(max(floor(\$f1 + 0.001) \, 0) \, 8);
 #X obj 700 164 t a a a b;
 #X obj 20 200 s \$0-any;
 #X obj 190 200 unpack f f;
