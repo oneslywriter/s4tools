@@ -246,8 +246,8 @@ class FX:
         three arrived as 1.00787, CC 6 on a 0-1 knob with step 0.1 as 0.047 (measured 2026-12-07). A choice is
         rounded down, as the S-4's screen shows it (CC 64 on a choice of twelve, 5.54, shows state 5: 2026-12-20),
         with 0.001 to spare for a value a hair under its state; until 2026-12-20 it went to the nearest state, so
-        the upper half of each step played the state above the one on the screen. A `step` knob still goes to the
-        nearest step: how the screen rounds one isn't measured."""
+        the upper half of each step played the state above the one on the screen. A `step` knob goes to the nearest
+        step: the screen shows one only as a bar, drawn at the value itself (2026-12-21)."""
         if 'states' in fields:
             e = f'min(max(floor($f1 + 0.001), 0), {len(fields["states"]) - 1})'
         elif fields.get('step'):
