@@ -136,7 +136,25 @@ def write_keep(path, ring, post, kp, ring_n, sr):
         f.write(b'data' + struct.pack('<I', len(data)) + data)
 
 
+def cap_memory(mb, jack=False):
+    """On the S-4 (about 900 MB, no swap), keeps this tool from getting the S-4 app killed: caps its address space at
+    MB (plus JACK's shared memory, about 100 MB, if it is a JACK client), so a runaway fails with a MemoryError, and
+    makes it the first process the kernel kills if memory runs out anyway (otherwise the app, which has the highest
+    oom_score). Programs it starts inherit both. Does nothing on a computer."""
+    import glob, os, resource
+    if not os.path.exists('/usr/bin/S4'):
+        return
+    if jack:
+        mb += sum(os.path.getsize(p) for p in glob.glob('/dev/shm/jack-*')) >> 20
+    soft, hard = resource.getrlimit(resource.RLIMIT_AS)
+    lim = min(x for x in (mb << 20, soft, hard) if x != resource.RLIM_INFINITY)
+    resource.setrlimit(resource.RLIMIT_AS, (lim, hard))
+    with open('/proc/self/oom_score_adj', 'w') as f:
+        f.write('1000')
+
+
 def main():
+    cap_memory(320, jack=True)
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--thresh', type=float, default=-30, help='dBFS (default -30)')
     ap.add_argument('--target', choices=sorted(NOTE), default='t1')
