@@ -16,6 +16,7 @@
  *
  *   zig cc -target aarch64-linux-gnu.2.36 -O2 -std=c11 -D_GNU_SOURCE -Wall -Wextra -o s4-thresh s4thresh.c
  */
+#include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <math.h>
@@ -26,6 +27,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/prctl.h>
+#include <sys/resource.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -265,6 +268,33 @@ static void usage(void)
     exit(2);
 }
 
+/* As cap_memory() in s4-thresh.py: on the S-4 (about 900 MB, no swap), keeps this program from getting the S-4 app
+ * killed. Caps its address space at mb MB plus JACK's shared memory (which it maps), so a runaway fails to allocate,
+ * and makes it the first process the kernel kills if memory runs out anyway (otherwise the app, which has the
+ * highest oom_score). Does nothing on a computer. */
+static void cap_memory(unsigned long long mb)
+{
+    struct stat st;
+    if (stat("/usr/bin/S4", &st)) return;
+    unsigned long long lim = mb << 20;
+    DIR *d = opendir("/dev/shm");
+    for (struct dirent *e; d && (e = readdir(d));) {
+        char path[300];
+        snprintf(path, sizeof path, "/dev/shm/%s", e->d_name);
+        if (!strncmp(e->d_name, "jack-", 5) && !stat(path, &st)) lim += (unsigned long long)st.st_size;
+    }
+    if (d) closedir(d);
+    struct rlimit r;
+    if (!getrlimit(RLIMIT_AS, &r)) {
+        if (r.rlim_cur != RLIM_INFINITY && r.rlim_cur < lim) lim = r.rlim_cur;
+        if (r.rlim_max != RLIM_INFINITY && r.rlim_max < lim) lim = r.rlim_max;
+        r.rlim_cur = lim;
+        setrlimit(RLIMIT_AS, &r);
+    }
+    FILE *f = fopen("/proc/self/oom_score_adj", "w");
+    if (f) { fputs("1000", f); fclose(f); }
+}
+
 int main(int argc, char **argv)
 {
     double thresh_db = -30, hold = 2, seconds = 0, delay_ms = 0;
@@ -310,6 +340,7 @@ int main(int argc, char **argv)
     }
     if (!nports) usage();
 
+    cap_memory(192);
     load();
     if (!dry) {
         load_alsa();

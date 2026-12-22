@@ -34,6 +34,9 @@ stop_service() {
 
 start_service() {   # $1: S4-service's PATH. The environment is the Launcher factory entry's.
     cd /opt/launcher/apps/factory || return 1
+    # S4-service and the app inherit this shell's limits: clear a tool's memory cap and OOM setting (cap_memory)
+    ulimit -v unlimited
+    echo 0 >/proc/$$/oom_score_adj
     env -i USER=root HOME=/ TERM=vt102 SHELL=/bin/sh LAUNCHER_ROOT=/opt/launcher APP_ID=factory \
         APP_DIR=/opt/launcher/apps/factory APP_DATA=/opt/launcher/data/factory PATH="$1" \
         start-stop-daemon -b -S -m -p /var/run/S4-service.pid -x /usr/bin/S4-service || return 1

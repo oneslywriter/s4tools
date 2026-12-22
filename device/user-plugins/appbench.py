@@ -64,6 +64,8 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SHIM = '/tmp/s4shim'
+# shimctl.sh restarts the app, which must not inherit this tool's memory cap and OOM setting (cap_memory)
+SHIMCTL = ['sh', '-c', 'ulimit -v unlimited; echo 0 >/proc/$$/oom_score_adj; exec sh "$@"', 'sh', f'{SHIM}/shimctl.sh']
 TORSO = '/tmp/torso'
 PROJECTS = '/data/PROJECTS'
 PLUGINS = '/data/PLUGINS'
@@ -383,7 +385,7 @@ def sh(args, timeout):
 def restart():
     """A fresh app with the shim: (its torso.log, its pid), once it has read its settings."""
     old = os.path.realpath(os.path.join(TORSO, 'latest'))
-    rc, out = sh(['sh', f'{SHIM}/shimctl.sh', 'start'], 120)
+    rc, out = sh(SHIMCTL + ['start'], 120)
     if rc:
         raise RuntimeError('shimctl.sh start failed: ' + out)
 
@@ -515,7 +517,7 @@ def run(i, project, o, out, tag, state):
 def restore(result):
     """The stock app again; checked."""
     for attempt in range(2):
-        rc, out = sh(['sh', f'{SHIM}/shimctl.sh', 'stop'], 150)
+        rc, out = sh(SHIMCTL + ['stop'], 150)
         pid = wait_for(lambda: pidof('S4'), 60)
         ok = rc == 0 and pid and 's4shim' not in read(f'/proc/{pid}/maps')
         log(f'starting the stock app again: {"done" if ok else "FAILED: " + out[-300:]}')
@@ -525,7 +527,25 @@ def restore(result):
     result['restored'] = False
 
 
+def cap_memory(mb, jack=False):
+    """On the S-4 (about 900 MB, no swap), keeps this tool from getting the S-4 app killed: caps its address space at
+    MB (plus JACK's shared memory, about 100 MB, if it is a JACK client), so a runaway fails with a MemoryError, and
+    makes it the first process the kernel kills if memory runs out anyway (otherwise the app, which has the highest
+    oom_score). Programs it starts inherit both. Does nothing on a computer."""
+    import glob, os, resource
+    if not os.path.exists('/usr/bin/S4'):
+        return
+    if jack:
+        mb += sum(os.path.getsize(p) for p in glob.glob('/dev/shm/jack-*')) >> 20
+    soft, hard = resource.getrlimit(resource.RLIMIT_AS)
+    lim = min(x for x in (mb << 20, soft, hard) if x != resource.RLIM_INFINITY)
+    resource.setrlimit(resource.RLIMIT_AS, (lim, hard))
+    with open('/proc/self/oom_score_adj', 'w') as f:
+        f.write('1000')
+
+
 def main():
+    cap_memory(384, jack=True)
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', required=True)
     ap.add_argument('--runs', default=DEFAULT_RUNS)

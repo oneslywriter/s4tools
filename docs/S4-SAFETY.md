@@ -131,6 +131,7 @@ Day to day, projects are covered by:
 - Every service gets an off file in `/persistent`, an `uninstall.sh`, and a number after `S25`. It must skip itself when `S4-recovery` runs or `ctrl-button-check` succeeds.
 - Don't touch `autoboot.txt`, `config.txt`, the boot partitions or the partition table.
 - Keep memory small: write recordings to files and analyse them on the PC, and never hold audio as per-sample Python lists (32 bytes a sample).
+- Cap the memory of tools that run on the S-4: the ones in `device/` call `cap_memory()` first, which limits their address space (`RLIMIT_AS`, what `ulimit -v` sets) and sets their `oom_score_adj` to 1000. A runaway then fails to allocate, or is the first process the kernel kills, instead of the app. Programs a tool starts inherit both, so anything that restarts the app clears them first, as `shimctl.sh` does.
 - Never write `/data` while it is in USB storage mode.
 - `sync` after writing to `/` or `/persistent`, since the S-4 is often switched off at the power switch.
 - Test in `/tmp` (RAM) first, with small files. A mistake there disappears at the next reboot.
