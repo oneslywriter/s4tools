@@ -16,7 +16,7 @@
 
   // whether the S-4 answers with MIDI feedback (S4.midi.fb), and what that gives
   const FB_MEM = {
-    2: 'The S-4 answers with MIDI feedback, and is still finding its knobs: about 20 seconds after the S-4 app starts, and after a project load (not yet checked on the S-4). A controller on its MIDI jacks and s4tools already follow each other.',
+    2: 'The S-4 answers with MIDI feedback, and is still finding its knobs. That takes about 20 seconds after the S-4 app starts. A controller on its MIDI jacks and s4tools already follow each other.',
     1: 'The S-4 answers with MIDI feedback, but the S-4 app isn\'t running.',
     4: 'The S-4 answers with MIDI feedback, but it can\'t read the knobs on this S-4 OS. A controller on its MIDI jacks and s4tools still follow each other.',
     0: 'The S-4 answers with MIDI feedback, with reading its knobs switched off. A controller on its MIDI jacks and s4tools still follow each other.',
@@ -29,7 +29,7 @@
     if (fb.status === 'none') return 'No answer. That is normal for a stock S-4: it sends nothing when its knobs turn, so Live shows what s4tools last sent.';
     if (fb.status === 'old') return 'The S-4 answers with an older MIDI feedback: knobs turned on the S-4 show up in Live. Update it on the S-4 to see its state here and to use threshold REC on the S-4.';
     if (fb.status !== 'on') return 'Not asked yet. Check asks the S-4.';
-    const knobs = FB_MEM[fb.mem] || 'The S-4 answers with MIDI feedback. A knob turned on the S-4 shows up in Live, and so does a scene or project loaded there (not yet checked on the S-4). A controller on its MIDI jacks keeps up too.';
+    const knobs = FB_MEM[fb.mem] || 'The S-4 answers with MIDI feedback. A knob turned on the S-4 shows up in Live, and so does a scene or project loaded there (checked as far as the S-4\'s MIDI ports, not with Live yet). A controller on its MIDI jacks keeps up too.';
     if (fb.thresh >= 2) return knobs + ` Threshold REC on the S-4 is installed${M.FB_UNTESTED ? ' (untested)' : ''}: in Threshold mode, the recorder's → menu offers it.`;
     return knobs + (fb.thresh === 1 ? ' Threshold REC on the S-4 is installed, but switched off.' : '');
   }

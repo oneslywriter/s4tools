@@ -99,7 +99,7 @@
       <h1>Threshold REC on the S-4 itself</h1>
       <p class="lede">When s4tools' recorder hears a sound and starts a take on the Torso S-4, the take misses about the first 45 ms: the sound travels to the computer, and REC travels back. With two small tools installed on the S-4, it listens at its own inputs and presses REC itself, and in the tests a track's take kept the whole sound.</p>
       <div class="aside warn">
-        <p><strong>Untested on the S-4.</strong> The program that listens and presses REC, s4-thresh, was tested on the S-4 on 2026-12-06, started by hand. Arming it from s4tools hasn't run on an S-4 yet: MIDI feedback 1.1.0 and later, which arms it, and s4-thresh's changes since that test have only run on a computer.</p>
+        <p><strong>Untested on the S-4.</strong> The program that listens and presses REC, s4-thresh, was tested on the S-4 on 2026-12-06, started by hand. Arming it from s4tools hasn't run on an S-4 yet: MIDI feedback 1.3.1 runs on one since 2026-12-25, but the part of it that arms s4-thresh, and s4-thresh's changes since that test, have only run on a computer.</p>
         <p><strong>Unofficial.</strong> Torso doesn't make or support these tools. They change the S-4's system, so use them at your own risk. Like the rest of s4tools, they come without warranty.</p>
       </div>
     </div>
@@ -143,10 +143,10 @@ cd s4tools</code><button type="button" data-copy="c1">Copy</button></div></div><
 
     <section>
       <h2 id="install">Install it on the S-4</h2>
-      <p>Both are library packages for the Launcher, installed from the computer over SSH. The Launcher hides libraries from its app list, so its INSTALL FROM USB screen probably won't offer them (not tried). Threshold REC needs MIDI feedback 1.1.0 or later; the repository has 1.3.0. Run the commands in the repository's top folder.</p>
+      <p>Both are library packages for the Launcher, installed from the computer over SSH. The Launcher hides libraries from its app list, so its INSTALL FROM USB screen probably won't offer them (not tried). Threshold REC needs MIDI feedback 1.1.0 or later; the repository has 1.3.1. Run the commands in the repository's top folder.</p>
       <ol class="steps">
-        <li><div><strong>Save your project on the S-4.</strong> Installing or updating MIDI feedback restarts the S-4 app, and an unsaved project is lost.</div></li>
-        <li><div>Install MIDI feedback: copy its folder to the S-4, then run its install step. The S-4 app restarts. The same steps should update an older MIDI feedback in place (not yet tried on an S-4).
+        <li><div><strong>Save your project on the S-4.</strong> Installing MIDI feedback restarts the S-4 app, and an unsaved project is lost. An update may restart it too.</div></li>
+        <li><div>Install MIDI feedback: copy its folder to the S-4, then run its install step. The S-4 app restarts. The same steps update an older MIDI feedback in place, and the app goes on running then (tried with 1.0.2 to 1.3.1).
           <div class="cmd"><code id="c4">scp -r device/midi-bridge root@S4_IP:/tmp/</code><button type="button" data-copy="c4">Copy</button></div>
           <div class="cmd"><code id="c5">ssh root@S4_IP "sh /tmp/midi-bridge/install.sh"</code><button type="button" data-copy="c5">Copy</button></div></div></li>
         <li><div>Install s4-thresh, with the program you built in its folder. Nothing restarts. The install stops if the program is missing or doesn't run on the S-4.
@@ -228,7 +228,7 @@ cd s4tools</code><button type="button" data-copy="c1">Copy</button></div></div><
     </section>
 
     <footer>
-      <p>Written on 2026-12-20 for MIDI feedback 1.3.0 and s4-thresh 1.0.0.</p>
+      <p>Written on 2026-12-20 and updated on 2026-12-25, for MIDI feedback 1.3.1 and s4-thresh 1.0.0.</p>
       <p>s4tools is free and open source under the MIT license. The source is on <a href="https://github.com/oneslywriter/s4tools">GitHub</a>. What s4tools keeps in this browser, and what the web server sees: the <a href="privacy.html">privacy notice</a>.</p>
       <p>Part of <a href="../">s4tools</a>, an independent project, not affiliated with Torso Electronics.</p>
     </footer>
