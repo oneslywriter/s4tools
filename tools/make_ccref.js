@@ -94,7 +94,7 @@
   row(disc, { cc: 48, name: 'START', key: 'start', mode: M('FREE', 'free') + ' (AS RECORDED)', unit: 's', formula: 'x · T', note: 'T = the sample\'s length in seconds' });
   row(disc, { cc: 49, name: 'LENGTH', key: 'length', mode: 'a grid (SYNC, STRETCH)', unit: 'beats', formula: 'g · (round(x · (n - 1)) + 1)', note: 'one grid step to the whole sample' });
   row(disc, { cc: 49, name: 'LENGTH', key: 'length', mode: M('FREE', 'free') + ' (AS RECORDED)', unit: 's', formula: 'x · T', note: '0 to the whole sample' });
-  P.MAT.DISC.forEach(sp => specRows(disc, sp, sp.cc, sp.key));
+  P.MAT.DISC.forEach(sp => specRows(disc, sp, sp.cc, sp.key, sp.key === 'offset' ? { note: "for a sample of 8 s: the CC goes from minus to plus the sample's length" } : {}));
   row(disc, { cc: 53, name: 'XFADE', key: 'xfade', unit: '%', to: c => U.to(c), curve: U, def: 0 });
   row(disc, { cc: 56, name: 'LEVEL', key: 'level', unit: 'dB', to: c => P.LEVEL.to(c), curve: P.LEVEL, def: 0 });
   disc.notes.push('START and LENGTH depend on the sample. For a sample 8 beats long, grid 1/4 (n = 8): START 0 to 7 beats, LENGTH 1 to 8; grid 1/16 (n = 32): START 0 to 7.75, LENGTH 0.25 to 8 (calibration round 4).');

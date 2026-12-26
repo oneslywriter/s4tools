@@ -3,7 +3,7 @@
 // Every conversion was measured on the S-4 (OS 2.x): each parameter was set over MIDI to 32 values across
 // 0-127 in calibration projects, which were saved and read back. The curves below reproduce every reading
 // (to float precision). The app keeps exact values in these units; MIDI only reaches the nearest of the
-// 128 CC steps (e.g. OFFSET moves 126 ms per step), so the hardware preview is the nearest CC while the
+// 128 CC steps (e.g. PAN moves 1.6 % per step), so the hardware preview is the nearest CC while the
 // export writes the exact value.
 (function (S4) {
   const P = S4.params = {};
@@ -29,7 +29,7 @@
   const U = lin(0, 1), BI = lin(-1, 1);
   P.curves = { lin, expo, rexp, geo, steps };
 
-  // [key, cc, curve, opts]. opts: unit ('s' | 'ms' | 'st' | 'dB' | '%' | '±' | 'x' | 'Hz' | 'beats' | 'idx' |
+  // [key, cc, curve, opts]. opts: unit ('s' | 'ms' | 'st' | 'dB' | '%' | '±' | '±%' | 'x' | 'Hz' | 'beats' | 'idx' |
   // 'scale' | 'dj' | ''), int (stored as an integer), def (the S-4's default: the value fresh devices store, the
   // most common one across 43 saved projects), label, step (keyboard / wheel resolution in the unit), detent
   // (a value the fader snaps to), modes (below).
@@ -175,7 +175,7 @@
   // Material parameters Build edits in S-4 units (the rest of the material is mapped in s4project.js).
   P.MAT = {
     DISC: [
-      p('offset', 52, lin(-8, 8), { unit: 'ms', detent: 0, step: 0.001, label: 'OFFSET' }),
+      p('offset', 52, lin(-8, 8), { unit: 'ms', detent: 0, step: 0.001, label: 'OFFSET' }), // its CC: P.DISC_OFFSET
       p('glide', 54, expo(0, 4, 4), { unit: 's', label: 'GLIDE' }),
       pct('density', 58, { def: 0.7, label: 'DENSITY' }),
       p('sos', 57, rexp(-100, 0, 4), { unit: 'dB', label: 'SOS' }),
@@ -187,6 +187,9 @@
       pct('velocity', 58, { def: 0.5, label: 'VELOCITY' }), bi('filter_amount', 60, { label: 'FLTR AMOUNT' }), bi('filter_shape', 61, { label: 'FLTR SHAPE' }),
     ],
   };
+  // DISC OFFSET's CC goes as far as the sample is long, either way (read on the S-4 with samples of 0.5 and 8 s,
+  // 2026-12-26; the calibration had one of 8 s). Live can't know which sample is there, so its knob shows a share of it.
+  P.DISC_OFFSET = { cc: 52, curve: BI, unit: '±%', def: 0 };
   // Levels in dB (DISC 56, TAPE 50, POLY 50) on the S-4's level curve.
   P.LEVEL = rexp(-100, 12, 4);
   // Calibration round 4 (S4T CAL4, 2026-10-22). DISC / TAPE SPEED in semitones in FREE (OCTAVES and the scales
@@ -221,6 +224,7 @@
     switch (spec.unit) {
       case '%': return trim(v * 100, Math.abs(v) < 0.1 ? 1 : 0) + '%';
       case '±': return signed(v, trim(v * 100, Math.abs(v) < 0.1 ? 1 : 0));
+      case '±%': return signed(v, trim(v * 100, Math.abs(v) < 0.1 ? 1 : 0)) + '%';
       case 'ms': return Math.abs(v) >= 1 ? signed(v, trim(v, 3)) + ' s' : signed(v, trim(v * 1000, Math.abs(v) < 0.1 ? 1 : 0)) + ' ms';
       case 's': return v < 1 ? trim(v * 1000, v < 0.01 ? 2 : v < 0.1 ? 1 : 0) + ' ms' : trim(v, 2) + ' s';
       case 'st': return signed(v, trim(v, Number.isInteger(v) ? 0 : 2)) + ' st';
@@ -258,7 +262,8 @@
     if (!m) return null;
     let v = parseFloat(m[1]);
     const u = m[2] || '';
-    if (spec.unit === '%' || spec.unit === '±' || spec.unit === 'dj') v = u === '%' || !u ? v / 100 : v;
+    if (spec.unit === '±%' && u && u !== '%') return null; // a time, say: a share of what isn't known here
+    if (spec.unit === '%' || spec.unit === '±' || spec.unit === '±%' || spec.unit === 'dj') v = u === '%' || !u ? v / 100 : v;
     else if (spec.unit === 'ms') v = u === 's' ? v : v / 1000;
     else if (spec.unit === 's') v = u === 'ms' || (!u && v > Math.max(spec.curve.to(0), spec.curve.to(127))) ? v / 1000 : v;
     else if (spec.unit === 'bars') v = u === 'b' || u.startsWith('beat') ? v : v * 4; // bars typed, beats stored

@@ -1072,6 +1072,13 @@
       const spd = S4.ctl.spec(`p.${ti}.material.46`), tmp = S4.ctl.spec(`p.${ti}.material.47`);
       ok(vals['DISC.46'] === Math.round(spd.curve.from(sv.speed)) && vals['DISC.47'] === Math.round(tmp.curve.from(sv.tempo)), 'DISC SPEED and TEMPO follow', [vals['DISC.46'], vals['DISC.47'], sv]);
       ok(S4.ctl.exact(`p.${ti}.material.47`) === sv.tempo, 'the TEMPO knob shows the project\'s exact value', [S4.ctl.exact(`p.${ti}.material.47`), sv.tempo]);
+      // OFFSET: seconds in the project, a share of the sample on its knob
+      const mx0 = tr0.mx;
+      tr0.mx = { ...mx0, DISC: { ...(mx0 && mx0.DISC), offset: sv.secs / 4 } };
+      S4.ctl.launch(used[0] + 1);
+      ok(sv.secs > 0 && vals['DISC.52'] === 79 && S4.ctl.format(`p.${ti}.material.52`, 79) === '+25%', 'DISC OFFSET follows as a share of the sample', [sv.secs, vals['DISC.52'], S4.ctl.format(`p.${ti}.material.52`, vals['DISC.52'])]);
+      tr0.mx = mx0;
+      S4.ctl.launch(used[0] + 1);
     }
     // the mixer belongs to the project: taken on the first launch after the import, then left to Live
     const mt = S4.cr.proj.mix.tracks[0], cs0 = S4.state.tracks[0];
@@ -1938,6 +1945,9 @@
     ok(C.format('p.0.material.47', 13) === '120 BPM' && C.format('p.0.material.56', 66) === '-0.2 dB', 'DISC TEMPO in BPM, LEVEL in dB', [C.format('p.0.material.47', 13), C.format('p.0.material.56', 66)]);
     ok(C.format('p.0.granular.63', 85) === '1/16' && /\//.test(C.format('mod.0.14', 99)), 'rates as note lengths', C.format('mod.0.14', 99));
     ok(C.parse('p.0.material.56', '0 dB') === 66 && C.parse('p.0.granular.63', '1/32') === 106 && C.parse('p.0.material.47', 'nonsense') === null, 'typed values become CCs');
+    // OFFSET's CC goes as far as the sample is long, whichever that is: a share of it, not seconds
+    const off = [0, 63, 64, 111, 127].map(c => S4.params.fmt(S4.ctl.spec('p.0.material.52'), S4.ctl.spec('p.0.material.52').curve.to(c))).join();
+    ok(off === '-100%,-0.8%,+0.8%,+75%,+100%' && C.parse('p.0.material.52', '+50%') === 95 && C.parse('p.0.material.52', '250 ms') === null, 'DISC OFFSET as a share of the sample', off);
     st.tracks[0].modes = { 'MOSAIC.63': 'free' };
     ok(/Hz$/.test(C.format('p.0.granular.63', 64)), 'a FREE rate from the project shows Hz', C.format('p.0.granular.63', 64));
     st.tracks[0].devices.material = 'TAPE'; st.tracks[0].mat = { dev: 'TAPE', grid: 4, steps: 11.25, lengthMode: '1/1', speedMode: '' };

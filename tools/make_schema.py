@@ -260,7 +260,7 @@ DISC = {
     'length': param('LENGTH', 'Length of the loop region: beats (mode = grid), or seconds when mode is "free". With LOOP off and a LENGTH longer than the sample, the sample plays once and then silence. CC 49 steps evenly from one grid step to the whole sample, or 0 to the sample\'s seconds in FREE (CAL4).', num(0), 'beats', 4, 49,
                     [mode(g, g, f'grid {g}; value in beats') for g in GRIDS] + [mode('free', 'FREE', 'seconds', num(0), 's')], '1/1'),
     'zoom': param('ZOOM', 'Waveform zoom on the S-4\'s screen (display only); only 0 seen.', num(0), '', 0, None),
-    'offset': param('OFFSET', 'Playback offset in seconds (verified: +0.6 moves the content 0.600 s, VERIFY). MIDI reaches -8 to +8 s (126 ms per CC step); larger values set on the S-4 are stored too (10.88 seen).', num(), 's', 0, 52),
+    'offset': param('OFFSET', 'Playback offset in seconds (verified: +0.6 moves the content 0.600 s, VERIFY). MIDI reaches from minus to plus the sample\'s length (CC 0 to 127: 126 ms per step with a sample of 8 s, 8 ms with one of 0.5 s); 10.88 s was seen in a saved project.', num(), 's', 0, 52),
     'xfade': XFADE(53),
     'glide': param('GLIDE', 'Speed glide in seconds, 0 to 4, exponential knob.', num(0, 4), 's', 0, 54),
     'density': param('DENSITY', 'Density, 0 to 1. A fresh DISC is at 0.7.', num(0, 1), '%', 0.7, 58),

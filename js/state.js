@@ -146,6 +146,9 @@
   const round = c => ({ to: x => Math.round(c.to(x)), from: c.from });
   function matSpec(tr, dev, cc) {
     const P = S4.params, { lin } = P.curves, x = tr.mat && tr.mat.dev === dev ? tr.mat : {};
+    if (dev === 'DISC' && cc === P.DISC_OFFSET.cc) { // x.offset: a project's seconds (follow.js), shown until a CC goes out
+      return x.offset ? { ...P.DISC_OFFSET, fmt: v => (v ? P.fmt(P.DISC_OFFSET, v) : P.fmt({ unit: 'ms' }, x.offset)) } : P.DISC_OFFSET;
+    }
     const sp = (P.MAT[dev] || []).find(s => s.cc === cc);
     if (sp) return sp;
     if (cc === 53) return { curve: lin(0, 1), unit: '%', def: 0 }; // XFADE

@@ -272,7 +272,7 @@ DISC: sample playback streamed from disk.
 | | mode `"1/64"` | number 0 to … | mode '1/64' = 1/64: grid 1/64; value in beats |
 | | mode `"free"` | number 0 to … | mode 'free' = FREE: seconds |
 | `disc.zoom` | **ZOOM** | number 0 to … <br>default `0` | Waveform zoom on the S-4's screen (display only); only 0 seen. |
-| `disc.offset` | **OFFSET**<br>CC 52 | number s<br>default `0` | Playback offset in seconds (verified: +0.6 moves the content 0.600 s, VERIFY). MIDI reaches -8 to +8 s (126 ms per CC step); larger values set on the S-4 are stored too (10.88 seen). |
+| `disc.offset` | **OFFSET**<br>CC 52 | number s<br>default `0` | Playback offset in seconds (verified: +0.6 moves the content 0.600 s, VERIFY). MIDI reaches from minus to plus the sample's length (CC 0 to 127: 126 ms per step with a sample of 8 s, 8 ms with one of 0.5 s); 10.88 s was seen in a saved project. |
 | `disc.xfade` | **XFADE**<br>CC 53 | number 0 to 1 %<br>default `0` | Crossfade at the loop point, 0 to 1. |
 | `disc.glide` | **GLIDE**<br>CC 54 | number 0 to 4 s<br>default `0` | Speed glide in seconds, 0 to 4, exponential knob. |
 | `disc.density` | **DENSITY**<br>CC 58 | number 0 to 1 %<br>default `0.7` | Density, 0 to 1. A fresh DISC is at 0.7. |

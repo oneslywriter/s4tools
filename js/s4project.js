@@ -275,7 +275,7 @@
     const stretch = !warp && tr.tempo === 'stretch' && s.bpm;
     const sync = (tr.tempo === 'sync' || tr.tempo === 'stretch') && s.bpm;
     const sp = stretch ? stretchSpeed(tr) : sync ? (warp ? V(0, 'octaves') : discSpeed(tr, 'octaves')) : discSpeed(tr, 'free');
-    const out = { speed: sp.value, tempo: warp ? PT : sb, secs, speedMode: sp.mode, tempoMode: stretch ? 'stretch' : sync ? 'sync' : 'free' };
+    const out = { speed: sp.value, tempo: warp ? PT : sb, secs: secs != null && warp ? (secs * sb) / PT : secs, speedMode: sp.mode, tempoMode: stretch ? 'stretch' : sync ? 'sync' : 'free' };
     if (secs == null) return out;
     if (!sync) return Object.assign(out, { start: 0, length: secs });
     const g = GRID_BEATS[tr.grid] || 1, total = (secs * sb) / 60, start = tr.start || 0;

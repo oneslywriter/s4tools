@@ -1054,7 +1054,7 @@
     8
    ],
    "default": 0,
-   "note": null
+   "note": "for a sample of 8 s: the CC goes from minus to plus the sample's length"
   },
   {
    "section": "MATERIAL: DISC",

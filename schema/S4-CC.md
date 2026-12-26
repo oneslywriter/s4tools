@@ -40,7 +40,7 @@ Fields: `material.disc.*`.
 | 48 | START `start` | FREE ('free') (AS RECORDED) | seconds | T = the sample's length in seconds | | | | | x · T | |
 | 49 | LENGTH `length` | a grid (SYNC, STRETCH) | beats | one grid step to the whole sample | | | | | g · (round(x · (n - 1)) + 1) | |
 | 49 | LENGTH `length` | FREE ('free') (AS RECORDED) | seconds | 0 to the whole sample | | | | | x · T | |
-| 52 | OFFSET `offset` |  | seconds | -8 | -3.969 | 0.063 | 4.094 | 8 | lin -8 to 8 | 0 (CC 64) |
+| 52 | OFFSET `offset` |  | seconds | -8 | -3.969 | 0.063 | 4.094 | 8 | lin -8 to 8; for a sample of 8 s: the CC goes from minus to plus the sample's length | 0 (CC 64) |
 | 53 | XFADE `xfade` |  | 0 to 1 | 0 | 0.252 | 0.5039 | 0.7559 | 1 | lin 0 to 1 | 0 (CC 0) |
 | 54 | GLIDE `glide` |  | seconds | 0 | 0.1298 | 0.4856 | 1.46 | 4 | expo 0 to 4, k = 4 | 0 (CC 0) |
 | 56 | LEVEL `level` |  | dB | -100 | -27.55 | -1.109 | 8.542 | 12 | rexp -100 to 12, k = 4 | 0 (CC 66) |
