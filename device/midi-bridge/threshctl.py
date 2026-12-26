@@ -9,9 +9,9 @@ SIGKILL at once and nothing is cleaned up: the track's ports and the take went w
 a take in the new one. The same holds when s4-thresh dies and the app it was armed against has gone too. Only clear
 evidence counts as an app restart: its pid gone, or another start time. Nothing runs until s4tools arms it.
 
-Untested on the S-4: the bridge, this file and the s4-thresh options it uses have only run on a computer, with a
-fake s4-thresh (test_bridge.py), and with an x86-64 build of s4-thresh against stand-ins for JACK and ALSA
-(device/thresh/README.md).
+Untested on the S-4: the bridge runs there since 2026-12-25, but s4-thresh isn't installed there. This file and the
+s4-thresh options it uses have only run on a computer, with a fake s4-thresh (test_bridge.py), and with an x86-64
+build of s4-thresh against stand-ins for JACK and ALSA (device/thresh/README.md).
 """
 import glob
 import os
@@ -20,6 +20,8 @@ import signal
 import subprocess
 import sys
 import time
+
+import s4mem
 
 FB = 0xBD            # control change on channel 14, MIDI feedback's channel
 THRESH_CC = 108      # the state: 0 not installed (or MIDI feedback stopping), 1 switched off, 2 ready, 3 armed,
@@ -40,30 +42,14 @@ REC_CH = 16          # the S-4's transport channel: REC notes 36 MAIN, 37-40 T1-
 
 
 def log(*a):
-    print("s4-midi-bridge: threshold REC:", *a, file=sys.stderr, flush=True)
+    try:
+        print("s4-midi-bridge: threshold REC:", *a, file=sys.stderr, flush=True)
+    except OSError:
+        pass  # /tmp, where the log is, is full
 
 
 def fb(cc, v):
     return bytes([FB, cc, v])
-
-
-def pidof_s4():
-    """The S-4 app's pid, or None. The oldest process called S4: a child the app has just forked has the name too,
-    until it runs another program."""
-    try:
-        out = subprocess.run(["pidof", "S4"], capture_output=True, text=True, timeout=2).stdout.split()
-    except (OSError, subprocess.SubprocessError):
-        return None
-    found = []
-    for p in filter(str.isdigit, out):
-        try:
-            s = start_time(int(p))
-        except OSError as e:
-            log(f"pid {p}: {e}")
-            continue
-        if s is not None:
-            found.append((s, int(p)))
-    return min(found)[1] if found else None
 
 
 def jack(argv, end):
@@ -89,24 +75,6 @@ def connections(out):
             port = line.strip()
             conns.setdefault(port, set())
     return conns
-
-
-def start_time(pid):
-    """When process pid started (field 22 of /proc/<pid>/stat, in clock ticks since boot), or None once it has
-    exited. A process that gets the pid later has another start time. Not the name: `pidof S4` also matches the
-    program's file name, and a program can rename its main thread. Raises OSError when it can't tell (out of file
-    descriptors or memory, say): only a missing pid or a zombie counts as exited."""
-    try:
-        with open(f"/proc/{pid}/stat", "rb") as f:
-            stat = f.read()
-    except (FileNotFoundError, ProcessLookupError):  # ESRCH: it exited while being read
-        return None
-    try:
-        fields = stat[stat.rindex(b")") + 2:].split()  # from field 3 on: the name before it can hold anything
-        state, start = fields[0], int(fields[19])
-    except (ValueError, IndexError):
-        raise OSError(f"/proc/{pid}/stat: can't read {stat[:80]!r}") from None
-    return None if state in (b"Z", b"X") else start  # Z, X: exited, not yet reaped
 
 
 class Control:
@@ -160,7 +128,7 @@ class Thresh:
             self.udc = found[0] if found else ""
         if not self.udc:
             log("no USB gadget state found: a run won't end when the USB connection goes")
-        self.app_pid = app_pid or pidof_s4
+        self.app_pid = app_pid or (lambda: s4mem.app_pid(log))
         self.app_alive = app_alive or self.same_app
         self.pid = None    # the running s4-thresh
         self.fd = None     # its stdout
@@ -185,7 +153,7 @@ class Thresh:
         be read for another reason, it counts as running: a wrong "restarted" would SIGKILL s4-thresh and leave the
         track's input held back, and a take running."""
         try:
-            s = start_time(pid)
+            s = s4mem.start_time(pid)
         except OSError as e:
             if not self.app_unsure:
                 log(f"can't check the S-4 app ({e}); taking it as still running")
@@ -249,7 +217,7 @@ class Thresh:
         r, w = os.pipe()
         try:
             # From the main thread: s4-thresh's --parent asks for SIGTERM when the thread that started it ends.
-            # The bridge runs at real-time priority; s4-thresh gets the normal one (libjack raises its audio thread).
+            # That thread runs at real-time priority; s4-thresh gets the normal one (libjack raises its audio thread).
             pid = os.posix_spawn(self.bin, argv, self.env,
                                  file_actions=[(os.POSIX_SPAWN_DUP2, w, 1),
                                                (os.POSIX_SPAWN_OPEN, 0, "/dev/null", os.O_RDONLY, 0)],
@@ -264,7 +232,7 @@ class Thresh:
         os.set_blocking(r, False)
         now = self.clock()
         try:
-            app_start = start_time(app)
+            app_start = s4mem.start_time(app)
         except OSError as e:
             log(f"can't check the S-4 app yet ({e})")
             app_start = None

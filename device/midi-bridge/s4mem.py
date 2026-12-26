@@ -5,25 +5,34 @@ carries its project.json key and its current value. This module finds them after
 them; the bridge turns changes into CCs. Layout found on S-4 OS 2.2.0 (docs/S4-DEVICE-MAP.md §9):
 
   parameter object: type pointer S4+0x8b5408 at +0 (DISC SPEED / TEMPO: 0x8c6170; DISC START / LENGTH and TAPE
-                    LENGTH: 0x8cc368), value float32 at +0x140, key std::string at +0x148
+                    LENGTH: 0x8cc368), value float32 at +0x140, key std::string at +0x148, and at +0x198 a pointer
+                    to the parameter's modes, each starting with the lowest and the highest value it can have now
   device object:    a type pointer per device type, with its parameters inline after it (DISC's type pointer
                     comes after SPEED, TEMPO, START and LENGTH)
   track:            heap objects come in track order, ending with the track's SENDS device; devices in their
                     own memory mappings are found through the pointer to them that sits in their track's part
-                    of the heap (the DISCs have no pointer of their own, only ones near them: their tracks
-                    haven't been checked against the S-4)
-  material choice:  per track a 32-bit word (project.json track.material.selected: 0 DISC, 1 TAPE, 2 POLY,
-                    4 BYPASS; 3 USER is the project format's number, not yet seen in memory), then 1, 8 zero
-                    bytes and the std::string "octaves"; the four are 0x3F00 apart in the heap, track 1 first
+                    of the heap (the DISCs have no pointer of their own, only ones near them: that gave each its
+                    right track in every run of the app it was tried in, 2026-12-26)
+  material slot:    an object per track, in its track's part of the heap: type pointers S4+0x8b5b80 at +0 and
+                    0x8b5b00 at +0x30, and at +0x28 a 32-bit word, the loaded material (project.json
+                    track.material.selected: 0 DISC, 1 TAPE, 2 POLY, 3 USER, 4 BYPASS). It stays where it is while
+                    the app runs. The open project's own copy of the word, which was read up to 1.3.0, moves with
+                    project loads, and the one of the type menu (S4+0x8b7b60) runs ahead while the menu is open
 
 Another OS version may move all of this; locate() then finds too few parameters and reports it.
+
+Finding them reads about 1 GB, 6 s of work for one CPU. MIDI feedback does it with look(), in a process of its own.
 """
 import bisect
 import collections
+import json
 import os
 import struct
 import subprocess
+import sys
+import threading
 
+APP = os.environ.get("S4MB_APP") or "/usr/bin/S4"  # another program file for tests
 PARAM_VT = 0x8b5408
 PARAM_VTS = (0x8b5408, 0x8c6170, 0x8cc368)  # the parameter classes: plain, rate/time, start/length
 VALUE_OFF = 0x140
@@ -31,10 +40,12 @@ KEY_OFF = 0x148
 DEVICES = {0x4a7410: "disc", 0x8ca908: "tape", 0x8c9060: "poly", 0x8c7ef8: "mosaic", 0x8c9c28: "ring",
            0x8c5d60: "deform", 0x8cbb68: "vast", 0x8cafa0: "sends"}
 MIXER_KEYS = {f"{k}{t}" for k in ("level", "cutoff", "pan") for t in (1, 2, 3, 4)} | {"compress_amount", "main"}
+RANGE_OFF = 0x198
+SLOT_VT, SLOT_VT2, SLOT_VT2_OFF, LOADED_OFF = 0x8b5b80, 0x8b5b00, 0x30, 0x28  # a track's material slot
 MATERIALS = {0: "disc", 1: "tape", 2: "poly", 3: "user", 4: "bypass"}  # track.material.selected (3: a plugin)
 MAX_OWNER_GAP = 0x4000  # a device's parameters follow its type pointer within this many bytes
 MIN_PARAMS = 500        # fewer than this: the layout doesn't match (another OS version?)
-CHUNK = 4 << 20
+CHUNK = 1 << 20
 
 
 class Param:
@@ -52,9 +63,42 @@ class Param:
         return f"Param(T{self.track} {self.device}.{self.key} = {self.value:.5g} @ {self.addr:#x})"
 
 
-def app_pid():
-    out = subprocess.run(["pidof", "S4"], capture_output=True, text=True).stdout.split()
-    return int(out[0]) if out else None
+def app_pid(log=lambda *a: None):
+    """The S-4 app's pid, or None. The oldest process called S4: a child the app has just forked has the name too,
+    until it runs another program."""
+    try:
+        out = subprocess.run(["pidof", "S4"], capture_output=True, text=True, timeout=2).stdout.split()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    found = []
+    for p in filter(str.isdigit, out):
+        try:
+            s = start_time(int(p))
+        except OSError as e:
+            log(f"pid {p}: {e}")
+            continue
+        if s is not None:
+            found.append((s, int(p)))
+    return min(found)[1] if found else None
+
+
+def start_time(pid):
+    """When process pid started (field 22 of /proc/<pid>/stat, in clock ticks since boot), or None once it has
+    exited. A process that gets the pid later has another start time. Not the name: `pidof S4` also matches the
+    program's file name, and a program can rename its main thread. Raises OSError when it can't tell (out of file
+    descriptors or memory, say): only a missing pid, a zombie or a process without memory counts as exited."""
+    try:
+        with open(f"/proc/{pid}/stat", "rb") as f:
+            stat = f.read()
+    except (FileNotFoundError, ProcessLookupError):  # ESRCH: it exited while being read
+        return None
+    try:
+        fields = stat[stat.rindex(b")") + 2:].split()  # from field 3 on: the name before it can hold anything
+        state, start, size = fields[0], int(fields[19]), int(fields[20])
+    except (ValueError, IndexError):
+        raise OSError(f"/proc/{pid}/stat: can't read {stat[:80]!r}") from None
+    # Z, X: exited, not yet reaped. No memory (field 23): exiting, which takes an app of the S-4's size a while
+    return None if state in (b"Z", b"X") or not size else start
 
 
 class Memory:
@@ -67,7 +111,7 @@ class Memory:
             f = line.split()
             a, b = (int(x, 16) for x in f[0].split("-"))
             self.maps.append((a, b, f[1], f[5] if len(f) > 5 else ""))
-        self.base = min(a for a, b, perm, path in self.maps if path == "/usr/bin/S4")
+        self.base = min(a for a, b, perm, path in self.maps if path == APP)
         self.fd = os.open(f"/proc/{pid}/mem", os.O_RDONLY)
 
     def close(self):
@@ -104,11 +148,9 @@ class Memory:
                 except OSError:
                     continue
                 for pat, tag in patterns.items():
-                    i = buf.find(pat)
-                    while i != -1:
+                    for i in find_all(buf, pat):
                         if i % 8 == 0:
                             hits.append((off + i, tag))
-                        i = buf.find(pat, i + 1)
         return hits
 
     def std_string(self, addr):
@@ -118,8 +160,19 @@ class Memory:
         return self.read(ptr, n).decode("ascii", "replace")
 
 
+def find_all(buf, pat):
+    """Every place of `pat` in `buf`. It looks for `pat` without the zeros at its end, then checks the rest: most of
+    the app's memory is zero, where bytes.find is over three times as fast for something that doesn't end in one."""
+    cut = pat.rstrip(b"\0")
+    i = buf.find(cut)
+    while i != -1:
+        if buf.startswith(pat, i):
+            yield i
+        i = buf.find(cut, i + 1)
+
+
 def find_devices(mem, params):
-    """Device type pointers shortly before each run of parameters: [(addr, name)]."""
+    """Device type pointers shortly before each run of parameters, in the same memory mapping: [(addr, name)]."""
     marks = {struct.pack("<Q", mem.base + off): name for off, name in DEVICES.items()}
     found = {}
     prev = None
@@ -128,9 +181,14 @@ def find_devices(mem, params):
             prev = a
             continue  # same run
         prev = a
-        lo = a - MAX_OWNER_GAP  # and a little after it: DISC's type pointer follows its first parameters
+        # and a little after it: DISC's type pointer follows its first parameters. Not outside its mapping: a TAPE or a
+        # VAST can sit at the start of one of its own, and a read that begins before it fails
+        m = mem.mapping_of(a)
+        if m is None:
+            continue
+        lo = max(a - MAX_OWNER_GAP, m[0])
         try:
-            buf = mem.read(lo, MAX_OWNER_GAP + 0x1000)
+            buf = mem.read(lo, min(a + 0x1000, m[1]) - lo)
         except OSError:
             continue
         for pat, name in marks.items():
@@ -156,8 +214,7 @@ def owners_in_heap(mem, heap, targets):
             except OSError:
                 continue
             for pat, ds in pats.items():
-                i = buf.find(pat)
-                while i != -1:
+                for i in find_all(buf, pat):
                     j = i - 2
                     if j >= 0 and (off + j) % 8 == 0:
                         q = struct.unpack_from("<Q", buf, j)[0]
@@ -166,7 +223,6 @@ def owners_in_heap(mem, heap, targets):
                                 exact[d] = off + j
                             if d - 0x2000 <= q <= d + 0x200 and d not in owner:
                                 owner[d] = off + j
-                    i = buf.find(pat, i + 1)
     # a pointer to the device itself says more than one into its range: a neighbouring track can point near it
     owner.update(exact)
     return owner
@@ -185,30 +241,34 @@ def owner_device(mem, dev_addrs, a, before=0x1000):
     return None
 
 
+def slot_vt(mem):
+    """The 8 bytes a track's material slot starts with, its type pointer."""
+    return struct.pack("<Q", mem.base + SLOT_VT)
+
+
 def find_materials(mem):
-    """Where each track's material choice is, track 1 first (read it as a little-endian uint32 and look it up in
-    MATERIALS), or [] unless exactly four are found."""
-    tag = b"octaves\x00"
+    """Where each track's material slot is, track 1 first (for read_material()), or [] unless exactly four are
+    found."""
+    second = struct.pack("<Q", mem.base + SLOT_VT2)
     hits = []
-    for lo, hi in mem.heap():
-        for off in range(lo, hi, CHUNK):
-            try:
-                buf = mem.read(off, min(CHUNK + 0x28, hi - off))  # a little overlap: a match across the edge
-            except OSError:
-                continue
-            i = buf.find(tag, 0x20)
-            while i != -1 and i - 0x20 < CHUNK:
-                a = off + i - 0x20
-                v, one, zero, ptr, n = struct.unpack_from("<IIQQQ", buf, i - 0x20)
-                if v in MATERIALS and one == 1 and zero == 0 and ptr == a + 0x20 and n == 7:
-                    hits.append(a)
-                i = buf.find(tag, i + 1)
+    for a, _ in mem.scan({slot_vt(mem): None}, mem.heap()):
+        try:
+            if mem.read(a + SLOT_VT2_OFF, 8) == second:
+                hits.append(a)
+        except OSError:
+            continue
     return sorted(hits) if len(hits) == 4 else []
 
 
 def read_material(mem, addr):
     """A track's material ("disc", "tape", "poly", "user", "bypass"), or None for a value that isn't one."""
-    return MATERIALS.get(struct.unpack("<I", mem.read(addr, 4))[0])
+    return MATERIALS.get(struct.unpack("<I", mem.read(addr + LOADED_OFF, 4))[0])
+
+
+def value_range(mem, addr):
+    """The lowest and the highest value the parameter at addr can have now, in its first mode."""
+    modes, = struct.unpack("<Q", mem.read(addr + RANGE_OFF, 8))
+    return struct.unpack("<ff", mem.read(modes, 8))
 
 
 def locate(mem, log=lambda *a: None):
@@ -265,8 +325,55 @@ def locate(mem, log=lambda *a: None):
     return [p for p in out if not (p.device in unsure and not in_heap(dev_of[p.addr]))]
 
 
+def end_with(fd):
+    """Ends this process once the one that started it has gone, however it went: the other end of the pipe fd closes."""
+    def wait():
+        while os.read(fd, 1):
+            pass
+        os._exit(1)
+    threading.Thread(target=wait, daemon=True).start()
+
+
+def report(pid):
+    """A look, as look() reads it."""
+    said = []
+    r = {"log": said}
+    try:
+        mem = Memory(pid)
+        r["params"] = [(p.addr, p.key, p.device, p.track, p.value, struct.unpack("<Q", p.vt)[0])
+                       for p in locate(mem, log=lambda *a: said.append(" ".join(map(str, a))))]
+        r["materials"] = find_materials(mem)
+    except Exception as e:  # noqa: BLE001 - look() raises it again
+        r["error"] = str(e) if type(e) is RuntimeError else f"{type(e).__name__} {e}"
+    return json.dumps(r)
+
+
+LOOK = [sys.executable, "-S", os.path.abspath(__file__), "--look"]
+
+
+def look(pid, log=lambda *a: None):
+    """locate() and find_materials() in a process of its own: ([Param], [address]). They keep a CPU busy for seconds,
+    and Python's lock (the GIL) with it. In a thread beside the MIDI loop they held MIDI clock up by as much as 0.17 s
+    (measured on the S-4 under load), and by 0.37 s once that thread had normal priority. The process ends with the
+    one that called this."""
+    with subprocess.Popen(LOOK + [str(pid)], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as p:
+        out = p.stdout.read()
+    try:
+        r = json.loads(out)
+    except ValueError:
+        raise RuntimeError(f"the look ended with {p.returncode} and no result") from None
+    for line in r["log"]:
+        log(line)
+    if "error" in r:
+        raise RuntimeError(r["error"])
+    return [Param(*a, struct.pack("<Q", vt)) for *a, vt in r["params"]], r["materials"]
+
+
 if __name__ == "__main__":
-    import sys
+    if sys.argv[1:2] == ["--look"]:
+        end_with(0)
+        print(report(int(sys.argv[2])))
+        sys.exit()
     import time
 
     t0 = time.time()

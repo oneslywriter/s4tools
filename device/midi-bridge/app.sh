@@ -2,9 +2,9 @@
 # === LAUNCHER APP ===
 # id: s4-midi-bridge
 # name: s4tools MIDI feedback
-# version: 1.3.0
+# version: 1.3.1
 # type: library
-# description: MIDI feedback for the S-4, which sends out what changes on it, so s4tools and controllers keep up. Also arms threshold REC on the S-4 for s4tools. Version 1.3.0 is untested on the S-4.
+# description: MIDI feedback for the S-4, which sends out what changes on it, so s4tools and controllers keep up. Also arms threshold REC on the S-4 for s4tools (that part is untested on the S-4).
 # requires: launcher>=1.0.0
 # services: S29midi-bridge
 # install: sh app.sh install
@@ -12,11 +12,11 @@
 # === END ===
 # A background service with no screen of its own, so it is a library: Options > Installed libraries and
 # Options > Boot services list it, and it can be removed there. launcher-pkg copies init.d/S29midi-bridge to
-# /etc/init.d and starts it after "install"; the service restarts the S-4 app onto the bridge's ports, and
-# "uninstall" restarts it on the real ones. Either restart loses an unsaved project.
+# /etc/init.d and starts it after "install"; the service restarts the S-4 app onto the bridge's ports unless it is on
+# them already (an update), and "uninstall" restarts it on the real ones. Either restart loses an unsaved project.
 # Outside the app folder this adds /bin/amidi (see the amidi file), which "uninstall" removes.
 # The user-facing name is MIDI feedback. The package id, the folder, the service, the log and the off file keep the
-# bridge's names, so a 1.0.x install can update in place (not tried yet); amidi and S29midi-bridge keep the
+# bridge's names, so an older version updates in place (1.0.2 did, 2026-12-25); amidi and S29midi-bridge keep the
 # "s4tools MIDI bridge" marker that ours() and S29midi-bridge look for, so a /bin/amidi from an older version still
 # counts as ours.
 # Off without removing: create /persistent/s4-midi-bridge.off, then reboot. Holding CTRL at power-on starts Torso's
