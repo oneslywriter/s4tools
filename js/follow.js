@@ -47,7 +47,14 @@
     cs.mat = Object.assign({ dev, bpm: F.project().bpm }, sv); // the material's modes, grid and sample length
     const at = (n, x) => { const sp = typeof x === 'number' && S4.ctl.spec(`p.${t}.material.${n}`); if (sp) put(dev, n, sp.curve.from(x), x); };
     const mx = (tr.mx && tr.mx[dev]) || {};
-    (P.MAT[dev] || []).forEach(sp => at(sp.cc, mx[sp.key] != null ? mx[sp.key] : sp.def));
+    (P.MAT[dev] || []).forEach(sp => {
+      let x = mx[sp.key] != null ? mx[sp.key] : sp.def;
+      if (dev === 'DISC' && sp.key === 'offset') { // seconds in a project, a share of the sample on its knob
+        if (!sv.secs) cs.mat.offset = x; // the length isn't known: the knob stays in the middle and shows the seconds
+        x = sv.secs ? S4.clamp(x / sv.secs, -1, 1) : 0;
+      }
+      at(sp.cc, x);
+    });
     if (dev === 'USER') plug('material', (tr.user && tr.user.material) || {});
     else if (dev !== 'BYPASS') { at(LEVEL_CC[dev], S4.clamp(tr.lvl || 0, -100, 12)); at(53, (tr.xfade || 0) / 127); }
     if (dev === 'DISC') { at(46, sv.speed); at(47, sv.tempo); at(48, sv.start); at(49, sv.length); }

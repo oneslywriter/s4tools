@@ -7779,7 +7779,7 @@
     },
     "offset": {
      "type": "object",
-     "description": "Playback offset in seconds (verified: +0.6 moves the content 0.600 s, VERIFY). MIDI reaches -8 to +8 s (126 ms per CC step); larger values set on the S-4 are stored too (10.88 seen).",
+     "description": "Playback offset in seconds (verified: +0.6 moves the content 0.600 s, VERIFY). MIDI reaches from minus to plus the sample's length (CC 0 to 127: 126 ms per step with a sample of 8 s, 8 ms with one of 0.5 s); 10.88 s was seen in a saved project.",
      "x-label": "OFFSET",
      "x-unit": "s",
      "x-cc": 52,
