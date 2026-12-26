@@ -60,10 +60,11 @@ What the bridge keeps and passes on:
 
 Options (environment): S4MB_ECHO=0 turns the echo between the ports off (values read from memory still go out of
 both ports), S4MB_MEM=0 the memory reading. S4MB_USB / S4MB_TRS replace the real ports and S4MB_APP_USB /
-S4MB_APP_TRS the bridge's virtual ports (device paths, for testing). Threshold REC (threshctl.py): S4MB_THRESH is
-the s4-thresh program (/opt/launcher/apps/s4-thresh/s4-thresh), S4MB_THRESH_OFF its off file
-(/persistent/s4-thresh.off), S4MB_THRESH_DELAY the pre-roll for T1-T4 in ms (42; 0 for none), S4MB_THRESH_IN its
---in ports (for tests with jackhit.py), S4MB_UDC the USB gadget's state file (the first /sys/class/udc/*/state).
+S4MB_APP_TRS the bridge's virtual ports (device paths, for testing), and S4MB_APP the S-4 app's program file
+(s4mem.py, for testing). Threshold REC (threshctl.py): S4MB_THRESH is the s4-thresh program
+(/opt/launcher/apps/s4-thresh/s4-thresh), S4MB_THRESH_OFF its off file (/persistent/s4-thresh.off),
+S4MB_THRESH_DELAY the pre-roll for T1-T4 in ms (42; 0 for none), S4MB_THRESH_IN its --in ports (for tests with
+jackhit.py), S4MB_UDC the USB gadget's state file (the first /sys/class/udc/*/state).
 """
 import json
 import os
@@ -83,7 +84,10 @@ LOG_PREFIX = "s4-midi-bridge:"
 
 
 def log(*a):
-    print(LOG_PREFIX, *a, file=sys.stderr, flush=True)
+    try:
+        print(LOG_PREFIX, *a, file=sys.stderr, flush=True)
+    except OSError:
+        pass  # /tmp, where the log is, is full: MIDI goes on without it
 
 
 # ---------------------------------------------------------------- MIDI parsing
@@ -163,6 +167,11 @@ def is_cc(msg):
     return len(msg) == 3 and (msg[0] & 0xF0) == 0xB0
 
 
+def cc_key(msg):
+    """(channel 1-16, cc) of a CC."""
+    return (msg[0] & 15) + 1, msg[1]
+
+
 def fb_msg(cc, v):
     return bytes([FB_STATUS, cc, v])
 
@@ -176,14 +185,15 @@ class Router:
 
     def __init__(self, echo=True):
         self.echo = echo
-        self.values = {}  # (channel 1-16, cc) -> last value that came in from either side
-        self.when = {}    # (channel 1-16, cc) -> time.monotonic() it came in
+        # what both sides show, by (channel 1-16, cc): the last value that came in from one of them, or that
+        # MemWatcher read from the S-4 and sent to both
+        self.values = {}
+        self.when = {}    # (channel 1-16, cc) -> time.monotonic() a CC last came in for it
         self.parsers = {p: Parser() for p in ("usb", "trs", "app_usb", "app_trs")}
 
-    def recently_in(self, ch, cc, v, within=1.5):
-        """Whether this CC value came in from USB or TRS a moment ago (so the S-4's change is its echo)."""
-        k = (ch, cc)
-        return self.values.get(k) == v and time.monotonic() - self.when.get(k, -1e9) < within
+    def came_in(self, k, t, before=0.0):
+        """Whether a CC for k, a (channel, cc), came in after time t or up to `before` seconds before it."""
+        return self.when.get(k, -1e9) > t - before
 
     def handle(self, port, data):
         out = []
@@ -198,9 +208,9 @@ class Router:
                     continue
                 out.append(("app_" + port, msg))  # into the S-4 app
                 if is_cc(msg):
-                    k = ((msg[0] & 15) + 1, msg[1])
-                    self.values[k] = msg[2]
+                    k = cc_key(msg)
                     self.when[k] = time.monotonic()
+                    self.values[k] = msg[2]
                     if self.echo and not (fb and port == "trs" and msg[1] in REPORTS):
                         out.append((self.OTHER[port], msg))  # echo to the other side
             else:
@@ -300,11 +310,12 @@ class Port:
 # ---------------------------------------------------------------- the S-4's own knobs, from its memory
 
 def nearest_cc(values, v):
-    """The CC (0-127) whose stored value is nearest to v."""
+    """The CC (0-127) whose stored value is nearest to v. Midway between two (a pan at 0 is between 63 and 64) it is the
+    upper one, as in s4tools; on a step of a choice, its first CC."""
     best, bd = 0, float("inf")
     for i, x in enumerate(values):
         d = abs(x - v)
-        if d < bd:
+        if d < bd - 1e-9 or d < bd + 1e-9 and x != values[best]:
             best, bd = i, d
     return best
 
@@ -326,6 +337,17 @@ class Watched:
         self.last_cc = None
 
 
+class Span:
+    """One contiguous read, with the values in it: items is [(offset, Watched)], by offset. unpack() takes them all out
+    of what was read in one go, since that happens 50 times a second."""
+    __slots__ = ("start", "length", "watched", "unpack", "last")
+
+    def __init__(self, start, length, items):
+        self.start, self.length, self.watched, self.last = start, length, [w for _, w in items], None
+        ends = [0] + [off + 4 for off, _ in items]
+        self.unpack = struct.Struct("<" + "".join(f"{off - end}xf" for (off, _), end in zip(items, ends))).unpack_from
+
+
 class MemWatcher(threading.Thread):
     """Finds the S-4 app's parameters after it starts, then polls them. A changed value goes into `out` as
     a CC message (bytes) and `wake` is written to, so the main loop sends it out of both real ports. `state` is
@@ -338,6 +360,9 @@ class MemWatcher(threading.Thread):
     CHECK_EVERY = 2.0  # seconds between checks that the objects are still there
     RETRY = 10.0       # seconds before looking again after a failure; doubled up to RETRY_MAX while looks fail
     RETRY_MAX = 300.0
+    FOLLOW = 0.1       # seconds the app may take to follow a CC: until then its memory may still hold an older value
+    PACE = 0.001       # seconds between values sent one after the other: about what one takes on the TRS jacks
+    OFFSET = " disc.offset"  # how its Watched.name ends
 
     def __init__(self, router, out, wake):
         super().__init__(daemon=True)
@@ -345,8 +370,10 @@ class MemWatcher(threading.Thread):
         with open(os.path.join(HERE, "s4cc-bridge.json")) as f:
             self.table = json.load(f)["params"]
         self.watched = []
-        self.mat = {}  # track -> its loaded material; empty when the choice wasn't found (then all are sent)
+        self.changed = {}  # Watched -> None, in order: their values are still to be sent
+        self.mat = {}      # track -> its loaded material; without the tracks whose choice isn't known
         self.state = self.NO_APP
+        self.found = None  # the S-4 app: (pid, when it started)
 
     def set_state(self, s):
         if s != self.state:
@@ -356,56 +383,91 @@ class MemWatcher(threading.Thread):
     def run(self):
         import s4mem
         self.s4mem = s4mem
-        # A look runs at main()'s real-time priority, like the rest of this thread, and keeps a CPU busy for seconds.
-        # It isn't lowered: the MIDI thread waits for the GIL while this thread scans, and at normal priority any
-        # other task could hold the scan up. A look in a process of its own would avoid both. Neither cost has been
-        # measured on the S-4.
-        self.retry = self.RETRY
+        # This thread has normal priority (main() gives real-time priority to the MIDI loop only), so the audio never
+        # waits for it. The reading is short, and the MIDI loop hardly notices that they share Python's lock (the GIL);
+        # a look isn't, so it runs in a process of its own (s4mem.look). Both measured on the S-4: README.md.
         while True:
             try:
-                pid = s4mem.app_pid()
-                if not pid:
-                    self.set_state(self.NO_APP)
-                    time.sleep(2)
-                    continue
+                if not self.runs():
+                    self.found, self.retry = None, self.RETRY
+                    pid = s4mem.app_pid()  # only now a process is started to look for it (pidof)
+                    start = s4mem.start_time(pid) if pid else None
+                    if start is None:
+                        self.set_state(self.NO_APP)
+                        time.sleep(2)
+                        continue
+                    self.found = pid, start
                 self.set_state(self.LOOKING)
                 time.sleep(self.SETTLE)
-                if s4mem.app_pid() != pid:
-                    continue
-                self.watch(pid)
+                if self.runs():
+                    self.watch()
             except Exception as e:  # noqa: BLE001 - keep MIDI running whatever happens here
+                if self.found and not self.runs():
+                    log("memory: the app went away during the look")
+                    continue
                 log("memory:", type(e).__name__, e, f"(looking again in {self.retry:.0f} s)")
                 self.set_state(self.FAILED)
-                time.sleep(self.retry)
+                end = time.monotonic() + self.retry
                 self.retry = min(self.retry * 2, self.RETRY_MAX)  # a layout that doesn't match fails every time
+                while time.monotonic() < end and (self.runs() or not self.found):  # an app that restarts gets its own
+                    time.sleep(max(0, min(2, end - time.monotonic())))
 
-    def loaded(self, w):
-        """Whether w's device is in use: always, except a material the track hasn't loaded. (The other slots'
-        choice isn't read, so their devices count as in use.)"""
-        mat = getattr(self, "mat", {})
-        return w.material is None or not mat or mat.get(w.track) == w.material
+    def runs(self):
+        """Whether the app that was found still runs: a pid that another process has got since doesn't count. When
+        /proc can't be read for another reason, it counts as running: once the app has gone, its memory can't be read
+        either, and watch() ends."""
+        found = self.found
+        try:
+            return found is not None and self.s4mem.start_time(found[0]) == found[1]
+        except OSError:
+            return True
+
+    def app_pid(self):
+        """The app's pid, for threshold REC: found without a process started for it (pidof), which would hold MIDI up
+        at each arm. None when this doesn't know it."""
+        found = self.found
+        return found[0] if found and self.runs() else None
+
+    @staticmethod
+    def loaded(w, mat):
+        """Whether w's device is in use, with the tracks' materials `mat`: always, except a material its track hasn't
+        loaded. (The other slots' choice isn't read, so their devices count as in use.) While a track's choice isn't
+        known, its DISC, TAPE and POLY don't count: they share their CCs, so their values would contradict each
+        other."""
+        return w.material is None or mat.get(w.track) == w.material
 
     def snapshot(self, materials=False):
         """CC messages for the current value of every watched parameter of a loaded device (empty until they are
-        found), led by each track's material message when `materials` (for s4tools on USB)."""
-        mat = dict(getattr(self, "mat", {}))
+        found), led by each track's material message when `materials` (for s4tools on USB). A control that is being
+        turned from USB or TRS has the value that came in last: the S-4 may still be on its way there. An S-4 that is
+        busy (loading a project) can take longer than FOLLOW: then the answer has its older value, and what the two
+        sides show is forgotten, so that tell() sends the new one once the S-4 has it."""
+        now, mat = time.monotonic(), dict(self.mat)  # a copy: this is the MIDI loop, and the reading goes on
         msgs = [material_msg(t, m) for t, m in sorted(mat.items())] if materials else []
-        return msgs + [bytes([0xB0 | (w.ch - 1), w.cc, w.last_cc]) for w in list(self.watched)
-                       if w.last_cc is not None and self.loaded(w)]
+        for w in list(self.watched):
+            if w.last_cc is not None and self.loaded(w, mat):
+                k = w.ch, w.cc
+                turning = self.router.came_in(k, now, self.FOLLOW)
+                cc = self.router.values.get(k, w.last_cc) if turning else w.last_cc
+                if self.router.values.get(k, cc) != cc:
+                    self.router.values.pop(k, None)
+                msgs.append(bytes([0xB0 | (w.ch - 1), w.cc, cc]))
+        return msgs
 
-    def send(self, msg, dsts=("usb", "trs")):
-        self.out.put((msg, dsts))
+    def send(self, msg, dsts=("usb", "trs"), read_at=None):
+        """Has the main loop write msg to these ports. read_at: when the value in it was read from the S-4 (drain())."""
+        self.out.put((msg, dsts, read_at))
         try:
             os.write(self.wake, b"x")
         except BlockingIOError:
             pass  # the main loop has a wake-up pending already
 
-    def watch(self, pid):
+    def watch(self):
         s4mem = self.s4mem
-        t0 = time.monotonic()
+        t0, pid = time.monotonic(), self.found[0]
         mem = s4mem.Memory(pid)
         try:
-            params = s4mem.locate(mem, log=lambda *a: log("memory:", *a))
+            params, mat_addrs = s4mem.look(pid, log=lambda *a: log("memory:", *a))
             self.retry = self.RETRY  # the look worked, so whatever ends this watch waits RETRY at most
             watched = []
             for p in params:
@@ -416,54 +478,62 @@ class MemWatcher(threading.Thread):
                 w = Watched(p.addr, row["ch"] or p.track, row["cc"], row["values"], f"T{p.track} {name}", p.vt,
                             p.track, p.device if p.device in ("disc", "tape", "poly") else None)
                 w.last_v = p.value
-                w.last_cc = nearest_cc(w.values, p.value)
+                w.last_cc = self.cc_of(mem, w)
                 watched.append(w)
-            mat_addrs = s4mem.find_materials(mem)
-            self.mat = {t: s4mem.read_material(mem, a) for t, a in enumerate(mat_addrs, 1)}
+            for t, a in enumerate(mat_addrs, 1):
+                m = s4mem.read_material(mem, a)
+                if m is not None:
+                    self.mat[t] = m
             self.watched = watched
             self.set_state(self.READING)
             spans = self.spans(watched)
             log(f"memory: watching {len(watched)} of {len(params)} parameters ({time.monotonic() - t0:.0f} s)")
             log("memory: materials " + " ".join(f"T{t} {m}" for t, m in self.mat.items()) if self.mat
-                else "memory: the material choice wasn't found; sending DISC, TAPE and POLY values alike")
+                else "memory: the material choice wasn't found; DISC, TAPE and POLY values go out only as they change")
             # everything, unasked: a project load moved the objects, or s4tools and a controller have stale values
-            for m in self.snapshot(materials=True):
-                self.send(m, ("usb",) if m[0] == FB_STATUS else ("usb", "trs"))
+            for t, m in self.mat.items():
+                self.send(material_msg(t, m), ("usb",))
+            self.again(w for w in watched if self.loaded(w, self.mat))
+            marks = [(w.addr, w.vt) for w in watched[::25]] + [(a, s4mem.slot_vt(mem)) for a in mat_addrs]
+            offsets = [w for w in watched if w.name.endswith(self.OFFSET)]
             next_check = time.monotonic() + self.CHECK_EVERY
             while True:
-                time.sleep(self.POLL)
                 try:
                     self.poll_materials(mem, mat_addrs)
                     self.poll(mem, spans)
                     if time.monotonic() >= next_check:
                         next_check = time.monotonic() + self.CHECK_EVERY
-                        if s4mem.app_pid() != pid or any(mem.read(w.addr, 8) != w.vt for w in watched[::25]):
+                        # no process for this: it runs all the time, whatever the audio is doing
+                        if not self.runs() or any(mem.read(a, 8) != vt for a, vt in marks):
                             log("memory: the app restarted or its parameters moved; looking again")
                             return
+                        for w in offsets:  # another sample: the same value is another CC
+                            self.update(mem, w)
                 except OSError:  # s4mem.Memory.read raises it once the app has exited
                     log("memory: the app went away")
                     return
+                time.sleep(self.POLL)
         finally:
-            self.watched = []
-            self.mat = {}
+            self.watched, self.changed, self.mat = [], {}, {}
             mem.close()
 
     def poll_materials(self, mem, addrs):
         """A track that switched material: say so to s4tools, then send the new material's values."""
         for t, a in enumerate(addrs, 1):
             m = self.s4mem.read_material(mem, a)
-            if m is None or m == self.mat.get(t):
+            if m == self.mat.get(t):
                 continue
             log(f"memory: T{t} {self.mat.get(t)} -> {m}")
+            if m is None:  # one that isn't known here
+                del self.mat[t]
+                continue
             self.mat[t] = m
             self.send(material_msg(t, m), ("usb",))
-            for w in list(self.watched):
-                if w.track == t and w.material == m and w.last_cc is not None:
-                    self.send(bytes([0xB0 | (w.ch - 1), w.cc, w.last_cc]))
+            self.again(w for w in self.watched if w.track == t and w.material == m)
 
     @staticmethod
     def spans(watched, gap=0x4000):
-        """Groups the values to read into a few contiguous reads: [(start, length, [(offset, Watched)])]."""
+        """Groups the values to read into a few contiguous reads: [Span]."""
         ws = sorted(watched, key=lambda w: w.addr)
         out = []
         for w in ws:
@@ -474,35 +544,80 @@ class MemWatcher(threading.Thread):
                 out[-1] = (start, va + 4 - start, items)
             else:
                 out.append((va, 4, [(0, w)]))
-        return out
+        return [Span(*s) for s in out]
 
     def poll(self, mem, spans):
-        for start, length, items in spans:
-            buf = mem.read(start, length)
-            for off, w in items:
-                v = struct.unpack_from("<f", buf, off)[0]
-                if v == w.last_v:
-                    continue
-                w.last_v = v
-                cc = nearest_cc(w.values, v)
-                if cc == w.last_cc:
-                    continue
-                w.last_cc = cc
-                if not self.loaded(w):
-                    continue  # a material the track hasn't loaded: its CCs would set the loaded one's knobs
-                if self.router.recently_in(w.ch, w.cc, cc):
-                    continue  # the S-4 following a CC that came from USB or TRS: both sides know it
-                self.send(bytes([0xB0 | (w.ch - 1), w.cc, cc]))
+        """Reads the values and sends those that have changed."""
+        t = time.monotonic()
+        for s in spans:
+            values = s.unpack(mem.read(s.start, s.length))
+            if values == s.last:
+                continue
+            s.last = values
+            for w, v in zip(s.watched, values):
+                if v != w.last_v:
+                    w.last_v = v
+                    self.update(mem, w)
+        if self.changed:
+            self.tell(t)
+
+    def update(self, mem, w):
+        """Notes w's CC, to be sent if it is another one."""
+        cc = self.cc_of(mem, w)
+        if cc != w.last_cc:
+            w.last_cc = cc
+            self.changed[w] = None
+
+    def cc_of(self, mem, w):
+        """The CC for w's value. DISC's OFFSET goes as far as the sample is long, where its table has 8 s: its range
+        is read along with it. Where that can't be read (another OS version), the table's holds."""
+        v = w.last_v
+        if w.name.endswith(self.OFFSET):
+            try:
+                longest = self.s4mem.value_range(mem, w.addr)[1]
+                if 0 < longest < 1e5:
+                    v *= w.values[-1] / longest
+            except (OSError, OverflowError, struct.error):  # if the app has exited, the next read says so
+                pass
+        return nearest_cc(w.values, v)
+
+    def again(self, watched):
+        """Has poll() send these, whether or not they change."""
+        for w in watched:
+            self.router.values.pop((w.ch, w.cc), None)
+            self.changed[w] = None
+
+    def tell(self, read_at):
+        """Sends what has changed, as it was read at read_at, unless both sides show it already: the S-4 followed a CC
+        from one of them, and the other got its echo. One by one, no faster than the TRS jacks carry them: many at
+        once (every value after a look, a scene launch) would hold MIDI clock up there.
+
+        A control that a CC has just come in for waits for the next read. The S-4 follows a moment later, so what was
+        read may be an older value of the same turn, and would pull the knob back on the side that turns it. Once
+        FOLLOW has gone by without another CC, the S-4 has either what came in or made something else of it, which
+        goes out then."""
+        for w in list(self.changed):
+            k = w.ch, w.cc
+            if self.router.came_in(k, read_at, self.FOLLOW):
+                continue
+            del self.changed[w]
+            if w.track in self.mat and not self.loaded(w, self.mat):
+                continue  # a material the track hasn't loaded: its CCs would set the loaded one's knobs
+            if self.router.values.get(k) == w.last_cc:
+                continue
+            self.router.values[k] = w.last_cc
+            self.send(bytes([0xB0 | (w.ch - 1), w.cc, w.last_cc]), read_at=read_at)
+            time.sleep(self.PACE)
 
 
 # ---------------------------------------------------------------- talking to s4tools
 
-def guarded(f, *a, default=None):
-    """Calls into threshold REC (threshctl.py). Whatever goes wrong there, MIDI goes on."""
+def guarded(f, *a, default=None, what="threshold REC"):
+    """Calls into threshold REC (threshctl.py) and the memory reading. Whatever goes wrong there, MIDI goes on."""
     try:
         return f(*a)
     except Exception as e:  # noqa: BLE001
-        log("threshold REC:", type(e).__name__, e)
+        log(f"{what}:", type(e).__name__, e)
         return default
 
 
@@ -518,7 +633,20 @@ def dump_msgs(port, watcher, thresh):
     value read from the S-4's memory. Not the CCs in router.values: a scene or project load may have changed those
     on the S-4 since, and s4tools would show them over the scene's own."""
     return ((hello(watcher, thresh) if port == "usb" else [])
-            + (watcher.snapshot(materials=port == "usb") if watcher else []))
+            + (guarded(watcher.snapshot, port == "usb", default=[], what="memory") if watcher else []))
+
+
+def drain(from_memory, router, ports):
+    """Writes what MemWatcher has put in the queue, except a value for a control that a CC has come in for since it was
+    read: that one is newer, and both sides show it already."""
+    while True:
+        try:
+            msg, dsts, read_at = from_memory.get_nowait()
+        except queue.Empty:
+            return
+        if read_at is None or not router.came_in(cc_key(msg), read_at):
+            for d in dsts:
+                ports[d].write(msg)
 
 
 def rec_dest(app_usb):
@@ -529,12 +657,20 @@ def rec_dest(app_usb):
     return f"{16 + 4 * int(m.group(1))}:0" if m else None
 
 
+# The MIDI loop's real-time priority (SCHED_FIFO). The app's audio threads have 5 and jackd 10: just below them, MIDI
+# clock comes before everything ordinary and never takes a CPU from the audio. A higher one (20 up to 1.3.0) gains the
+# clock next to nothing: the kernel hands messages on through the virtual ports at normal priority, so under load they
+# wait for the audio there anyway (measured on the S-4: README.md).
+RT_PRIO = 4
+
+
 def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    try:  # a little real-time priority keeps MIDI clock steady; below JACK's
-        os.sched_setscheduler(0, os.SCHED_FIFO, os.sched_param(20))
+    try:  # for this thread, the MIDI loop, alone: with SCHED_RESET_ON_FORK every thread and process it starts is normal
+        os.sched_setscheduler(0, os.SCHED_FIFO | os.SCHED_RESET_ON_FORK, os.sched_param(RT_PRIO))
     except (AttributeError, OSError) as e:
         log("no real-time priority:", e)
+    sys.setswitchinterval(0.0005)  # how long MIDI waits for the memory reading to let go of Python's lock (it was 5 ms)
 
     usb, trs, vusb, vtrs = find_ports()
     if not (vusb and vtrs):
@@ -555,9 +691,11 @@ def main():
 
     # threshold REC on the S-4: s4tools arms it with commands on channel 14 (threshctl.py)
     try:
+        import s4mem
         import threshctl
         thresh = threshctl.Thresh(send=lambda msgs: [ports["usb"].write(m) for m in msgs],
-                                  tap=lambda m: ports["app_usb"].write(m), rec_dest=rec_dest(vusb))
+                                  tap=lambda m: ports["app_usb"].write(m), rec_dest=rec_dest(vusb),
+                                  app_pid=lambda: watcher and watcher.app_pid() or s4mem.app_pid(threshctl.log))
         control = threshctl.Control()
         log("threshold REC:", ("not installed", "switched off", "ready")[thresh.available()], thresh.bin)
     except Exception as e:  # noqa: BLE001
@@ -589,13 +727,7 @@ def main():
                     os.read(wake_r, 4096)
                 except BlockingIOError:
                     pass
-                while True:
-                    try:
-                        msg, dsts = from_memory.get_nowait()
-                    except queue.Empty:
-                        break
-                    for d in dsts:
-                        ports[d].write(msg)
+                drain(from_memory, router, ports)
             for fd in ready:
                 if fd in (wake_r, tfd):
                     continue
