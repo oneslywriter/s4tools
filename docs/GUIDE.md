@@ -454,6 +454,29 @@ A knob turned on the S-4 (track 1's level) and a controller on the MIDI jacks we
 
 **What it changes.** A service starts with the S-4 and sits between the S-4 app and its two MIDI ports, USB and the MIDI jacks. What comes in still reaches the app, apart from the few messages s4tools uses to talk to the service (on channel 14). It also sends CCs out of the MIDI jacks: what the computer sends, the S-4's own knob changes, every value at start-up, and what a scene or project load changes. A synth on the MIDI out that listens on channels 1-4 or 16 gets them too. It reads the app's knob values from its memory without changing them. Installing or removing it restarts the S-4 app, which loses an unsaved project, so save first. To turn it off, remove it in the Launcher (**s4tools MIDI feedback**, or **s4tools MIDI bridge** for an older version), or switch it off without removing it ([its README](https://github.com/oneslywriter/s4tools/blob/main/device/midi-bridge/README.md#turn-off-or-remove) says how). Threshold REC on the S-4 stops with it. Setup: [device/midi-bridge](https://github.com/oneslywriter/s4tools/blob/main/device/midi-bridge/README.md).
 
+### Without the USB cable
+
+s4tools can reach the S-4 over your network instead of USB. A small program on your computer, `tools/s4net.py`, serves s4tools there and connects it through SSH. It is new: tell us how it goes.
+
+**What works:** Live both ways, scenes, start and stop, **Export to the S-4**, **Open a project from the S-4…** and installing plugins, all without USB storage mode. **What doesn't:** anything with the S-4's sound on the computer, since audio comes over USB only: Record to PC, the threshold and the pre-click, and playing Build through the S-4.
+
+**You need:**
+
+- the S-4 and the computer on the same network you trust (the Launcher's Wireless Setup joins one);
+- SSH to the S-4 with a key: [how to set it up](S4-SAFETY.md#ssh-and-wi-fi). Connect once by hand first (`ssh root@buildroot.local`), to accept the S-4's own key;
+- [MIDI feedback](#midi-feedback) 1.4.0 or later on the S-4, for Live. Build and Plugins work without it;
+- Python 3.8 or later and a copy of the s4tools repository on the computer.
+
+In the folder of that copy:
+
+```powershell
+python tools/s4net.py
+```
+
+It opens s4tools at `http://localhost:8765/`. If it doesn't find the S-4, give its address: `python tools/s4net.py 192.168.1.20`. Ctrl+C ends it. That page keeps its own Build project, control maps and settings, apart from the ones on slywriter.net: move a project over with Build's Project menu.
+
+s4tools never overwrites a project on the S-4. Plugins are replaced safely while the S-4 plays, but it reads new ones only when it starts.
+
 ### Threshold REC on the S-4
 
 Step by step: [setting up threshold REC on the S-4](threshold.html).

@@ -281,12 +281,13 @@
   // made here, from that file), or { mine: false } (anything else: a plugin of another kind, or a reverb made by
   // hand, which Install must not replace).
   O.existing = async function (root, name) {
-    const dir = await root.getDirectoryHandle('PLUGINS').then(p => p.getDirectoryHandle(`${name}.torsoplugin`)).catch(() => null);
+    const dir = await root.getDirectoryHandle('PLUGINS').then(p => p.getDirectoryHandle(`${name}.torsoplugin`)).catch(e => { S4.net.onlyMissing(e); return null; });
     if (!dir) return null;
-    const text = n => dir.getFileHandle(n).then(f => f.getFile()).then(f => f.text()).catch(() => '');
+    const text = n => dir.getFileHandle(n).then(f => f.getFile()).then(f => f.text()).catch(e => { S4.net.onlyMissing(e); return ''; });
     let meta = {};
-    try { meta = JSON.parse(await text('metadata.json')); } catch (e) { /* none, or not ours */ }
-    const clap = await dir.getFileHandle(`${name}.clap`).then(() => true).catch(() => false);
+    const json = await text('metadata.json');
+    try { meta = JSON.parse(json); } catch (e) { /* none, or not ours */ }
+    const clap = await dir.getFileHandle(`${name}.clap`).then(() => true).catch(e => { S4.net.onlyMissing(e); return false; });
     const made = /^# Your own convolution reverb, made by s4tools from (.*) \(\d{4}-\d\d-\d\d\)\.\r?$/m.exec(await text('settings.txt'));
     return meta.creator === S4.pack.OWN.creator && made && !clap ? { mine: true, file: made[1] } : { mine: false };
   };
@@ -434,7 +435,7 @@
       const files = await O.build(o);
       const r = await S4.pack.writeFolder(dir, o.name, files);
       O.remember(o.name, o.values, o.file);
-      say(`${o.name} is on the S-4${r.experimental ? ', and experimental mode is on' : ''}. Eject its drive and restart it; `
+      say(`${o.name} is on the S-4${r.experimental ? ', and experimental mode is on' : ''}. ${S4.net.on ? 'Restart it' : 'Eject its drive and restart it'}; `
         + 'then pick it in an effect slot as USER.', 'ok');
     }));
     const listening = on => { btnListen.textContent = on ? 'Stop' : 'Listen'; refresh(true); };

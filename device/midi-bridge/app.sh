@@ -2,7 +2,7 @@
 # === LAUNCHER APP ===
 # id: s4-midi-bridge
 # name: s4tools MIDI feedback
-# version: 1.3.1
+# version: 1.4.0
 # type: library
 # description: MIDI feedback for the S-4, which sends out what changes on it, so s4tools and controllers keep up. Also arms threshold REC on the S-4 for s4tools (that part is untested on the S-4).
 # requires: launcher>=1.0.0

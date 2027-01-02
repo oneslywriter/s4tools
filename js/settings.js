@@ -9,6 +9,7 @@
     if (M.status === 'denied') return ['This page may not use MIDI. Allow it in the browser\'s site settings, then press Try again. In Firefox, use Chrome or Edge on a computer instead.', 'err'];
     if (M.status === 'init') return [S4.app.midiLater ? 'MIDI starts when you open Live or Build.' : 'Asking for MIDI…', ''];
     if (M.connected() && M.answer === 'none') return ['The S-4 didn\'t reply to the last start / stop, so MIDI isn\'t getting through. Reloading the page reconnects. If that doesn\'t do it, make sure the S-4 isn\'t in USB storage mode, plug it in again, or restart the browser.', 'err'];
+    if (S4.net.on && !M.connected()) return [`No connection to the S-4 at ${S4.net.host}. ${S4.net.why}`, 'warn'];
     const outs = M.outputs().filter(p => p.state === 'connected').length, ins = M.inputs().filter(p => p.state === 'connected').length;
     const ports = `${outs} MIDI output${outs === 1 ? '' : 's'} and ${ins} input${ins === 1 ? '' : 's'} here.`;
     return [M.connected() ? `Talking to ${M.out.name}. ${ports}` : `No S-4 yet: connect it over USB, or choose its port below. ${ports}`, M.connected() ? 'ok' : 'warn'];

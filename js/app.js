@@ -104,6 +104,7 @@
     denied: ['MIDI is blocked for this page.', ' Allow it in the browser\'s site settings, then press Try again. In Firefox, use Chrome or Edge on a computer instead. The Plugins view works without MIDI.'],
     missing: ['No S-4 found.', ' Connect it to this computer over USB (in USB storage mode it has no MIDI), or pick its port in Settings. The Plugins view works without it.'],
   };
+  if (S4.net.on) NEED.missing = ['No connection to the S-4.', ''];
   const GRACE = 1500; // a replug or a fresh MIDI access drops the S-4's port for a moment: no bar for that
   const HIDE = 's4tools.connBar';
   let had = false, lost = 0, graceTimer = 0, gone = []; // gone: what was hidden, if the browser keeps no session storage
@@ -117,11 +118,12 @@
     clearTimeout(graceTimer);
     if (wait > 0) graceTimer = setTimeout(renderNeed, wait);
     bar.hidden = !kind || wait > 0 || dismissed().includes(kind) || !(app.view === 'live' || (app.view === 'build' && kind !== 'missing'));
-    if (bar.hidden || bar.dataset.kind === kind) return;
-    bar.dataset.kind = kind;
+    const more = S4.net.on ? ' ' + (S4.net.why || `Looking for it at ${S4.net.host}…`) : NEED[kind] && NEED[kind][1];
+    if (bar.hidden || bar.dataset.kind === kind + more) return;
+    bar.dataset.kind = kind + more;
     bar.replaceChildren(...[
       h('i', { class: 'dot' }),
-      h('span', { class: 'cb-txt' }, h('b', null, NEED[kind][0]), NEED[kind][1]),
+      h('span', { class: 'cb-txt' }, h('b', null, NEED[kind][0]), more),
       kind === 'denied' ? S4.btn('Try again', () => M.init(), 'sm') : null,
       S4.btn('Plugins', () => setView('plugins'), 'sm'),
       h('a', { class: 'btn sm', href: GUIDE + '#1-getting-set-up', target: '_blank', rel: 'noopener', title: 'The guide: what s4tools needs, and connecting the S-4' }, 'Setup guide'),

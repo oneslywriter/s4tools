@@ -109,6 +109,7 @@ class Thresh:
 
     ALIVE = 90         # seconds without a keepalive from s4tools before a run ends
     UDC_GRACE = 3      # seconds the USB connection may be down (the gadget not "configured")
+    NET_GRACE = 20     # seconds a computer on the network has to come back before USB counts at all
     MAX_TAKE = 600     # seconds: the longest take
     START_WAIT = 5     # seconds for s4-thresh to say it is listening
     KILL_AFTER = 10    # seconds after SIGTERM before SIGKILL (s4-thresh stuck in JACK); it takes ms normally
@@ -116,7 +117,7 @@ class Thresh:
     CHECK_EVERY = 1    # seconds between those checks
 
     def __init__(self, send, tap, rec_dest=None, env=os.environ, app_pid=None, clock=time.monotonic,
-                 app_alive=None):
+                 app_alive=None, linked=None):
         self.send, self.tap, self.rec_dest, self.env, self.clock = send, tap, rec_dest, env, clock
         self.bin = env.get("S4MB_THRESH") or "/opt/launcher/apps/s4-thresh/s4-thresh"
         self.off = env.get("S4MB_THRESH_OFF") or "/persistent/s4-thresh.off"
@@ -130,6 +131,8 @@ class Thresh:
             log("no USB gadget state found: a run won't end when the USB connection goes")
         self.app_pid = app_pid or (lambda: s4mem.app_pid(log))
         self.app_alive = app_alive or self.same_app
+        self.linked = linked or (lambda: False)  # a computer is connected over the network, so USB may be away
+        self.linked_at = None  # when it last was
         self.pid = None    # the running s4-thresh
         self.fd = None     # its stdout
         self.quiet = False  # set while the bridge exits: no event for a take starting then
@@ -340,6 +343,11 @@ class Thresh:
 
     def usb_gone(self, now):
         if not self.udc:
+            return False
+        if self.linked():
+            self.linked_at = now
+        if self.linked_at is not None and now - self.linked_at < self.NET_GRACE:
+            self.udc_down = None
             return False
         try:
             with open(self.udc) as f:

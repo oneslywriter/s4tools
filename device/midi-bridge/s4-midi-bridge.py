@@ -58,7 +58,13 @@ What the bridge keeps and passes on:
 - the REC notes of threshold REC don't pass through here: s4-thresh sends them through the ALSA sequencer
   straight to the app's USB input (--rec-dest), except the one the bridge sends after s4-thresh died mid-take.
 
-Options (environment): S4MB_ECHO=0 turns the echo between the ports off (values read from memory still go out of
+A computer without the cable: the bridge listens on a Unix socket, NET_SOCKET, which only root on the S-4 can open.
+s4tools' helper on the computer (tools/s4net.py) reaches it through SSH. While something is connected there, it is a
+third real port, `net`, that works as USB does: the same hello, answers and commands, and CCs are echoed between all
+three. One connection at a time: a new one takes over, since an old one may be left from a network that went away.
+Nothing listens on the network itself.
+
+Options (environment): S4MB_NET is the socket's path (empty: none). S4MB_ECHO=0 turns the echo between the ports off (values read from memory still go out of
 both ports), S4MB_MEM=0 the memory reading. S4MB_USB / S4MB_TRS replace the real ports and S4MB_APP_USB /
 S4MB_APP_TRS the bridge's virtual ports (device paths, for testing), and S4MB_APP the S-4 app's program file
 (s4mem.py, for testing). Threshold REC (threshctl.py): S4MB_THRESH is the s4-thresh program
@@ -72,6 +78,7 @@ import queue
 import re
 import select
 import signal
+import socket
 import struct
 import subprocess
 import sys
@@ -177,19 +184,21 @@ def fb_msg(cc, v):
 
 
 class Router:
-    """Where each message goes. Ports: 'usb' and 'trs' (the real ones), 'app_usb' and 'app_trs' (the
-    bridge's ends of the app's virtual ports). handle() returns (port, bytes) pairs to write, plus (port, "dump")
+    """Where each message goes. Ports: 'usb' and 'trs' (the real ones), 'net' (a computer over the network, while
+    `net` is set: it goes into the app's USB port too), 'app_usb' and 'app_trs' (the bridge's ends of the app's
+    virtual ports). handle() returns (port, bytes) pairs to write, plus (port, "dump")
     for a Tune Request and ("ctl", bytes) for a command from s4tools."""
 
-    OTHER = {"usb": "trs", "trs": "usb"}
+    OTHERS = {"usb": ("trs", "net"), "trs": ("usb", "net"), "net": ("usb", "trs")}
 
     def __init__(self, echo=True):
         self.echo = echo
+        self.net = False  # whether a computer is connected over the network
         # what both sides show, by (channel 1-16, cc): the last value that came in from one of them, or that
         # MemWatcher read from the S-4 and sent to both
         self.values = {}
         self.when = {}    # (channel 1-16, cc) -> time.monotonic() a CC last came in for it
-        self.parsers = {p: Parser() for p in ("usb", "trs", "app_usb", "app_trs")}
+        self.parsers = {p: Parser() for p in ("usb", "trs", "net", "app_usb", "app_trs")}
 
     def came_in(self, k, t, before=0.0):
         """Whether a CC for k, a (channel, cc), came in after time t or up to `before` seconds before it."""
@@ -198,23 +207,27 @@ class Router:
     def handle(self, port, data):
         out = []
         for msg in self.parsers[port].feed(data):
-            if port in ("usb", "trs"):
+            if port in self.OTHERS:
                 if msg == DUMP_REQUEST:
                     out.append((port, "dump"))  # the main loop answers with every known value
                     continue
                 fb = is_cc(msg) and msg[0] == FB_STATUS
-                if fb and port == "usb" and msg[1] in (CTL_SELECT, CTL_WRITE):
+                if fb and port != "trs" and msg[1] in (CTL_SELECT, CTL_WRITE):
                     out.append(("ctl", msg))  # a command from s4tools: not for the app or the TRS jacks
                     continue
-                out.append(("app_" + port, msg))  # into the S-4 app
+                out.append(("app_trs" if port == "trs" else "app_usb", msg))  # into the S-4 app
                 if is_cc(msg):
                     k = cc_key(msg)
                     self.when[k] = time.monotonic()
                     self.values[k] = msg[2]
-                    if self.echo and not (fb and port == "trs" and msg[1] in REPORTS):
-                        out.append((self.OTHER[port], msg))  # echo to the other side
+                    if self.echo:
+                        report = fb and msg[1] in REPORTS  # would look like the bridge's own to s4tools
+                        out += [(o, msg) for o in self.OTHERS[port]  # echo to the other sides
+                                if (o != "net" or self.net) and not (report and o != "trs")]
             else:
                 out.append((port[4:], msg))  # the app's output to its real port
+                if port == "app_usb" and self.net:
+                    out.append(("net", msg))
         return out
 
 
@@ -305,6 +318,92 @@ class Port:
             self.dropped += 1  # nobody reading (e.g. no computer attached): drop, don't stall
         except OSError as e:
             self.close(e.strerror)
+
+
+NET_SOCKET = "/run/s4-midi-bridge.sock"
+
+
+class NetPort(Port):
+    """The port of a computer on the network: one connection at a time to a Unix socket, which comes in through SSH.
+    The path is empty for none."""
+
+    TAKEN = b"\xff"  # the last byte to a computer whose place another one takes, so it doesn't take it straight back
+
+    def __init__(self, name, path):
+        super().__init__(name, path)
+        self.listener = self.conn = None
+        if not path:
+            return
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            try:
+                os.unlink(path)  # left by a service that was killed
+            except FileNotFoundError:
+                pass
+            old = os.umask(0o177)  # root only, from the moment it is there
+            try:
+                s.bind(path)
+            finally:
+                os.umask(old)
+            s.listen(2)
+            s.setblocking(False)
+            self.listener = s
+        except OSError as e:  # MIDI goes on without it
+            log(f"{name}: no socket at {path}: {e}")
+            s.close()
+
+    def open(self):
+        return False  # only accept() opens it
+
+    def accept(self):
+        """Takes a waiting connection, in place of the one before. True when there was one."""
+        try:
+            conn, _ = self.listener.accept()
+        except OSError:
+            return False
+        if self.conn:
+            self.write(self.TAKEN)
+            self.close("another computer took over")
+        conn.setblocking(False)
+        try:  # every small message takes a whole kernel buffer: the default holds about 280, one answer to 0xF6
+            conn.setsockopt(socket.SOL_SOCKET, getattr(socket, "SO_SNDBUFFORCE", 32), 1 << 20)
+        except OSError:
+            pass  # not root (tests)
+        self.conn, self.fd = conn, conn.fileno()
+        log(f"{self.name}: a computer connected")
+        return True
+
+    def close(self, why):
+        if self.conn:
+            log(f"{self.name}: closed ({why})")
+            self.conn.close()
+        self.conn = self.fd = None
+
+    def read(self):
+        try:
+            data = self.conn.recv(1024)
+        except BlockingIOError:
+            return b""
+        except OSError as e:
+            self.close(e.strerror)
+            return b""
+        if not data:
+            self.close("it went away")
+        return data
+
+    def write(self, data):
+        """Never waits. A computer that has stopped reading is let go: half a message would garble the rest."""
+        if self.fd is None:
+            return
+        try:
+            if self.conn.send(data, socket.MSG_NOSIGNAL) == len(data):
+                return
+            why = "it doesn't keep up"
+        except BlockingIOError:
+            why = "it doesn't keep up"
+        except OSError as e:
+            why = e.strerror
+        self.close(why)
 
 
 # ---------------------------------------------------------------- the S-4's own knobs, from its memory
@@ -629,23 +728,23 @@ def hello(watcher, thresh):
 
 
 def dump_msgs(port, watcher, thresh):
-    """The answer to a Tune Request on one port: on USB the hello block and each track's material first, then every
+    """The answer to a Tune Request on one port: on USB and the network the hello block and each track's material first, then every
     value read from the S-4's memory. Not the CCs in router.values: a scene or project load may have changed those
     on the S-4 since, and s4tools would show them over the scene's own."""
-    return ((hello(watcher, thresh) if port == "usb" else [])
-            + (guarded(watcher.snapshot, port == "usb", default=[], what="memory") if watcher else []))
+    return ((hello(watcher, thresh) if port != "trs" else [])
+            + (guarded(watcher.snapshot, port != "trs", default=[], what="memory") if watcher else []))
 
 
 def drain(from_memory, router, ports):
     """Writes what MemWatcher has put in the queue, except a value for a control that a CC has come in for since it was
-    read: that one is newer, and both sides show it already."""
+    read: that one is newer, and both sides show it already. What goes to USB goes to a computer on the network too."""
     while True:
         try:
             msg, dsts, read_at = from_memory.get_nowait()
         except queue.Empty:
             return
         if read_at is None or not router.came_in(cc_key(msg), read_at):
-            for d in dsts:
+            for d in dsts + (("net",) if "usb" in dsts and "net" in ports else ()):
                 ports[d].write(msg)
 
 
@@ -677,6 +776,7 @@ def main():
         log("the virtual MIDI ports are missing (modprobe snd-virmidi midi_devs=4)")
         sys.exit(1)
     ports = {n: Port(n, p) for n, p in (("usb", usb), ("trs", trs), ("app_usb", vusb), ("app_trs", vtrs))}
+    net = ports["net"] = NetPort("net", os.environ.get("S4MB_NET", NET_SOCKET))
     router = Router(echo=os.environ.get("S4MB_ECHO", "1") != "0")
     log("running:", ", ".join(f"{n}={p.path}" for n, p in ports.items()), "echo" if router.echo else "no echo")
 
@@ -693,8 +793,9 @@ def main():
     try:
         import s4mem
         import threshctl
-        thresh = threshctl.Thresh(send=lambda msgs: [ports["usb"].write(m) for m in msgs],
+        thresh = threshctl.Thresh(send=lambda msgs: [ports[p].write(m) for m in msgs for p in ("usb", "net")],
                                   tap=lambda m: ports["app_usb"].write(m), rec_dest=rec_dest(vusb),
+                                  linked=lambda: net.fd is not None,
                                   app_pid=lambda: watcher and watcher.app_pid() or s4mem.app_pid(threshctl.log))
         control = threshctl.Control()
         log("threshold REC:", ("not installed", "switched off", "ready")[thresh.available()], thresh.bin)
@@ -704,7 +805,7 @@ def main():
 
     def dump(port):
         msgs = dump_msgs(port, watcher, thresh)
-        for m in msgs:
+        for m in [b"".join(msgs)] if port == "net" else msgs:
             ports[port].write(m)
         log(f"sent {len(msgs)} CCs to {port}")
 
@@ -714,11 +815,12 @@ def main():
                 if p.open() and p.name == "usb":
                     for m in hello(watcher, thresh):  # s4tools may be listening already
                         p.write(m)
+            router.net = net.fd is not None
             live = {p.fd: p for p in ports.values() if p.fd is not None}
             tfd = guarded(thresh.fileno) if thresh else None
             busy = bool(thresh and guarded(thresh.running))
             try:
-                ready, _, _ = select.select(list(live) + [wake_r] + ([tfd] if tfd is not None else []), [], [],
+                ready, _, _ = select.select(list(live) + [wake_r] + ([net.listener] if net.listener else []) + ([tfd] if tfd is not None else []), [], [],
                                             0.25 if busy else 1.0)
             except OSError:
                 continue
@@ -728,6 +830,11 @@ def main():
                 except BlockingIOError:
                     pass
                 drain(from_memory, router, ports)
+            if net.listener in ready and net.accept():
+                router.parsers["net"] = Parser()
+                router.net = True
+                net.write(b"".join(hello(watcher, thresh)))
+                continue  # the old connection's number may be the new one's: see what is ready again
             for fd in ready:
                 if fd in (wake_r, tfd):
                     continue

@@ -18,7 +18,7 @@ Say what is affected, how to reproduce it, and what someone could do with it. Th
 - **The app** (`index.html`, `css/`, `js/`). It uses Web MIDI, the microphone, and write access to the folder you choose, usually the S-4's drive. Build's **USB stick for the S-4…** writes sticks for the S-4's auto-backup.
 - **The plugin pack** (`plugins/`): Pure Data patches that run inside the S-4's audio engine, and what Install writes to the drive.
 - **The tools that run on the S-4** (`device/`). They run as root, as Launcher packages or over SSH, and some install services that start at every boot. MIDI feedback 1.1.0 and later takes threshold-REC commands over USB MIDI: any program on the computer that can send MIDI to the S-4 can arm or stop threshold REC (press REC, and hold a track's input back while armed); it can't run code.
-- **The scripts you run on your computer**, such as `tools/s4doctor.py` and `device/backup/s4-backup.sh`.
+- **The scripts you run on your computer**, such as `tools/s4doctor.py` and `device/backup/s4-backup.sh`. `tools/s4net.py` connects s4tools to the S-4 over the network: it logs in as root with your SSH key and serves the page to this computer only. While it runs, any program on this computer can use it to play the S-4 and to read its drive and write to `PROJECTS`, `PLUGINS` and `SAMPLES`; web pages from other sites can't.
 
 The S-4 itself is Torso's: its OS, its app, its root password login, and the stick hook that runs a script from a USB stick as root ([S4-DEVICE-MAP.md](docs/S4-DEVICE-MAP.md#16-ways-to-run-your-own-code), §16). Report problems in those to Torso Electronics, and problems in the Launcher to [its project](https://github.com/desolationjones/s4launcher). Where s4tools makes one of them worse, it is in scope here.
 
@@ -32,4 +32,4 @@ The tools in `device/` need SSH access to the S-4 as root. Stock, its `sshd` all
 
 Never share a full backup of the S-4 (`device/backup`): it holds the Wi-Fi password, Torso's update key and the S-4's SSH host keys.
 
-The app and the plugins don't need SSH. They work over MIDI and USB storage mode.
+The app and the plugins don't need SSH, unless you use them over the network (`tools/s4net.py`). Otherwise they work over MIDI and USB storage mode.

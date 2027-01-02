@@ -28,7 +28,7 @@
   S4.noteName = n => NOTE_NAMES[n % 12] + (Math.floor(n / 12) - 2);
 
   const M = S4.midi = {
-    status: 'init', // init | unsupported | denied | ready
+    status: S4.net.on ? 'ready' : 'init', // init | unsupported | denied | ready
     access: null,
     out: null,
     s4in: null,
@@ -46,12 +46,13 @@
   M.saveSettings = function () { S4.store.set('midi', M.settings); M.refresh(); };
   // On Windows the S-4's USB MIDI port shows up as the generic gadget name "MIDI function".
   M.isS4 = name => /(^|[^a-z0-9])s-?4([^a-z0-9]|$)|torso|^midi function/i.test(name || '');
-  M.outputs = () => (M.access ? [...M.access.outputs.values()] : []);
-  M.inputs = () => (M.access ? [...M.access.inputs.values()] : []);
+  // the S-4 over the network (js/net.js) comes first, so it is the one found by name
+  M.outputs = () => S4.net.ports.outputs.concat(M.access ? [...M.access.outputs.values()] : []);
+  M.inputs = () => S4.net.ports.inputs.concat(M.access ? [...M.access.inputs.values()] : []);
   M.connected = () => !!(M.out && M.out.state === 'connected');
 
   M.init = async function () {
-    if (!navigator.requestMIDIAccess) { M.status = 'unsupported'; S4.emit('midi-ports'); return; }
+    if (!navigator.requestMIDIAccess) { M.status = S4.net.on ? 'ready' : 'unsupported'; M.refresh(); return; }
     try {
       M.access = await navigator.requestMIDIAccess({ sysex: false });
       M.status = 'ready';
@@ -65,13 +66,13 @@
       };
     } catch (e) {
       console.warn('MIDI access', e);
-      M.status = 'denied';
+      M.status = S4.net.on ? 'ready' : 'denied'; // over the network, only controllers need Web MIDI
     }
     M.refresh();
   };
 
   M.refresh = function () {
-    if (!M.access) { S4.emit('midi-ports'); return; }
+    if (!M.access && !S4.net.on) { S4.emit('midi-ports'); return; }
     const outs = M.outputs().filter(p => p.state === 'connected');
     const ins = M.inputs().filter(p => p.state === 'connected');
     const was = M.out && M.out.id, wasIn = M.s4in && M.s4in.id;
