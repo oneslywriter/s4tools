@@ -34,6 +34,8 @@ The service sits between the S-4 app and its two MIDI ports: USB (to the compute
 
 MIDI clock, Start and Stop from the S-4 pass through as before.
 
+**A computer on the network** (1.4.0). MIDI feedback also listens on a Unix socket, `/run/s4-midi-bridge.sock`, which only root on the S-4 can open. [`tools/s4net.py`](../../tools/s4net.py) on the computer reaches it through SSH, so nothing new listens on the network. While it is connected it is a third port that works as USB does: the hello, the answer to `0xF6`, the commands of [channel 14](#talking-to-s4tools-channel-14), and the echo to and from the other two. What it sends goes into the app's USB port, and what the app sends to USB goes to it as well. There is one connection at a time: a new one takes over, and one that stops reading is let go, so the MIDI loop never waits for it. While one is connected, and for 20 s after it goes, threshold REC doesn't end because USB is away.
+
 ## How it works
 
 The S-4 app finds its MIDI ports by name, by running `amidi -l`.
@@ -210,6 +212,7 @@ Environment variables of `s4-midi-bridge.py`, set as above:
 | `S4MB_MEM` | 1 | 0: don't read the S-4's knobs from memory (CC 107 then says 0) |
 | `S4MB_USB`, `S4MB_TRS` | the real ports | other device paths for the real ports (tests) |
 | `S4MB_APP_USB`, `S4MB_APP_TRS` | virtual ports 2 and 3 | other device paths for the service's ends of the app's ports (tests) |
+| `S4MB_NET` | `/run/s4-midi-bridge.sock` | the socket for a computer on the network; empty for none |
 | `S4MB_APP` | `/usr/bin/S4` | the S-4 app's program file, which its memory is found by (tests) |
 | `S4MB_THRESH` | `/opt/launcher/apps/s4-thresh/s4-thresh` | the s4-thresh program |
 | `S4MB_THRESH_OFF` | `/persistent/s4-thresh.off` | threshold REC's off file |
@@ -242,10 +245,12 @@ Environment variables of `s4-midi-bridge.py`, set as above:
   - **The middle:** all 36 knobs that stood at 0 went out as CC 64.
   - **OFFSET with long samples** reaches as far as the sample is long: ±20 s for 20 s, ±45 s for 45 s.
   - **On a computer only so far:** going on when OFFSET's range can't be read.
+- **2027-01-01: 1.4.0 on this unit, in place of 1.3.1**, with s4tools itself over Wi-Fi and USB plugged in. The app went on running through the update. The hello came 35 ms after the question, with 212 messages. T4's pan, moved from Live, was read back from the S-4's memory both ways. Start and Stop worked, and the clock read 120.0 bpm. The network port with USB unplugged, a knob turned on the S-4 itself, Wi-Fi going away, and threshold REC over the network were not tried there.
 - **Not run on an S-4 yet:** 1.3.1 with s4tools itself over USB, a controller on the TRS jacks with it, a restart of the S-4 with it, and updating from 1.1.0 or 1.2.0. Nor anything of threshold REC: s4-thresh isn't installed on this unit, and in the tests below a shell script stands in for it. The new s4-thresh options are tested as far as [device/thresh](../thresh/README.md#tests-on-a-computer) says: not on an S-4, nor with a real JACK. The S-4 does have `jack_connect` and `jack_lsp`, which putting the input back needs.
 
 ## Versions
 
+- **1.4.0** (2027-01-01): a port for a computer on the network, through SSH ([What it does](#what-it-does)).
 - **1.3.1** (2026-12-25): no more dropouts from MIDI feedback when the S-4 is busy ([The audio comes first](#the-audio-comes-first)). Only the MIDI loop has real-time priority, now below the app's audio; the look runs in a process of its own and takes a third of the work; checking on the app starts no program. Values that change together (after a look, a scene launch) go out no faster than the TRS jacks carry them, and without DISC, TAPE and POLY values when the material choice wasn't found.
   - 2026-12-26: a control turned by a controller or in Live isn't pulled back to older values any more, and both sides end up with what the S-4 has, also when it is turned during a look. A request for everything while the S-4 is busy doesn't leave one side behind. The materials are followed through project loads, with any DISC SPEED. No TAPE or VAST is left out. OFFSET fits the sample's length. A knob in the middle goes out as CC 64, not 63. An app that restarts is read sooner, whatever failed before. A full `/tmp` doesn't end the service, and an arm of threshold REC no longer waits for `pidof`.
 - **1.3.0** (2026-12-20, never run on an S-4): 1.2.0's audio routing removed. The hello says protocol version 1 again, and the install step deletes the routing files and table 1.2.0 left behind.

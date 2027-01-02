@@ -103,6 +103,19 @@ class RouterTest(unittest.TestCase):
                           ("app_usb", bytes([0xB0, 1, 3])), ("trs", bytes([0xB0, 1, 3]))])
         self.assertEqual(r.handle("app_usb", bytes([0xF6])), [("usb", bytes([0xF6]))])
 
+    def test_a_computer_on_the_network(self):
+        r = bridge.Router()
+        cc = bytes([0xB0, 46, 99])
+        r.net = True
+        self.assertEqual(r.handle("net", cc), [("app_usb", cc), ("usb", cc), ("trs", cc)])
+        self.assertEqual(r.handle("usb", cc), [("app_usb", cc), ("trs", cc), ("net", cc)])
+        self.assertEqual(r.handle("trs", cc), [("app_trs", cc), ("usb", cc), ("net", cc)])
+        self.assertEqual(r.handle("app_usb", b"\xf8"), [("usb", b"\xf8"), ("net", b"\xf8")])
+        self.assertEqual(r.handle("app_trs", b"\xf8"), [("trs", b"\xf8")])
+        self.assertEqual(r.handle("net", fb(3, 1) + b"\xf6"), [("ctl", fb(3, 1)), ("net", "dump")])
+        self.assertEqual(r.handle("trs", fb(106, 1)), [("app_trs", fb(106, 1))])
+        self.assertEqual(r.handle("net", fb(106, 1)), [("app_usb", fb(106, 1)), ("trs", fb(106, 1))])
+
     def test_snapshot(self):
         w = bridge.MemWatcher(bridge.Router(), None, None)
         w.watched = [bridge.Watched(0, 16, 7, [], "a"), bridge.Watched(0, 2, 9, [], "b")]
@@ -1474,7 +1487,8 @@ class BridgeTest(unittest.TestCase):
         self.fake = FakeThresh()
         self.app = None
         self.start_app()
-        self.ports, env = {}, dict(self.fake.env, **self.ENV)
+        self.sock = os.path.join(self.fake.dir, "net.sock")
+        self.ports, env = {}, dict(self.fake.env, S4MB_NET=self.sock, **self.ENV)
         for name, var in (("usb", "S4MB_USB"), ("trs", "S4MB_TRS"), ("app_usb", "S4MB_APP_USB"),
                           ("app_trs", "S4MB_APP_TRS")):
             master, slave = os.openpty()
@@ -1606,6 +1620,88 @@ class BridgeTest(unittest.TestCase):
             os.kill(child, 0)
         self.expect("usb", [fb(110, 8), fb(108, 0)])  # threshold REC goes with MIDI feedback
         self.nothing_more(0.1)
+
+
+@unittest.skipUnless(LINUX, "needs Linux")
+class NetTest(BridgeTest):
+    """The same service with a computer connected over the network."""
+
+    def connect(self):
+        import socket
+        s = socket.socket(socket.AF_UNIX)
+        s.settimeout(3)
+        s.connect(self.sock)
+        return s
+
+    def heard(self, s, *msgs):
+        want, got = b"".join(msgs), b""
+        while len(got) < len(want):
+            data = s.recv(len(want) - len(got))
+            self.assertTrue(data, f"closed after {got.hex(' ')}")
+            got += data
+        self.assertEqual(got, want)
+
+    def test_bridge(self):
+        hello = [fb(106, 1), fb(107, 0), fb(108, 2)]
+        self.expect("usb", hello)
+        self.assertEqual(os.stat(self.sock).st_mode & 0o777, 0o600)
+        a = self.connect()
+        self.heard(a, *hello)
+        cc, clock = bytes([0xB0, 46, 64]), b"\xf8"
+        a.sendall(cc)
+        for p in ("app_usb", "usb", "trs"):
+            self.expect(p, [cc])
+        self.send("app_usb", clock)
+        self.expect("usb", [clock])
+        self.heard(a, clock)
+        self.send("trs", cc)
+        self.expect("app_trs", [cc])
+        self.expect("usb", [cc])
+        self.heard(a, cc)
+        a.sendall(b"\xf6")
+        self.heard(a, *hello)
+
+        # armed from the network with no USB: the run goes on past the USB watchdog's grace
+        self.fake.write("udc", "not attached")
+        self.fake.plan("wait")
+        a.sendall(bytes(ARM_T2))
+        self.heard(a, fb(109, 2), fb(108, 3))
+        self.expect("usb", [fb(109, 2), fb(108, 3)])
+        time.sleep(4.5)
+        a.close()  # the network goes for a while, and the run is still there after it
+        time.sleep(5)
+        a = self.connect()
+        self.heard(a, fb(106, 1), fb(107, 0), fb(109, 2), fb(108, 3))
+        a.sendall(bytes(STOP))
+        self.heard(a, fb(110, 3), fb(108, 2))
+        self.expect("usb", [fb(110, 3), fb(108, 2)])
+
+        # a new connection takes over, and USB goes on when it leaves too
+        b = self.connect()
+        self.heard(b, *hello)
+        self.assertEqual(a.recv(10), b"\xff")  # the sign that another one took its place
+        self.assertEqual(a.recv(10), b"")
+        a.close()
+        b.sendall(cc)
+        for p in ("app_usb", "usb", "trs"):
+            self.expect(p, [cc])
+        b.close()
+        self.send("usb", cc)
+        self.expect("app_usb", [cc])
+        self.expect("trs", [cc])
+        # one that stops reading is let go, and the service doesn't wait for it
+        c = self.connect()
+        self.heard(c, *hello)
+        end = time.monotonic() + 10
+        while "doesn't keep up" not in self.bridge_log() and time.monotonic() < end:
+            try:
+                self.send("app_usb", clock * 1000)
+            except BlockingIOError:
+                pass  # the pseudo-terminal is full: the service is on its way through it
+            self.pump(0.01)
+        self.assertIn("doesn't keep up", self.bridge_log())
+        c.close()
+        self.assertIsNone(self.proc.poll())
 
 
 # A stand-in for the S-4 app: the objects s4mem.py looks for, where it expects them, in this process's heap. Each track

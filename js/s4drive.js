@@ -2,13 +2,14 @@
 // Read and write S-4 projects directly on the S-4's drive (USB storage mode) with the
 // File System Access API (Chrome / Edge). The PROJECTS folder is picked once and remembered;
 // Chrome asks for permission once per visit (or never, with "Allow on every visit").
+// Over the network (js/net.js) the S-4's drive is always there, with nothing to pick.
 (function (S4) {
   const D = S4.drive = {
-    supported: typeof window.showDirectoryPicker === 'function',
+    supported: S4.net.on || typeof window.showDirectoryPicker === 'function',
     label: '', // name of the remembered folder, for menus
   };
 
-  const stored = async key => { try { return (await S4.idb.handle.get(key)) || null; } catch (e) { return null; } };
+  const stored = async key => { if (S4.net.on) return S4.net.dir(key); try { return (await S4.idb.handle.get(key)) || null; } catch (e) { return null; } };
 
   // Needs to run soon after a click: requestPermission requires a user gesture.
   async function allowed(handle, mode) {
@@ -18,7 +19,10 @@
   }
 
   async function reachable(dir) {
-    try { for await (const k of dir.keys()) break; return true; } catch (e) { return false; }
+    try { for await (const k of dir.keys()) break; return true; } catch (e) {
+      if (S4.net.on) throw e; // there is no other folder to choose: say why
+      return false;
+    }
   }
 
   async function hasProjects(dir) {
@@ -27,12 +31,12 @@
   }
 
   async function exists(dir, name) {
-    try { await dir.getDirectoryHandle(name); return true; } catch (e) { return false; }
+    try { await dir.getDirectoryHandle(name); return true; } catch (e) { S4.net.onlyMissing(e); return false; }
   }
 
   D.init = async function () {
     const h = await stored('projects');
-    D.label = h ? h.name : '';
+    D.label = S4.net.on ? 'over the network' : h ? h.name : '';
   };
 
   // Ask for the S-4 folder. Accepts the drive itself (then SAMPLES is remembered too), its PROJECTS
@@ -105,7 +109,7 @@
     if (!D.supported) return null;
     const h = await stored('root');
     try { if (!h || isProjects(h) || (await h.queryPermission({ mode: 'readwrite' })) !== 'granted') return null; } catch (e) { return null; }
-    return (await reachable(h)) ? h : null;
+    return (await reachable(h).catch(() => false)) ? h : null;
   };
 
   // Write a built project (S4.s4p.build result) as <NAME>.s4project. Never overwrites: on a name

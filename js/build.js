@@ -150,7 +150,7 @@
       bar.hw,
       h('button', {
         class: 'btn primary',
-        title: S4.drive.supported ? 'Write the project straight into the S-4\'s PROJECTS folder (the S-4 in USB storage mode)' : 'Download the project for the S-4 (a NAME.s4project folder in a zip)',
+        title: S4.net.on ? 'Write the project straight into the S-4\'s PROJECTS folder, over the network' : S4.drive.supported ? 'Write the project straight into the S-4\'s PROJECTS folder (the S-4 in USB storage mode)' : 'Download the project for the S-4 (a NAME.s4project folder in a zip)',
         onclick: () => (S4.drive.supported ? exportToS4() : exportProject()),
       }, S4.icon('export'), 'Export'));
     S4.drive.init();
@@ -387,10 +387,10 @@
   }
   function projectMenu(anchor) {
     const drive = S4.drive.supported ? [
-      { head: 'S-4 drive (USB storage mode)' },
+      { head: S4.net.on ? 'S-4 drive (over the network)' : 'S-4 drive (USB storage mode)' },
       { label: 'Export to the S-4', hint: S4.drive.label, action: exportToS4 },
       { label: 'Open a project from the S-4…', action: openFromS4 },
-      { label: 'Choose the S-4 folder…', action: chooseS4Folder },
+      ...(S4.net.on ? [] : [{ label: 'Choose the S-4 folder…', action: chooseS4Folder }]),
       { label: 'USB stick for the S-4…', hint: 'auto-backup', action: S4.stick.open },
       { sep: true },
     ] : [];
@@ -1822,7 +1822,7 @@
         used.own && used.own.length ? ownLine(used.own) : null,
         inst && inst.refreshed && inst.refreshed.length ? `Your own reverb${inst.refreshed.length === 1 ? '' : 's'} ${inst.refreshed.join(', ')} on the drive got the pack's new compiled part.` : null,
         used.other.length ? `It also uses ${used.other.join(', ')}, which s4tools doesn't have: the S-4 needs ${used.other.length === 1 ? 'it' : 'them'} from wherever ${used.other.length === 1 ? 'it' : 'they'} came from.` : null,
-        'Eject the drive, leave USB storage mode, and open the project on the S-4.' + (inst ? ' Restart the S-4 first if a plugin is new on it: it reads plugins when it starts.' : ''),
+        (S4.net.on ? 'Open the project on the S-4.' : 'Eject the drive, leave USB storage mode, and open the project on the S-4.') + (inst ? ' Restart the S-4 first if a plugin is new on it: it reads plugins when it starts.' : ''),
       ].filter(Boolean), r.warnings, []);
       if (inst) S4.toast('On the S-4. Restart it for new plugins.');
       else if (instErr) S4.toast('The project is on the S-4, but its plugins may not all be', 'err');
@@ -1856,7 +1856,8 @@
       return;
     }
     console.error(e);
-    if (e && (e.name === 'NotFoundError' || e.name === 'NotReadableError' || e.name === 'InvalidStateError')) {
+    if (S4.net.on) S4.toast(`${what || 'Nothing was done'}: ${e && e.message}`, 'err');
+    else if (e && (e.name === 'NotFoundError' || e.name === 'NotReadableError' || e.name === 'InvalidStateError')) {
       S4.toast('The S-4 folder can\'t be reached. Is the S-4 in USB storage mode? Project › Choose the S-4 folder… finds it again.', 'err');
     } else if (e && e.name === 'SecurityError') {
       S4.toast('Chrome won\'t open that folder. Choose the S-4\'s PROJECTS folder instead.', 'err');

@@ -68,9 +68,10 @@
         h('h1', { class: 'pg-title' }, 'Plugins for the S-4'),
         els.lead = h('p', { class: 'pg-text' }, 'Instruments, effects and a modulator for the S-4, free (MIT licence). They run in its experimental mode; the pack turns it on.')),
       h('ol', { class: 'pg-steps' },
-        step('1', 'USB storage mode', 'Put the S-4 in USB storage mode and connect it to this computer.'),
+        S4.net.on ? step('1', 'Connected', `The S-4 is reached over the network, at ${S4.net.host}. No USB storage mode.`)
+          : step('1', 'USB storage mode', 'Put the S-4 in USB storage mode and connect it to this computer.'),
         els.step2 = step('2', 'Install', ''),
-        step('3', 'Restart the S-4', 'Eject its drive here, then switch the S-4 off and on again.'),
+        step('3', 'Restart the S-4', (S4.net.on ? 'Save your project on the S-4, then switch it off and on again.' : 'Eject its drive here, then switch the S-4 off and on again.')),
         step('4', 'Pick a plugin', 'Hold CTRL and press the slot\'s button: the type menu opens. Press again until USER is highlighted, let go of CTRL. Turn the select knob to the plugin and press the triangle.')),
       h('div', { class: 'pg-bar' }, els.install, els.check, els.zip, els.untick, els.status),
       els.done,
@@ -142,7 +143,7 @@
         h('b', null, `${done.n} plugin${done.n === 1 ? ' is' : 's are'} on the S-4${done.experimental ? ', and experimental mode is on' : ''}.`),
         done.refreshed && done.refreshed.length ? ` Your own reverb${done.refreshed.length === 1 ? '' : 's'} ${done.refreshed.join(', ')} got the pack's new compiled part.` : '',
         done.failed && done.failed.length ? ` ${done.failed.join(', ')} couldn't be given it: make ${done.failed.length === 1 ? 'it' : 'them'} again.` : '',
-        ' Now eject the S-4\'s drive, then switch the S-4 off and on again.'),
+        S4.net.on ? ' Now save your project on the S-4, then switch it off and on again.' : ' Now eject the S-4\'s drive, then switch the S-4 off and on again.'),
       h('span', { class: 'sp' }),
       h('button', { class: 'btn', title: 'Close', onclick: () => { done = null; renderDone(); } }, S4.icon('x')));
   }
@@ -159,6 +160,7 @@
   // plain-language errors for the toasts
   function why(e, what) {
     const n = e && e.name, m = String((e && e.message) || e || '');
+    if (S4.net.on && e instanceof DOMException) return `${what} stopped: ${m}`; // the S-4 or s4net.py says why
     if (n === 'NotAllowedError' || n === 'SecurityError') return 'Chrome may not edit files on the S-4\'s drive. Try again and allow it.';
     if (n === 'NotFoundError' || n === 'NotReadableError' || n === 'InvalidStateError') return 'The S-4\'s drive can\'t be reached. Is the S-4 still in USB storage mode? Then try again.';
     if (n === 'QuotaExceededError') return 'The S-4\'s drive is full. Make some room on it, then try again.';
@@ -221,7 +223,7 @@
       const r = await P.install(dir, ids, (id, i, n) => { progress = `${i + 1} / ${n}`; renderBar(); });
       done = { n: r.written.length, experimental: r.experimental || null, refreshed: r.refreshed || [], failed: r.failed || [] };
       try { await readDrive(dir); } catch (e) { drive = null; }
-      S4.toast('Installed. Eject the S-4\'s drive, then restart the S-4');
+      S4.toast(S4.net.on ? 'Installed. Restart the S-4' : 'Installed. Eject the S-4\'s drive, then restart the S-4');
     } catch (e) {
       S4.toast(why(e, 'Installing'), 'err');
       try { await readDrive(dir); } catch (e2) { /* the drive went away */ }

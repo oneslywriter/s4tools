@@ -67,6 +67,7 @@
     try {
       const list = await devices('audioinput');
       dev = list.find(d => d.deviceId === R.settings.inId) || list.find(isS4);
+      if (!dev && S4.net.on) { S4.toast('Recording needs the S-4\'s USB cable: its sound doesn\'t come over the network.', 'err'); return false; }
       if (!dev) { S4.toast('The S-4\'s audio input isn\'t there. Connect it over USB, or choose the input with the arrow next to the meter.', 'err'); return false; }
       stream = await navigator.mediaDevices.getUserMedia({ audio: {
         deviceId: { exact: dev.deviceId }, channelCount: 2, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });

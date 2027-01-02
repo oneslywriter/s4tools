@@ -94,7 +94,7 @@
   }
 
   const child = async (dir, name, kind) => {
-    try { return kind === 'file' ? await dir.getFileHandle(name) : await dir.getDirectoryHandle(name); } catch (e) { return null; }
+    try { return kind === 'file' ? await dir.getFileHandle(name) : await dir.getDirectoryHandle(name); } catch (e) { S4.net.onlyMissing(e); return null; }
   };
 
   // The reverbs of your own in a PLUGINS folder: [{ id, dir, settings (its settings.txt), current (its compiled part
