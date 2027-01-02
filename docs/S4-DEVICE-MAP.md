@@ -269,7 +269,8 @@ The app opens **raw MIDI** ports by name (libremidi; the log says "Opening MIDI 
     | +0x140 | the value, float32, in the units of `project.json` |
     | +0x148 | the `project.json` key, as a `std::string` {ptr, len, inline buffer} (e.g. `level1`, `cutoff`, `delay_wet`) |
     | +0x168 | the display name, also a `std::string` (e.g. `att curve`) |
-    | +0x198 | a pointer to its modes, 200 bytes each. Each starts with the lowest and the highest value it can have now, two float32. DISC OFFSET's go as far as the sample is long: ±0.5 with samples of 0.5 s, ±8 with samples of 8 s (2026-12-26) |
+    | +0x188 | the mode it is in, a uint32: an index into its modes (2027-01-02) |
+    | +0x198 | a pointer to its modes, 200 bytes each. Each starts with the lowest and the highest value it can have now, two float32, with its step at +0xc and its name at +0x70, a `std::string` (START and LENGTH: `free`, then `8/1` to `1/64`, steps in beats; LENGTH's highest value is what START leaves of the sample). On the screen, values in beats are bars:beats from 0:0, rounded to sixteenths, with those as a third number unless it is 0 (from the program's code, 2027-01-02). DISC OFFSET's go as far as the sample is long: ±0.5 with samples of 0.5 s, ±8 with samples of 8 s (2026-12-26) |
 
     A scan for that pointer finds 1136 objects with 89 distinct keys in about 10 s. That covers every device on all four tracks (all material types are created, not just the one in use), all four modulator types for every slot, the mixer (`level1-4`, `cutoff1-4`, `pan1-4`, `compress_amount`, `main`) and Perform (`chance`, `rule`).
   - **Which track:**

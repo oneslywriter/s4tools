@@ -6,7 +6,8 @@ them; the bridge turns changes into CCs. Layout found on S-4 OS 2.2.0 (docs/S4-D
 
   parameter object: type pointer S4+0x8b5408 at +0 (DISC SPEED / TEMPO: 0x8c6170; DISC START / LENGTH and TAPE
                     LENGTH: 0x8cc368), value float32 at +0x140, key std::string at +0x148, and at +0x198 a pointer
-                    to the parameter's modes, each starting with the lowest and the highest value it can have now
+                    to the parameter's modes, each starting with the lowest and the highest value it can have now;
+                    the mode it is in is a uint32 at +0x188
   device object:    a type pointer per device type, with its parameters inline after it (DISC's type pointer
                     comes after SPEED, TEMPO, START and LENGTH)
   track:            heap objects come in track order, ending with the track's SENDS device; devices in their
@@ -41,6 +42,8 @@ DEVICES = {0x4a7410: "disc", 0x8ca908: "tape", 0x8c9060: "poly", 0x8c7ef8: "mosa
            0x8c5d60: "deform", 0x8cbb68: "vast", 0x8cafa0: "sends"}
 MIXER_KEYS = {f"{k}{t}" for k in ("level", "cutoff", "pan") for t in (1, 2, 3, 4)} | {"compress_amount", "main"}
 RANGE_OFF = 0x198
+MODE_OFF, MODE_SIZE, STEP_OFF = 0x188, 200, 0xc  # the mode a parameter is in; a mode's size, and its step in there
+GRIDS = [0] + [2.0 ** (5 - i) for i in range(10)]  # START / LENGTH's modes: FREE (seconds), then 8/1 to 1/64 in beats
 SLOT_VT, SLOT_VT2, SLOT_VT2_OFF, LOADED_OFF = 0x8b5b80, 0x8b5b00, 0x30, 0x28  # a track's material slot
 MATERIALS = {0: "disc", 1: "tape", 2: "poly", 3: "user", 4: "bypass"}  # track.material.selected (3: a plugin)
 MAX_OWNER_GAP = 0x4000  # a device's parameters follow its type pointer within this many bytes
@@ -269,6 +272,18 @@ def value_range(mem, addr):
     """The lowest and the highest value the parameter at addr can have now, in its first mode."""
     modes, = struct.unpack("<Q", mem.read(addr + RANGE_OFF, 8))
     return struct.unpack("<ff", mem.read(modes, 8))
+
+
+def region(mem, addr):
+    """DISC's START or LENGTH at addr: (its mode as an index into GRIDS, the lowest and the highest value it can have
+    now). The highest goes by the sample, LENGTH's by what START leaves of it. None when the modes aren't the ones
+    known (another OS version)."""
+    mode, = struct.unpack("<I", mem.read(addr + MODE_OFF, 4))
+    if mode >= len(GRIDS):
+        return None
+    modes, = struct.unpack("<Q", mem.read(addr + RANGE_OFF, 8))
+    lo, hi, _, step = struct.unpack("<4f", mem.read(modes + mode * MODE_SIZE, 16))
+    return (mode, lo, hi) if step == GRIDS[mode] and 0 <= lo < 1e5 and 0 <= hi < 1e5 else None
 
 
 def locate(mem, log=lambda *a: None):
