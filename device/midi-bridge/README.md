@@ -251,7 +251,7 @@ Environment variables of `s4-midi-bridge.py`, set as above:
 
 ## Versions
 
-- **1.5.1** (2027-01-02, not on an S-4 yet): TAPE's LENGTH too.
+- **1.5.1** (2027-01-02): TAPE's LENGTH too. On this unit since that day: a TAPE's LENGTH turned on the S-4 moved in Live.
 - **1.5.0** (2027-01-02): DISC's START and LENGTH go out when they change on the S-4, with the grid and the exact step for s4tools (CC 116-119). On this unit since that day: the app went on running through the update, and Live, over the network, showed the S-4's grid and step for all four DISCs. START turned on the S-4 moved in Live. A LENGTH set from Live with START moved was not tried there.
 - **1.4.0** (2027-01-01): a port for a computer on the network, through SSH ([What it does](#what-it-does)).
 - **1.3.1** (2026-12-25): no more dropouts from MIDI feedback when the S-4 is busy ([The audio comes first](#the-audio-comes-first)). Only the MIDI loop has real-time priority, now below the app's audio; the look runs in a process of its own and takes a third of the work; checking on the app starts no program. Values that change together (after a look, a scene launch) go out no faster than the TRS jacks carry them, and without DISC, TAPE and POLY values when the material choice wasn't found.
