@@ -458,7 +458,7 @@ A knob turned on the S-4 (track 1's level) and a controller on the MIDI jacks we
 
 s4tools can reach the S-4 over your network instead of USB. A small program on your computer, `tools/s4net.py`, serves s4tools there and connects it through SSH. It is new: tell us how it goes.
 
-**What works:** Live both ways, scenes, start and stop, **Export to the S-4**, **Open a project from the S-4…** and installing plugins, all without USB storage mode. **What doesn't:** anything with the S-4's sound on the computer, since audio comes over USB only: Record to PC, the threshold and the pre-click, and playing Build through the S-4.
+**What works:** Live both ways, scenes, start and stop, **Export to the S-4**, **Open a project from the S-4…**, installing plugins and the Files view, all without USB storage mode. **What doesn't:** anything with the S-4's sound on the computer, since audio comes over USB only: Record to PC, the threshold and the pre-click, and playing Build through the S-4.
 
 **You need:**
 
@@ -474,6 +474,14 @@ python tools/s4net.py
 ```
 
 It opens s4tools at `http://localhost:8765/`. If it doesn't find the S-4, give its address: `python tools/s4net.py 192.168.1.20`. Ctrl+C ends it. That page keeps its own Build project, control maps and settings, apart from the ones on slywriter.net: move a project over with Build's Project menu.
+
+**Files** is a view of its own there, next to Plugins: the S-4's projects and samples.
+
+- **Download:** tick what you want and press **Download**, or use the arrow at the end of a row. A single file is saved as it is, anything more as a zip.
+- **Upload projects:** choose a `NAME.s4project` folder (or a folder with several in it), or a zip that **Download** made. Dropping them on the page works too. If the S-4 already has a project with that name, you choose: leave it out, or add it under a new name.
+- **Upload samples:** under **Samples**, open the folder they should go into, then choose or drop WAV files, a folder or a zip. Files that are there already stay as they are, and anything that isn't WAV is left out. The S-4 shows them under `02_USER`; open the folder again there if they don't show up.
+- **Names:** the S-4's drive takes plain letters only, so `Öre.wav` arrives as `Ore.wav`. The page tells you which names it changed.
+- Files never replaces or deletes anything on the S-4. To delete, use the S-4 itself or USB storage mode.
 
 s4tools never overwrites a project on the S-4. Plugins are replaced safely while the S-4 plays, but it reads new ones only when it starts.
 

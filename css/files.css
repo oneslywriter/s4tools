@@ -1,0 +1,44 @@
+/* Files (js/files.js): the S-4's projects and samples over the network, a row each. The page, its top and its ticks are
+   the Plugins view's (plugins.css). */
+
+body[data-view="files"] :is(.only-live, .only-build) { display: none !important; }
+
+.fl { gap: 12px; min-height: 100%; }
+.fl.drop { outline: 2px dashed var(--accent); outline-offset: -6px; }
+.fl-crumbs { flex: 1 1 120px; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 2px; }
+.fl-crumbs .ico svg { height: 12px; }
+.fl-crumb { padding: 4px 6px; border-radius: var(--r-sm); font-size: 12.5px; overflow-wrap: anywhere; text-align: left; }
+.fl-crumb:hover:not(:disabled) { background: var(--sel); }
+.fl-free { margin-right: 6px; color: var(--mute); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.fl-status { font: 400 13px/1.5 var(--sans); color: var(--ink2); }
+.fl-status:empty { display: none; }
+.fl-status.err > p:first-child { color: var(--err); }
+.fl-status p { margin: 0; padding: 0 2px; overflow-wrap: anywhere; }
+.fl-status ul { margin: 2px 0 0; padding: 0 0 0 18px; overflow-wrap: anywhere; }
+.fl-job { display: flex; align-items: center; gap: 12px; }
+.fl-job-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fl-bar { height: 10px; margin-top: 6px; border-radius: 1px; background: var(--track); overflow: hidden; }
+.fl-bar i { display: block; height: 100%; background: var(--ink); transform: scaleX(0); transform-origin: left; }
+
+.fl-list { display: flex; flex-direction: column; gap: 3px; }
+.fl-row { display: grid; grid-template-columns: 14px minmax(0, 1fr) 84px 110px 26px; align-items: center; gap: 12px; min-height: 36px; padding: 0 8px 0 12px; border-radius: var(--r-sm); background: var(--card); }
+.fl-row.ticked { box-shadow: inset 0 0 0 2px var(--ink); }
+.fl-row .pg-tick { margin: 0; }
+.fl-head { min-height: 28px; background: none; }
+.fl-th { display: inline-flex; align-items: center; gap: 4px; color: var(--mute); font-size: 12px; font-weight: 400; letter-spacing: .03em; text-transform: uppercase; }
+.fl-th:hover, .fl-th.on { color: var(--ink); }
+.fl-th .ico svg { height: 11px; }
+.fl-th.fl-size { justify-content: flex-end; }
+.fl-name { display: flex; align-items: center; gap: 9px; min-width: 0; min-height: 36px; font-size: 13px; font-weight: 400; text-align: left; }
+.fl-head .fl-name { min-height: 28px; }
+.fl-name .ico { flex: none; color: var(--mute); }
+.fl-name > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.fl-name:hover:not(:disabled) > span:last-child { text-decoration: underline; text-underline-offset: 3px; }
+.fl-size, .fl-date { color: var(--ink2); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fl-size { text-align: right; }
+
+@media (max-width: 560px) {
+  .fl-row { grid-template-columns: 14px minmax(0, 1fr) 70px 26px; gap: 8px; }
+  .fl-date { display: none; }
+}
