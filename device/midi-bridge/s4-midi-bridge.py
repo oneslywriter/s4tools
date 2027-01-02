@@ -41,7 +41,7 @@ and none below CC 14 on any channel. README.md has the details and the timing.
                   3 armed, 4 recording
       CC 109      the run's target, 0 MAIN, 1-4 T1-T4 (before 108, while it is 3 or 4)
       CC 110      an event (threshctl.py), before the 109/108 it led to
-      CC 116-119  where a DISC's START or LENGTH is on its grid (region_msg())
+      CC 116-119  where a DISC's START or LENGTH, or a TAPE's LENGTH, is on its grid (region_msg())
     into USB, from s4tools: commands as register writes (threshctl.Control)
       CC 3        select register 0-3
       CC 9        write the selected register: 1 target, 2 threshold (-dB), 3 Stops after (half seconds);
@@ -428,8 +428,10 @@ def material_msg(track, material):
     return fb_msg(MATERIAL_CC + track - 1, MATERIAL_VALUE[material])
 
 
-# DISC's START and LENGTH have no table of values: what a CC sets depends on the sample, the grid and START
-REGION = {"disc.start": {"ch": None, "cc": 48, "values": None}, "disc.length": {"ch": None, "cc": 49, "values": None}}
+# DISC's START and LENGTH and TAPE's LENGTH have no table of values: what a CC sets depends on the sample, the grid
+# and START, and for a TAPE on the tempo
+REGION = {"disc.start": {"ch": None, "cc": 48, "values": None}, "disc.length": {"ch": None, "cc": 49, "values": None},
+          "tape.length": {"ch": None, "cc": 49, "values": None}}
 
 
 def region_cc(region, v, step):
@@ -445,16 +447,23 @@ def region_cc(region, v, step):
     return int(x * 127 + 0.5)
 
 
-def region_msg(track, cc, region, v):
+def tape_cc(region, v, step):
+    """The same for a TAPE's LENGTH: from one step (in FREE 1/48 s, though its range says 0) to the 30 s a TAPE holds,
+    which needn't be a whole number of steps (calibration round 6)."""
+    hi, lo = region[2], step or 1 / 48
+    return int(min(max((v - lo) / (hi - lo), 0), 1) * 127 + 0.5) if hi > lo else 127
+
+
+def region_msg(track, cc, region, v, tape=False):
     """START (CC 48) or LENGTH (49) as it is, for s4tools: a CC has too few steps for a long sample, and doesn't say
-    the grid. Three numbers, each as CC 116 (which one: 8 * (track - 1) + 4 for LENGTH + 0 the grid, 1 the highest
-    value, 2 the value) and its 21 bits in CC 117-119, the highest first. The grid is an index into s4mem.GRIDS; the
+    the grid. Three numbers, each as CC 116 (which one: 8 * (track - 1) + 4 for LENGTH + 32 for a TAPE + 0 the
+    grid, 1 the highest value, 2 the value) and its 21 bits in CC 117-119, the highest first. The grid is an index into s4mem.GRIDS; the
     values are in 1/128 beats, or in ms in FREE. The value comes last. One piece, so that nothing gets in between."""
     grid, _, hi = region
     out = b""
     for i, x in enumerate((grid, hi * (128 if grid else 1000), v * (128 if grid else 1000))):
         x = min(max(round(x), 0), (1 << 21) - 1)
-        out += fb_msg(REGION_CC, 8 * (track - 1) + 4 * (cc - 48) + i)
+        out += fb_msg(REGION_CC, 32 * tape + 8 * (track - 1) + 4 * (cc - 48) + i)
         out += b"".join(fb_msg(REGION_CC + 1 + j, x >> 14 - 7 * j & 127) for j in range(3))
     return out
 
@@ -734,8 +743,9 @@ class MemWatcher(threading.Thread):
             r = self.s4mem.region(mem, w.addr)
             if r is None:
                 return None
-            w.region = region_msg(w.track, w.cc, r, v)
-            return region_cc(r, v, self.s4mem.GRIDS[r[0]])
+            tape = w.material == "tape"
+            w.region = region_msg(w.track, w.cc, r, v, tape)
+            return (tape_cc if tape else region_cc)(r, v, self.s4mem.GRIDS[r[0]])
         except (OSError, OverflowError, ValueError, struct.error):  # if the app has exited, the next read says so
             return None
 

@@ -795,6 +795,29 @@ class WatcherTest(unittest.TestCase):
         self.assertFalse([m for m in s4.sent["trs"] if m[0] == 0xBD])
         self.assertEqual(len(s4.looks), 1)
 
+    def test_tape_length(self):
+        """TAPE's LENGTH: at 90 BPM its 30 s are 45 beats. Only the loaded material's LENGTH goes out."""
+        s4 = FakeS4("T2 tape.length", "T2 disc.length", T1="disc", T2="tape")
+        for a in s4.addr.values():
+            struct.pack_into("<f", s4.buf, a + 0x140, 4)
+            s4.regions[a] = (4, 0, 45)
+        s4.at(20, struct.pack_into, "<f", s4.buf, 0x140, 20)
+        s4.run(22)
+        self.assertEqual(s4.told("T2 tape.length"), [0, 50])
+        self.assertEqual([m for m in s4.sent["usb"] if m[:2] == fb(116, 0)[:2]],
+                         [bridge.region_msg(2, 49, (4, 0, 45), v, True) for v in (4, 20)])
+        self.assertEqual(s4.sent["usb"][-1][-12:], fb(116, 46) + fb(117, 0) + fb(118, 20) + fb(119, 0))
+
+    def test_tape_cc(self):
+        for hi, step in ((45, 4), (45, 16), (60, 2), (60, 1)):  # the curve measured on the S-4
+            b = hi / step
+            for k in range(1, int(b) + 1):
+                cc = bridge.tape_cc((1, 0, hi), k * step, step)
+                self.assertEqual(int(1 + cc / 127 * (b - 1) + 0.5), k)
+            self.assertEqual(bridge.tape_cc((1, 0, hi), hi, step), 127)
+        self.assertEqual([bridge.tape_cc((0, 0, 30), v, 0) for v in (0, 8.749521, 30)], [0, 37, 127])
+        self.assertEqual(bridge.tape_cc((1, 0, 30), 30, 32), 127)  # under one step in 30 s
+
     def test_start_turned_from_outside(self):
         """Live drags START: nothing comes back until it rests, then the step the S-4 made of it."""
         s4 = FakeS4("T1 disc.start", T1="disc")

@@ -275,7 +275,7 @@ def value_range(mem, addr):
 
 
 def region(mem, addr):
-    """DISC's START or LENGTH at addr: (its mode as an index into GRIDS, the lowest and the highest value it can have
+    """DISC's START or LENGTH, or TAPE's LENGTH, at addr: (its mode as an index into GRIDS, the lowest and the highest value it can have
     now). The highest goes by the sample, LENGTH's by what START leaves of it. None when the modes aren't the ones
     known (another OS version)."""
     mode, = struct.unpack("<I", mem.read(addr + MODE_OFF, 4))
