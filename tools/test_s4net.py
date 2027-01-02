@@ -15,6 +15,7 @@ import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import s4net  # noqa: E402
+import s4net_agent  # noqa: E402
 
 
 class FakeMidi:
@@ -97,6 +98,70 @@ class NetTest(unittest.TestCase):
         self.assertTrue(self.ask("write", "__torso_experimental_mode__", b"")["ok"])
         self.assertTrue(self.ask("remove", "PROJECTS/A.s4project")["ok"])
         self.assertEqual(self.ask("stat", "PROJECTS/A.s4project")["error"], "NotFoundError")
+
+    def test_whole_folders(self):
+        """What js/files.js lists and downloads."""
+        d = os.path.join(self.root, "SAMPLES", "kit")
+        os.makedirs(os.path.join(d, "sub", "none"))
+        self.addCleanup(shutil.rmtree, d)
+        for name, n in (("a.wav", 10), ("sub/b.wav", 5), (".file_counter", 1)):
+            with open(os.path.join(d, name), "wb") as f:
+                f.write(b"x" * n)
+        t = self.ask("tree", "SAMPLES/kit")
+        self.assertEqual(t["files"], [{"path": "a.wav", "size": 10}, {"path": "sub/b.wav", "size": 5}])
+        self.assertEqual((sorted(t["dirs"]), t["missed"]), (["sub", "sub/none"], 0))
+        a = self.ask("list", "SAMPLES", deep=True)
+        kit = [e for e in a["entries"] if e["name"] == "kit"][0]
+        self.assertEqual((kit["files"], kit["bytes"], kit["missed"], a["missed"]), (2, 15, 0, 0))
+        self.assertGreater(a["free"], 0)
+        self.assertNotIn("files", [e for e in self.ask("list", "SAMPLES")["entries"] if e["name"] == "kit"][0])
+        self.assertEqual(self.ask("tree", "SAMPLES/none")["error"], "NotFoundError")
+        self.assertEqual(self.ask("tree", "../x")["error"], "TypeError")
+
+    def test_a_new_file_never_takes_a_place(self):
+        self.addCleanup(lambda: os.unlink(os.path.join(self.root, "SAMPLES", "new.wav")))
+        self.assertTrue(self.ask("write", "SAMPLES/new.wav", b"first", new=True)["ok"])
+        self.assertEqual(self.ask("write", "SAMPLES/new.wav", b"second" * 50_000, new=True)["error"],
+                         "InvalidModificationError")
+        self.assertEqual(self.ask("read", "SAMPLES/new.wav"), b"first")
+        self.assertFalse([f for f in os.listdir(os.path.join(self.root, "SAMPLES")) if f.endswith(".part")])
+
+    def test_why_an_upload_ended_reaches_the_page(self):
+        files = self.server.RequestHandlerClass.files
+        ask = files.ask
+
+        def broken(req, body=None, out=None):
+            body(1000)
+            raise ConnectionError("Connection timed out")
+        files.ask = broken
+        self.addCleanup(setattr, files, "ask", ask)
+        status, data = self.http("POST", "/net/files", b"x" * 30_000_000, X_S4tools=urllib.parse.quote(
+            json.dumps({"op": "write", "path": "SAMPLES/a.wav"})))
+        self.assertEqual((status, json.loads(data)["text"]), (502, "Connection timed out"))
+
+    def test_storage_mode_in_the_middle_of_a_listing(self):
+        f, calls = s4net_agent.Files(self.root), []
+
+        def there():
+            calls.append(1)
+            if len(calls) > 2:
+                raise s4net_agent.Refused("InvalidStateError", "the S-4 is in USB storage mode")
+        f.there = there
+        top = os.path.join(self.root, "SAMPLES", "deep")
+        os.makedirs(os.path.join(top, "er", "still"))
+        self.addCleanup(shutil.rmtree, top)
+        with self.assertRaises(s4net_agent.Refused):
+            f.op_tree({"path": "SAMPLES/deep"})
+
+    def test_storage_mode_with_the_drive_still_mounted(self):
+        lun = os.path.join(self.root, "lun")
+        self.addCleanup(setattr, s4net_agent, "LUN", s4net_agent.LUN)
+        self.addCleanup(os.unlink, lun)
+        s4net_agent.LUN = lun
+        for text, lent in (("", False), ("\n", False), ("/dev/mmcblk0p8\n", True)):
+            with open(lun, "w") as f:
+                f.write(text)
+            self.assertEqual(s4net_agent.Files.lent(), lent)
 
     def test_what_it_refuses(self):
         os.makedirs(os.path.join(self.root, "PROJECTS", "MINE.s4project"), exist_ok=True)

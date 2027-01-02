@@ -1,9 +1,10 @@
 'use strict';
 // App shell: the header, the three views (Live: play the S-4; Build: make projects for it; Plugins: put the plugin
-// pack on it), keys, theme, startup.
+// pack on it), keys, theme, startup. Over the network there is a fourth, Files: the S-4's projects and samples.
 (function (S4) {
   const h = S4.h;
   const VIEWS = { live: 'Live', build: 'Build', plugins: 'Plugins' };
+  if (S4.net.on) VIEWS.files = 'Files';
   // A link opens a view (#live, #build, #plugins). Without one: on a narrow screen (a phone, a small tablet) a short
   // page on what s4tools is and needs ("home"), since Live and Build need a computer; otherwise the view last used.
   const NARROW = '(max-width: 900px)';
@@ -162,11 +163,13 @@
     document.getElementById('view-live').hidden = v !== 'live';
     document.getElementById('view-build').hidden = v !== 'build';
     document.getElementById('view-plugins').hidden = v !== 'plugins';
+    document.getElementById('view-files').hidden = v !== 'files';
     document.getElementById('subbar').hidden = v !== 'build';
     if (v !== 'live' && S4.listen.active) S4.listen.toggle(false);
     S4.closeMenu();
     S4.build.show(v === 'build');
     S4.plugins.show(v === 'plugins');
+    if (S4.net.on) S4.files.show(v === 'files');
     if (app.midiLater && (v === 'live' || v === 'build')) { app.midiLater = false; renderConn(); S4.midi.init(); }
     renderNeed();
   }
@@ -199,6 +202,7 @@
     S4.live.mount(document.getElementById('view-live'), els.liveTop);
     S4.build.mount(document.getElementById('view-build'), document.getElementById('subbar'));
     S4.plugins.mount(document.getElementById('view-plugins'));
+    if (S4.net.on) S4.files.mount(document.getElementById('view-files'));
     S4.on('listen', on => els.learn.classList.toggle('on', on));
     S4.on('mappings', renderMapCount);
     S4.on('midi-ports', renderConn);

@@ -3,8 +3,8 @@
     python tools/s4net.py [address of the S-4]
 
 serves s4tools on this computer only (http://localhost:8765/), opens it in the browser, and connects it to the S-4
-through SSH: Live over MIDI feedback (device/midi-bridge 1.4.0 or later on the S-4), and Build and Plugins straight onto
-the S-4's drive, with no USB storage mode. Without an address it looks for buildroot.local, the name every S-4 has on
+through SSH: Live over MIDI feedback (device/midi-bridge 1.4.0 or later on the S-4), and Build, Plugins and Files straight
+onto the S-4's drive, with no USB storage mode. Without an address it looks for buildroot.local, the name every S-4 has on
 the network. The recorder needs USB: no audio comes this way.
 
 It needs Python 3.8 or later, ssh, and a key the S-4 knows (docs/S4-SAFETY.md, SSH and Wi-Fi): it never asks for a
@@ -382,12 +382,18 @@ class Handler(SimpleHTTPRequestHandler):
             return self.refuse(403)
         try:
             req = json.loads(urllib.parse.unquote(self.headers["X-S4tools"]))
-            if req["op"] not in ("list", "stat", "read", "write", "mkdir", "remove") or not isinstance(req["path"], str):
+            if req["op"] not in ("list", "tree", "stat", "read", "write", "mkdir", "remove") or not isinstance(req["path"], str):
                 raise ValueError
             req["size"] = int(self.headers.get("Content-Length") or 0)
         except (ValueError, KeyError, TypeError):
             return self.refuse(400)
-        started = False
+        started, unread = False, req["size"]
+
+        def body(n):
+            nonlocal unread
+            data = self.rfile.read(n)
+            unread -= len(data)
+            return data
 
         def out(a):
             nonlocal started
@@ -400,9 +406,16 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             if req["op"] != "write" and req["size"]:
                 return self.refuse(400)
-            a = self.files.ask(req, self.rfile.read, out if req["op"] == "read" else None)
+            a = self.files.ask(req, body, out if req["op"] == "read" else None)
         except OSError as e:
             self.close_connection = True
+            # Closed with some of the file unread, Windows cuts the connection before the page has the answer
+            end = time.perf_counter() + 20
+            try:
+                while unread and time.perf_counter() < end and body(min(CHUNK, unread)):
+                    pass
+            except OSError:
+                return  # the page has gone
             if not started:
                 self.reply({"ok": False, "error": "NetworkError", "text": str(e)}, 502)
             return

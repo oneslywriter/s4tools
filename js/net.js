@@ -59,13 +59,14 @@
 
   // ---------- the drive ----------
   const fail = (kind, text) => (kind === 'TypeError' ? new TypeError(text) : new DOMException(text, kind));
-  async function ask(req, body) {
+  const GONE = 's4net.py isn\'t running on this computer';
+  async function ask(req, body, signal) {
     let r;
     try {
-      r = await fetch('/net/files', { method: 'POST', headers: { 'X-S4tools': encodeURIComponent(JSON.stringify(req)) }, body });
-    } catch (e) { throw fail('NetworkError', 's4net.py isn\'t running on this computer'); }
+      r = await fetch('/net/files', { method: 'POST', headers: { 'X-S4tools': encodeURIComponent(JSON.stringify(req)) }, body, signal });
+    } catch (e) { throw e.name === 'AbortError' ? e : fail('NetworkError', GONE); }
     if (r.ok && !/json/.test(r.headers.get('Content-Type'))) return r; // what a read asked for
-    const a = await r.json().catch(() => ({}));
+    const a = await r.json().catch(e => { if (e.name === 'AbortError') throw e; return {}; });
     if (r.ok && a.ok) return a;
     throw fail(a.error || 'NetworkError', a.text || `s4net.py answered ${r.status}`);
   }
@@ -120,6 +121,41 @@
       removeEntry: async n => { await ask({ op: 'remove', path: join(path, n) }); },
     };
   }
+  // ---------- for js/files.js: whole folders, and big files with their progress ----------
+  N.list = path => ask({ op: 'list', path, deep: true }); // { entries, missed, free }; a folder has files, bytes, missed
+  N.tree = (path, signal) => ask({ op: 'tree', path }, undefined, signal); // { files: [{ path, size }], dirs, missed }
+  N.mkdir = path => ask({ op: 'mkdir', path }).then(a => a.made); // false: it was there
+  N.remove = path => ask({ op: 'remove', path }); // only a folder made since s4net.py started
+  // take(bytes) gets the file as it comes
+  N.read = async (path, take, signal) => {
+    const r = await ask({ op: 'read', path }, undefined, signal), rd = r.body.getReader();
+    try {
+      for (let c = await rd.read(); !c.done; c = await rd.read()) take(c.value);
+    } catch (e) { throw e.name === 'AbortError' ? e : fail('NetworkError', `the connection to the S-4 ended in the middle of ${path.split('/').pop()}`); }
+  };
+  // A file that wasn't there: one that is stays as it is (InvalidModificationError). sent(bytes) as they leave; fetch
+  // can't tell, XMLHttpRequest can.
+  N.write = (path, blob, sent, signal) => new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    let all = false; // it has the whole file: too late to stop, and the answer says whether the S-4 has it
+    const stop = () => { if (!all) x.abort(); };
+    const end = (f, v) => { signal.removeEventListener('abort', stop); f(v); };
+    x.open('POST', '/net/files');
+    x.setRequestHeader('X-S4tools', encodeURIComponent(JSON.stringify({ op: 'write', path, new: true })));
+    x.upload.onprogress = e => sent(e.loaded);
+    x.upload.onload = () => { all = true; };
+    x.onload = () => {
+      let a = {};
+      try { a = JSON.parse(x.responseText); } catch (e) { /* not s4net.py's own answer */ }
+      if (a.ok) end(resolve); else end(reject, fail(a.error || 'NetworkError', a.text || `s4net.py answered ${x.status}`));
+    };
+    x.onerror = () => end(reject, fail('NetworkError', 'the upload was cut off: is s4net.py still running on this computer?'));
+    x.onabort = () => end(reject, fail('AbortError', 'stopped'));
+    if (signal.aborted) return end(reject, fail('AbortError', 'stopped'));
+    signal.addEventListener('abort', stop);
+    x.send(blob);
+  });
+
   // the handles js/s4drive.js would remember: 'root' (the drive itself), 'projects' or 'samples'
   N.dir = which => (which === 'root' ? dirHandle('', 'S-4') : dirHandle(which.toUpperCase(), which.toUpperCase()));
 })(window.S4);

@@ -9,19 +9,24 @@ bytes. The answer is the same: {ok, ...}, followed by `size` bytes for a "read".
 
 Writing is limited to PROJECTS, PLUGINS, SAMPLES and the experimental-mode file. A file is written beside its place and
 moved over the old one when it is whole: the S-4 app keeps a plugin's compiled part mapped, and one rewritten in place
-has crashed it. s4net.py lets a page remove only folders that it has made.
+has crashed it. With "new", a write never takes the place of a file. s4net.py lets a page remove only folders that it
+has made.
 
 No file is ever open while this waits for the network: USB storage mode unmounts the drive without checking that it
 worked, and hands it to the computer either way. A connection that goes quiet in the middle of a file is given up.
 """
+import errno
+import glob
 import json
 import os
 import re
 import select
 import shutil
 import socket
+import stat
 import struct
 import sys
+import time
 
 CHUNK = 128 * 1024
 BLOCK = 1024 * 1024  # of a file, in memory, between two goes at the drive
@@ -30,6 +35,7 @@ IDLE = 90            # seconds without a request: s4net.py ends this itself afte
 KEEP_FREE = 20 * 1024 * 1024  # bytes left free on the drive: the S-4 app saves there too
 WRITABLE = ("PROJECTS", "PLUGINS", "SAMPLES")
 EXPERIMENTAL = "__torso_experimental_mode__"
+LUN = "/sys/kernel/config/usb_gadget/*/functions/mass_storage.*/lun.*/file"  # what the computer has in storage mode
 
 
 def wait(fd, writing=False, limit=STALL):
@@ -77,8 +83,20 @@ class Files:
 
     def there(self):
         # in USB storage mode the drive isn't mounted: /data is then an empty folder of the system's own
-        if self.root == "/data" and not os.path.ismount(self.root):
+        # (and still mounted if that unmount failed, with the computer writing to it all the same)
+        if self.root == "/data" and (not os.path.ismount(self.root) or self.lent()):
             raise Refused("InvalidStateError", "the S-4 is in USB storage mode")
+
+    @staticmethod
+    def lent():
+        for name in glob.glob(LUN):
+            try:
+                with open(name) as f:
+                    if f.read().strip():
+                        return True
+            except OSError:
+                pass
+        return False
 
     @staticmethod
     def about(path, name):
@@ -87,14 +105,54 @@ class Files:
         return {"name": name, "kind": kind, "size": st.st_size, "mtime": int(st.st_mtime * 1000)}
 
     def op_list(self, req):
+        """With "deep", a folder also has what is in it: files, bytes and missed (names the S-4 can't read)."""
         d = self.full(req["path"])
-        out = []
+        self.clear(d)  # before the free space is read
+        out, missed = [], 0
         for name in sorted(os.listdir(d)):
+            path = os.path.join(d, name)
             try:
-                out.append(self.about(os.path.join(d, name), name))
+                a = self.about(path, name)
+                if req.get("deep") and a["kind"] == "directory" and not name.startswith("."):
+                    t = self.tree(path)
+                    a.update(files=len(t["files"]), bytes=sum(f["size"] for f in t["files"]), missed=t["missed"])
+                out.append(a)
             except OSError:
-                pass  # gone since, or a name the S-4 can't read
-        return {"entries": out}
+                missed += 1  # gone since, or a name the S-4 can't read
+        return {"entries": out, "missed": missed, "free": max(0, shutil.disk_usage(d).free - KEEP_FREE)}
+
+    def op_tree(self, req):
+        return self.tree(self.full(req["path"]))
+
+    def tree(self, top):
+        """Every file and folder under top, by its path from there. Names with a dot in front are the system's."""
+        files, dirs, missed, todo = [], [], 0, [""]
+        while todo:
+            self.there()
+            time.sleep(0.001)  # no folder open for a moment, should storage mode want the drive
+            at = todo.pop()
+            try:
+                names = sorted(os.listdir(os.path.join(top, at)))
+            except OSError:
+                if not at:
+                    raise
+                missed += 1
+                continue
+            for name in names:
+                if name.startswith("."):
+                    continue
+                path = at + "/" + name if at else name
+                try:
+                    st = os.stat(os.path.join(top, path))
+                except OSError:
+                    missed += 1
+                    continue
+                if stat.S_ISDIR(st.st_mode):
+                    dirs.append(path)
+                    todo.append(path)
+                else:
+                    files.append({"path": path, "size": st.st_size})
+        return {"files": files, "dirs": dirs, "missed": missed}
 
     def op_stat(self, req):
         return self.about(self.full(req["path"]), req["path"].split("/")[-1])
@@ -116,14 +174,26 @@ class Files:
         shutil.rmtree(d)
         return {}
 
-    def part(self, folder):
-        """A name of its own for a file on its way, after clearing those of connections that ended too suddenly."""
+    @staticmethod
+    def clear(folder):
+        """Takes away the unfinished files of connections that ended too suddenly."""
         for name in os.listdir(folder):
             m = re.fullmatch(r"\.s4net-(\d+)-\d+\.part", name)
             if m and sys.platform != "win32" and not os.path.exists("/proc/" + m.group(1)):
-                os.unlink(os.path.join(folder, name))
+                try:
+                    os.unlink(os.path.join(folder, name))
+                except OSError:
+                    pass
+
+    def part(self, folder):
+        """A name of its own for a file on its way."""
         self.parts += 1
         return os.path.join(folder, f".s4net-{os.getpid()}-{self.parts}.part")
+
+    @staticmethod
+    def still_new(req, path):
+        if req.get("new") and os.path.lexists(path):
+            raise Refused("InvalidModificationError", "the S-4 already has a file with that name")
 
     def op_write(self, req):
         left = req["size"]
@@ -133,9 +203,12 @@ class Files:
             self.there()
             if os.path.isdir(path):
                 raise Refused("TypeMismatchError", "a folder has that name")
-            if shutil.disk_usage(self.root).free - left < KEEP_FREE:
+            self.still_new(req, path)
+            folder = os.path.dirname(path)
+            self.clear(folder)
+            if shutil.disk_usage(folder).free - left < KEEP_FREE:
                 raise Refused("QuotaExceededError", "the S-4's drive is full")
-            part = self.part(os.path.dirname(path))
+            part = self.part(folder)
             with open(part, "xb"):
                 tmp = part
             while left:
@@ -148,6 +221,7 @@ class Files:
             self.there()
             with open(part, "r+b") as f:
                 os.fsync(f.fileno())
+            self.still_new(req, path)
             os.replace(tmp, path)
             tmp = None
             return {}
@@ -200,6 +274,8 @@ class Files:
                         self.read(req)
                         continue
                     a = getattr(self, "op_" + req["op"])(req)
+                    if req["op"] in ("list", "tree"):
+                        self.there()  # or what went missing meanwhile would look like names it can't read
                 self.answer(dict(a, ok=True))
             except Refused as e:
                 self.answer({"ok": False, "error": e.kind, "text": str(e)})
@@ -210,7 +286,10 @@ class Files:
             except UnicodeEncodeError:
                 self.answer({"ok": False, "error": "TypeError", "text": "the S-4 can't store that name"})
             except OSError as e:
-                self.answer({"ok": False, "error": "NotReadableError", "text": e.strerror or str(e)})
+                if e.errno == errno.EINVAL and req["op"] in ("write", "mkdir"):  # the drive's answer to an accented letter
+                    self.answer({"ok": False, "error": "TypeError", "text": "the S-4 can't store that name"})
+                else:
+                    self.answer({"ok": False, "error": "NotReadableError", "text": e.strerror or str(e)})
 
 
 def midi(path):
