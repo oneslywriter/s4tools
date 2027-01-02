@@ -405,11 +405,13 @@ class FakeS4:
         self.addr = {n: 0x208 * i for i, n in enumerate(names)}
         self.choices = {0x100000 + int(t[1]): m for t, m in materials.items()}
         self.range = (-8.0, 8.0)
+        self.regions = {}      # the address of a START or LENGTH -> what s4mem.region() says
         with open(os.path.join(os.path.dirname(__file__), "s4cc-bridge.json")) as f:
             table = json.load(f)["params"]
-        self.row = {n: table[n.split(" ")[-1]] for n in names}
+        self.row = {n: table.get(n.split(" ")[-1]) or bridge.REGION[n.split(" ")[-1]] for n in names}
         for n in names:
-            self.turn(n, 0)
+            if self.row[n]["values"]:
+                self.turn(n, 0)
 
     def at(self, t, f, *a):
         """Has f(*a) happen t seconds from the start."""
@@ -519,7 +521,8 @@ class FakeS4:
         self.end = 100.0 + secs
         stub = types.SimpleNamespace(app_pid=self.app_pid, start_time=lambda pid: self.start_time(pid), look=self.look,
                                      Memory=self.memory, read_material=lambda mem, a: self.choices[a],
-                                     slot_vt=lambda mem: bytes(8), value_range=self.value_range)
+                                     slot_vt=lambda mem: bytes(8), value_range=self.value_range,
+                                     region=lambda mem, a: self.regions.get(a), GRIDS=s4mem.GRIDS)
         clock = types.SimpleNamespace(sleep=self.sleep, monotonic=lambda: self.now)
         wake_r, wake_w = os.pipe()  # a few bytes: never full
         w = self.w = bridge.MemWatcher(self.router, self.out, wake_w)
@@ -765,6 +768,91 @@ class WatcherTest(unittest.TestCase):
         s4.run(40)
         self.assertEqual(s4.told("T1 disc.offset"), [64, 0, 90, 127, 67, 64, 71, 79, 87])
         self.assertEqual((len(s4.looks), s4.states()), (1, [2, 3]))
+
+    def test_start_and_length(self):
+        """DISC's START and LENGTH: the CC for both ports, then the exact place on the grid for s4tools."""
+        names = "T1 disc.start", "T1 disc.length"
+        s4 = FakeS4(*names, T1="disc")
+        start, length = (s4.addr[n] for n in names)
+
+        def put(addr, beats, region):
+            struct.pack_into("<f", s4.buf, addr + 0x140, beats)
+            s4.regions[addr] = region
+        put(start, 0, (7, 0, 11.5))      # 12 beats on 1/8
+        put(length, 12, (7, 0.5, 12))
+        s4.at(20, put, start, 11.5, (7, 0, 11.5))
+        s4.at(20, put, length, 12, (7, 0.5, 0.5))  # START leaves one step
+        s4.at(21, put, start, 11.5, (8, 0, 11.75))  # another grid, the same place
+        s4.at(22, put, start, 11.5, None)           # can't be read: nothing goes out
+        s4.run(25)
+        self.assertEqual(s4.told("T1 disc.start"), [0, 127, 124])
+        self.assertEqual(s4.told("T1 disc.length"), [127])
+        said = [m for m in s4.sent["usb"] if m[:2] == fb(116, 0)[:2]]
+        self.assertEqual(said, [bridge.region_msg(1, 48, (7, 0, 11.5), 0), bridge.region_msg(1, 49, (7, 0.5, 12), 12),
+                                bridge.region_msg(1, 48, (7, 0, 11.5), 11.5),
+                                bridge.region_msg(1, 49, (7, 0.5, 0.5), 12),
+                                bridge.region_msg(1, 48, (8, 0, 11.75), 11.5)])
+        self.assertFalse([m for m in s4.sent["trs"] if m[0] == 0xBD])
+        self.assertEqual(len(s4.looks), 1)
+
+    def test_tape_length(self):
+        """TAPE's LENGTH: at 90 BPM its 30 s are 45 beats. Only the loaded material's LENGTH goes out."""
+        s4 = FakeS4("T2 tape.length", "T2 disc.length", T1="disc", T2="tape")
+        for a in s4.addr.values():
+            struct.pack_into("<f", s4.buf, a + 0x140, 4)
+            s4.regions[a] = (4, 0, 45)
+        s4.at(20, struct.pack_into, "<f", s4.buf, 0x140, 20)
+        s4.run(22)
+        self.assertEqual(s4.told("T2 tape.length"), [0, 50])
+        self.assertEqual([m for m in s4.sent["usb"] if m[:2] == fb(116, 0)[:2]],
+                         [bridge.region_msg(2, 49, (4, 0, 45), v, True) for v in (4, 20)])
+        self.assertEqual(s4.sent["usb"][-1][-12:], fb(116, 46) + fb(117, 0) + fb(118, 20) + fb(119, 0))
+
+    def test_tape_cc(self):
+        for hi, step in ((45, 4), (45, 16), (60, 2), (60, 1)):  # the curve measured on the S-4
+            b = hi / step
+            for k in range(1, int(b) + 1):
+                cc = bridge.tape_cc((1, 0, hi), k * step, step)
+                self.assertEqual(int(1 + cc / 127 * (b - 1) + 0.5), k)
+            self.assertEqual(bridge.tape_cc((1, 0, hi), hi, step), 127)
+        self.assertEqual([bridge.tape_cc((0, 0, 30), v, 0) for v in (0, 8.749521, 30)], [0, 37, 127])
+        self.assertEqual(bridge.tape_cc((1, 0, 30), 30, 32), 127)  # under one step in 30 s
+
+    def test_start_turned_from_outside(self):
+        """Live drags START: nothing comes back until it rests, then the step the S-4 made of it."""
+        s4 = FakeS4("T1 disc.start", T1="disc")
+        s4.regions[0] = (6, 0, 7)
+        struct.pack_into("<f", s4.buf, 0x140, 0)
+        for i in range(10):
+            s4.at(20 + i * 0.03, lambda v: s4.router.handle("usb", bytes([0xB0, 48, v])), 10 * i)
+            s4.at(20.01 + i * 0.03, struct.pack_into, "<f", s4.buf, 0x140, round(10 * i / 127 * 7))
+        s4.run(22)
+        said = [m for m in s4.sent["usb"] if m[:2] == fb(116, 0)[:2]]
+        self.assertEqual(said, [bridge.region_msg(1, 48, (6, 0, 7), 0), bridge.region_msg(1, 48, (6, 0, 7), 5)])
+        self.assertEqual(s4.told("T1 disc.start"), [0, 91])
+
+    def test_region_cc(self):
+        for n in (1, 2, 8, 24, 128):  # every step comes back from its CC, by the curve measured on the S-4
+            for k in range(n):
+                cc = bridge.region_cc((6, 0, n - 1), k, 1)
+                self.assertEqual(int(cc / 127 * (n - 1) + 0.5), k)
+        self.assertEqual(bridge.region_cc((0, 0, 8.0), 4.0, 0), 64)
+        self.assertEqual(bridge.region_cc((1, 32, 20.5), 12, 32), 127)  # a sample shorter than one step
+        self.assertEqual(bridge.region_msg(2, 49, (7, 0.5, 12), 12)[-12:], fb(116, 14) + fb(117, 0) + fb(118, 12) + fb(119, 0))
+
+    def test_region(self):
+        mem = s4mem.Memory.__new__(s4mem.Memory)
+        modes = b"".join(struct.pack("<4f184x", g, 12, 0, g) for g in s4mem.GRIDS)
+
+        def read(a, n):
+            return {0x1188: struct.pack("<I", mode), 0x1198: struct.pack("<Q", 0x9000)}.get(a) or modes[a - 0x9000:][:n]
+        mem.read = read
+        for mode in range(11):
+            self.assertEqual(s4mem.region(mem, 0x1000), (mode, s4mem.GRIDS[mode], 12))
+        mode = 11
+        self.assertIsNone(s4mem.region(mem, 0x1000))
+        mode, modes = 3, struct.pack("<4f184x", 0, 12, 0, 1) * 11  # the steps aren't the grid's
+        self.assertIsNone(s4mem.region(mem, 0x1000))
 
     def test_value_range(self):
         mem = s4mem.Memory.__new__(s4mem.Memory)

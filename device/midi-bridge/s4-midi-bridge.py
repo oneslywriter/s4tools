@@ -41,6 +41,7 @@ and none below CC 14 on any channel. README.md has the details and the timing.
                   3 armed, 4 recording
       CC 109      the run's target, 0 MAIN, 1-4 T1-T4 (before 108, while it is 3 or 4)
       CC 110      an event (threshctl.py), before the 109/108 it led to
+      CC 116-119  where a DISC's START or LENGTH, or a TAPE's LENGTH, is on its grid (region_msg())
     into USB, from s4tools: commands as register writes (threshctl.Control)
       CC 3        select register 0-3
       CC 9        write the selected register: 1 target, 2 threshold (-dB), 3 Stops after (half seconds);
@@ -167,6 +168,7 @@ MATERIAL_CC = 102         # + track - 1
 HELLO_CC, PROTO = 106, 1   # 1.2.0 sent 2 for its audio routing (CC 111-115), which 1.3.0 removed
 MEM_CC, THRESH_CC, TARGET_CC, EVENT_CC = 107, 108, 109, 110
 CTL_SELECT, CTL_WRITE = 3, 9  # s4tools' commands; MIDI 1.0 leaves both undefined, and the S-4 maps neither
+REGION_CC = 116           # to 119; 111-115 were 1.2.0's
 REPORTS = range(102, 120)     # kept for the bridge's reports to s4tools
 
 
@@ -426,14 +428,55 @@ def material_msg(track, material):
     return fb_msg(MATERIAL_CC + track - 1, MATERIAL_VALUE[material])
 
 
+# DISC's START and LENGTH and TAPE's LENGTH have no table of values: what a CC sets depends on the sample, the grid
+# and START, and for a TAPE on the tempo
+REGION = {"disc.start": {"ch": None, "cc": 48, "values": None}, "disc.length": {"ch": None, "cc": 49, "values": None},
+          "tape.length": {"ch": None, "cc": 49, "values": None}}
+
+
+def region_cc(region, v, step):
+    """The CC that sets START or LENGTH to v, or the nearest to it: a CC goes evenly from the lowest to the highest
+    value, in whole steps of the grid (step 0: FREE)."""
+    _, lo, hi = region
+    if hi <= lo:
+        return 127 if lo else 0  # no choice: START at the beginning, LENGTH one step
+    x = min(max((v - lo) / (hi - lo), 0), 1)
+    if step:
+        n = round((hi - lo) / step)
+        x = round(x * n) / n if n else 0
+    return int(x * 127 + 0.5)
+
+
+def tape_cc(region, v, step):
+    """The same for a TAPE's LENGTH: from one step (in FREE 1/48 s, though its range says 0) to the 30 s a TAPE holds,
+    which needn't be a whole number of steps (calibration round 6)."""
+    hi, lo = region[2], step or 1 / 48
+    return int(min(max((v - lo) / (hi - lo), 0), 1) * 127 + 0.5) if hi > lo else 127
+
+
+def region_msg(track, cc, region, v, tape=False):
+    """START (CC 48) or LENGTH (49) as it is, for s4tools: a CC has too few steps for a long sample, and doesn't say
+    the grid. Three numbers, each as CC 116 (which one: 8 * (track - 1) + 4 for LENGTH + 32 for a TAPE + 0 the
+    grid, 1 the highest value, 2 the value) and its 21 bits in CC 117-119, the highest first. The grid is an index into s4mem.GRIDS; the
+    values are in 1/128 beats, or in ms in FREE. The value comes last. One piece, so that nothing gets in between."""
+    grid, _, hi = region
+    out = b""
+    for i, x in enumerate((grid, hi * (128 if grid else 1000), v * (128 if grid else 1000))):
+        x = min(max(round(x), 0), (1 << 21) - 1)
+        out += fb_msg(REGION_CC, 32 * tape + 8 * (track - 1) + 4 * (cc - 48) + i)
+        out += b"".join(fb_msg(REGION_CC + 1 + j, x >> 14 - 7 * j & 127) for j in range(3))
+    return out
+
+
 class Watched:
-    __slots__ = ("addr", "ch", "cc", "values", "last_v", "last_cc", "name", "vt", "track", "material")
+    __slots__ = ("addr", "ch", "cc", "values", "last_v", "last_cc", "name", "vt", "track", "material", "region")
 
     def __init__(self, addr, ch, cc, values, name, vt=b"", track=0, material=None):
         self.addr, self.ch, self.cc, self.values, self.name, self.vt = addr, ch, cc, values, name, vt
         self.track, self.material = track, material  # material: "disc" / "tape" / "poly" for their parameters
         self.last_v = None
-        self.last_cc = None
+        self.last_cc = None  # None too while it can't be told (START and LENGTH with modes that aren't known)
+        self.region = None   # START and LENGTH: what region_msg() says
 
 
 class Span:
@@ -456,6 +499,7 @@ class MemWatcher(threading.Thread):
 
     POLL = 0.02        # seconds between reads
     SETTLE = 8.0       # seconds to let a freshly started app build its project before looking
+    REGION_EVERY = 0.2  # seconds between looks at the grid and the range of START and LENGTH
     CHECK_EVERY = 2.0  # seconds between checks that the objects are still there
     RETRY = 10.0       # seconds before looking again after a failure; doubled up to RETRY_MAX while looks fail
     RETRY_MAX = 300.0
@@ -551,6 +595,8 @@ class MemWatcher(threading.Thread):
                 if self.router.values.get(k, cc) != cc:
                     self.router.values.pop(k, None)
                 msgs.append(bytes([0xB0 | (w.ch - 1), w.cc, cc]))
+                if materials and w.region:
+                    msgs.append(w.region)
         return msgs
 
     def send(self, msg, dsts=("usb", "trs"), read_at=None):
@@ -571,7 +617,7 @@ class MemWatcher(threading.Thread):
             watched = []
             for p in params:
                 name = f"{p.device}.{p.key}"
-                row = self.table.get(name)
+                row = self.table.get(name) or REGION.get(name)
                 if not row:
                     continue
                 w = Watched(p.addr, row["ch"] or p.track, row["cc"], row["values"], f"T{p.track} {name}", p.vt,
@@ -595,10 +641,17 @@ class MemWatcher(threading.Thread):
             self.again(w for w in watched if self.loaded(w, self.mat))
             marks = [(w.addr, w.vt) for w in watched[::25]] + [(a, s4mem.slot_vt(mem)) for a in mat_addrs]
             offsets = [w for w in watched if w.name.endswith(self.OFFSET)]
+            regions = [w for w in watched if w.values is None]
             next_check = time.monotonic() + self.CHECK_EVERY
+            next_region = 0
             while True:
                 try:
                     self.poll_materials(mem, mat_addrs)
+                    if time.monotonic() >= next_region:
+                        next_region = time.monotonic() + self.REGION_EVERY
+                        for w in regions:  # another grid or sample; START also moves LENGTH's highest value
+                            if self.loaded(w, self.mat):
+                                self.update(mem, w)
                     self.poll(mem, spans)
                     if time.monotonic() >= next_check:
                         next_check = time.monotonic() + self.CHECK_EVERY
@@ -662,8 +715,9 @@ class MemWatcher(threading.Thread):
 
     def update(self, mem, w):
         """Notes w's CC, to be sent if it is another one."""
+        region = w.region
         cc = self.cc_of(mem, w)
-        if cc != w.last_cc:
+        if cc != w.last_cc or w.region != region:
             w.last_cc = cc
             self.changed[w] = None
 
@@ -671,6 +725,8 @@ class MemWatcher(threading.Thread):
         """The CC for w's value. DISC's OFFSET goes as far as the sample is long, where its table has 8 s: its range
         is read along with it. Where that can't be read (another OS version), the table's holds."""
         v = w.last_v
+        if w.values is None:
+            return self.region_of(mem, w, v)
         if w.name.endswith(self.OFFSET):
             try:
                 longest = self.s4mem.value_range(mem, w.addr)[1]
@@ -679,6 +735,19 @@ class MemWatcher(threading.Thread):
             except (OSError, OverflowError, struct.error):  # if the app has exited, the next read says so
                 pass
         return nearest_cc(w.values, v)
+
+    def region_of(self, mem, w, v):
+        """The CC for START or LENGTH at v, and w.region with it. None where the range can't be read."""
+        w.region = None
+        try:
+            r = self.s4mem.region(mem, w.addr)
+            if r is None:
+                return None
+            tape = w.material == "tape"
+            w.region = region_msg(w.track, w.cc, r, v, tape)
+            return (tape_cc if tape else region_cc)(r, v, self.s4mem.GRIDS[r[0]])
+        except (OSError, OverflowError, ValueError, struct.error):  # if the app has exited, the next read says so
+            return None
 
     def again(self, watched):
         """Has poll() send these, whether or not they change."""
@@ -702,11 +771,14 @@ class MemWatcher(threading.Thread):
             del self.changed[w]
             if w.track in self.mat and not self.loaded(w, self.mat):
                 continue  # a material the track hasn't loaded: its CCs would set the loaded one's knobs
-            if self.router.values.get(k) == w.last_cc:
+            if w.last_cc is None:
                 continue
-            self.router.values[k] = w.last_cc
-            self.send(bytes([0xB0 | (w.ch - 1), w.cc, w.last_cc]), read_at=read_at)
-            time.sleep(self.PACE)
+            if self.router.values.get(k) != w.last_cc:
+                self.router.values[k] = w.last_cc
+                self.send(bytes([0xB0 | (w.ch - 1), w.cc, w.last_cc]), read_at=read_at)
+                time.sleep(self.PACE)
+            if w.region:  # after the CC: it is the exact one
+                self.send(w.region, ("usb",))
 
 
 # ---------------------------------------------------------------- talking to s4tools

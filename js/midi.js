@@ -282,7 +282,7 @@
     if (s === 0xFB) return 'CONTINUE';
     if (s === 0xFC) return 'STOP';
     const ch = (s & 15) + 1, t = s & 0xF0;
-    if (t === 0xB0) return `CC ${d[1]} = ${d[2]} · CH ${ch}` + (ch === 14 && (d[1] === 3 || d[1] === 9 || (d[1] >= 102 && d[1] <= 110)) ? ' · MIDI feedback' : '');
+    if (t === 0xB0) return `CC ${d[1]} = ${d[2]} · CH ${ch}` + (ch === 14 && (d[1] === 3 || d[1] === 9 || (d[1] >= 102 && d[1] <= 119)) ? ' · MIDI feedback' : '');
     if (t === 0x90 && d[2]) return `NOTE ON ${d[1]} ${S4.noteName(d[1])} · VEL ${d[2]} · CH ${ch}`;
     if (t === 0x90 || t === 0x80) return `NOTE OFF ${d[1]} ${S4.noteName(d[1])} · CH ${ch}`;
     if (t === 0xC0) return `PROGRAM ${d[1]} · CH ${ch}`;

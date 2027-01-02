@@ -44,6 +44,7 @@
     const dev = tr.device || 'DISC';
     cs.devices.material = dev;
     const sv = S4.s4p.stored(F.project(), tr) || {};
+    delete cs.region; // the S-4's own (state.js) was the last scene's; askS4() gets this one's
     cs.mat = Object.assign({ dev, bpm: F.project().bpm }, sv); // the material's modes, grid and sample length
     const at = (n, x) => { const sp = typeof x === 'number' && S4.ctl.spec(`p.${t}.material.${n}`); if (sp) put(dev, n, sp.curve.from(x), x); };
     const mx = (tr.mx && tr.mx[dev]) || {};

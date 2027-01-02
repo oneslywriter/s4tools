@@ -140,6 +140,37 @@
   };
 
   // ---------- the S-4's own units ----------
+  // DISC START / LENGTH and TAPE LENGTH on a grid, in beats, as on the S-4's screen (from its program, OS 2.2.0):
+  // bars:beats from 0:0, with sixteenths as a third number when there are any ('1:0', '0:2:3'). The S-4 rounds those, so
+  // that steps of 1/32 and 1/64 look alike there; here they have their own ('0:0:1.5', '0:0:1.25'). Typed in: the
+  // same, a number of bars, '3 beats', or a note length ('1/8').
+  const GRIDS = ['free', '8/1', '4/1', '2/1', '1/1', '1/2', '1/4', '1/8', '1/16', '1/32', '1/64'];
+  const gridBeats = i => 2 ** (6 - i);
+  const fmtPos = v => {
+    const n = Math.round(v * 400) / 100, six = +(n % 4).toFixed(2);
+    return `${Math.floor(n / 16)}:${Math.floor((n % 16) / 4)}${six ? ':' + six : ''}`;
+  };
+  const parsePos = text => {
+    const s = text.trim().toLowerCase().replace(',', '.');
+    let m = /^(\d+):(\d+)(?::(\d+(?:\.\d+)?))?$/.exec(s);
+    if (m) return m[1] * 4 + +m[2] + (m[3] || 0) / 4;
+    m = /^(\d+)\/(\d*[1-9]\d*)$/.exec(s);
+    if (m) return (m[1] / m[2]) * 4;
+    m = /^(\d+(?:\.\d+)?)\s*(beats?|bars?)?$/.exec(s);
+    return m ? m[1] * ((m[2] || '').startsWith('beat') ? 1 : 4) : null;
+  };
+  const gridSpec = (curve, def) => ({ curve, unit: 'beats', def, fmt: fmtPos, parse: parsePos });
+  // The same from the S-4 itself (MIDI feedback, tr.region): its grid, and how far each goes there now
+  function regionSpec(r, first) {
+    const { lin } = S4.params.curves;
+    if (!r.grid) return { curve: lin(0, r.hi || 1), unit: 's', def: first ? r.hi : 0 };
+    const g = gridBeats(r.grid), lo = first ? g : 0, n = Math.max(0, Math.round((r.hi - lo) / g));
+    const curve = {
+      to: c => lo + Math.round((S4.clamp(c, 0, 127) / 127) * n) * g,
+      from: v => (n ? (Math.round(S4.clamp((v - lo) / g, 0, n)) / n) * 127 : first ? 127 : 0),
+    };
+    return gridSpec(curve, lo + (first ? n * g : 0));
+  }
   // A control's parameter as the S-4 stores it (s4params.js, measured), in the mode Live knows: the one the
   // followed Build project set (tr.modes, tr.mat from follow.js), else the S-4's default. Its curve turns a CC
   // into the value. null: no measured curve.
@@ -163,14 +194,16 @@
     }
     if (dev === 'DISC' && cc === 47) return { curve: !x.tempoMode || x.tempoMode === 'sync' ? round(P.TEMPO) : P.TEMPO, unit: 'BPM', def: 120 };
     if (dev === 'DISC' && (cc === 48 || cc === 49)) { // START / LENGTH: grid steps in the sample, or its seconds
-      const first = cc === 49 ? 1 : 0;
-      if (x.grid && x.steps >= 1) return { curve: P.curves.steps(Array.from({ length: x.steps }, (_, i) => (i + first) * x.grid)), unit: 'beats', def: first ? x.steps * x.grid : 0 };
+      const first = cc === 49 ? 1 : 0, own = tr.region && tr.region['DISC.' + cc];
+      if (own) return regionSpec(own, first);
+      if (x.grid && x.steps >= 1) return gridSpec(P.curves.steps(Array.from({ length: x.steps }, (_, i) => (i + first) * x.grid)), first ? x.steps * x.grid : 0);
       if (x.secs) return { curve: lin(0, x.secs), unit: 's', def: first ? x.secs : 0 };
       return { curve: lin(0, 1), unit: '%', def: first }; // the sample's length isn't known here: a share of it
     }
     if (dev === 'TAPE' && cc === 49) { // LENGTH: whole grid steps from one, at most the 30 s a TAPE holds (rounds 4-6)
-      if (x.lengthMode === 'free') return { curve: P.TAPE_FREE_LENGTH, unit: 's' }; // only from a project: no default
-      const g = x.grid || 4, proj = S4.cr && S4.cr.proj, B = x.steps || (30 * ((proj && proj.bpm) || 120)) / 60 / g;
+      const own = tr.region && tr.region['TAPE.49']; // the S-4's own (MIDI feedback), else the project's
+      if (own ? !own.grid : x.lengthMode === 'free') return { curve: P.TAPE_FREE_LENGTH, unit: 's' }; // no default
+      const g = own ? gridBeats(own.grid) : x.grid || 4, proj = S4.cr && S4.cr.proj, B = own ? own.hi / g : x.steps || (30 * ((proj && proj.bpm) || 120)) / 60 / g;
       // steps of g beats, the last cut to the 30 s when it passes them; from() gives the CC whose step is nearest
       // (the steps aren't even, and on a fine grid there are more of them than CCs). Under one step in 30 s
       // (8/1 below 64 BPM: not measured) it is the 30 s.
@@ -183,7 +216,7 @@
         while (hi < 127 && Math.abs(d(hi + 1) - d(lo)) < 1e-9 && to(hi + 1) === to(lo)) hi++;
         return Math.round((lo + hi) / 2);
       };
-      return { curve: { to, from }, unit: g === 4 ? 'bars' : 'beats' };
+      return gridSpec({ to, from });
     }
     return null;
   }
@@ -230,11 +263,17 @@
   ctl.exact = function (id, v = ctl.get(id)) {
     const r = exactRef(id), sp = r && ctl.spec(id);
     if (!sp) return null;
+    const own = r.h.region && r.h.region[r.key];
+    if (own) return own.cc === v ? own.v : null;
     const e = r.h.exact ? r.h.exact[r.key] : undefined;
     const x = e !== undefined ? e : r.h.exactOnly ? null : sp.def;
     return typeof x === 'number' && S4.params.cc(sp, x) === v ? x : null;
   };
-  const sent = id => { const r = exactRef(id); if (r) (r.h.exact = r.h.exact || {})[r.key] = null; };
+  const sent = id => {
+    const r = exactRef(id), own = r && r.h.region && r.h.region[r.key];
+    if (r) (r.h.exact = r.h.exact || {})[r.key] = null;
+    if (own) own.cc = null;
+  };
   // follow.js: the values a project set ('DEV.cc', 'mod.TYPE.cc' on a track; 'mix.k.t', 'master.comp', 'macro.n')
   ctl.setExact = (h, exact) => { h.exact = exact; h.exactOnly = true; };
 
@@ -298,7 +337,34 @@
   // 1 TAPE, 2 POLY, 4 BYPASS), ahead of that material's values. 3 is USER (a plugin): Live keeps the plugin it last
   // had there.
   const BRIDGE_MATERIAL = { 0: 'DISC', 1: 'TAPE', 2: 'POLY', 3: 'USER', 4: 'BYPASS' };
+  // Where a DISC's START and LENGTH are (CC 116-119, MIDI feedback 1.5.0), and a TAPE's LENGTH (1.5.1): the grid, the
+  // highest value and the value, each
+  // as CC 116 (which) and 21 bits in 117-119. They come right after the CC, which is too coarse for a long sample.
+  // tr.region: 'DISC.48' START, 'DISC.49' LENGTH, 'TAPE.49', each { grid (GRIDS), hi, v, cc };
+  // v counts while the knob is at cc.
+  const came = { which: -1, bits: 0, n: 0, got: [] };
+  function regionCC(cc, v) {
+    if (cc === 116) { Object.assign(came, { which: v, bits: 0, n: 0 }); return; }
+    if (came.which < 0 || cc !== 117 + came.n) { came.which = -1; return; }
+    came.bits = came.bits * 128 + v;
+    if (++came.n < 3) return;
+    const t = (came.which >> 3) & 3, dev = ['DISC', 'TAPE'][came.which >> 5], n = came.which & 4 ? 49 : 48, k = dev + '.' + n;
+    const field = came.which & 3, got = came.got;
+    came.which = -1;
+    if (field === 0) got.length = 0;
+    got[field] = came.bits;
+    if (field !== 2 || got[0] === undefined || got[1] === undefined || !GRIDS[got[0]] || !dev) return;
+    const unit = got[0] ? 128 : 1000, tr = st.tracks[t], r = { grid: got[0], hi: got[1] / unit, v: got[2] / unit, cc: null };
+    (tr.region = tr.region || {})[k] = r;
+    const sp = matSpec(tr, dev, n), now = tr.vals[k];
+    // the knob stays where it is when its CC means this value already
+    r.cc = now != null && Math.abs(sp.curve.to(now) - r.v) < 1e-6 ? now : S4.params.cc(sp, r.v);
+    tr.vals[k] = r.cc;
+    save();
+    if (tr.devices.material === dev) S4.emit('val', `p.${t}.material.${n}`, 's4');
+  }
   S4.on('s4-cc', (ch, cc, v) => {
+    if (ch === 14 && cc >= 116 && cc <= 119) return regionCC(cc, v);
     if (ch === 14 && cc >= 102 && cc <= 105) {
       if (BRIDGE_MATERIAL[v]) ctl.setDevice(cc - 102, 'material', BRIDGE_MATERIAL[v]);
       return;

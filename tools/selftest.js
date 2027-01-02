@@ -1072,6 +1072,8 @@
       const spd = S4.ctl.spec(`p.${ti}.material.46`), tmp = S4.ctl.spec(`p.${ti}.material.47`);
       ok(vals['DISC.46'] === Math.round(spd.curve.from(sv.speed)) && vals['DISC.47'] === Math.round(tmp.curve.from(sv.tempo)), 'DISC SPEED and TEMPO follow', [vals['DISC.46'], vals['DISC.47'], sv]);
       ok(S4.ctl.exact(`p.${ti}.material.47`) === sv.tempo, 'the TEMPO knob shows the project\'s exact value', [S4.ctl.exact(`p.${ti}.material.47`), sv.tempo]);
+      const gs = S4.ctl.format(`p.${ti}.material.48`, vals['DISC.48']);
+      ok(!sv.grid || (/^\d+:\d(:\d)?$/.test(gs) && S4.ctl.spec(`p.${ti}.material.48`).parse(gs) === Math.round(sv.start * 4) / 4), 'DISC START follows in bars:beats', [gs, sv]);
       // OFFSET: seconds in the project, a share of the sample on its knob
       const mx0 = tr0.mx;
       tr0.mx = { ...mx0, DISC: { ...(mx0 && mx0.DISC), offset: sv.secs / 4 } };
@@ -1948,11 +1950,41 @@
     // OFFSET's CC goes as far as the sample is long, whichever that is: a share of it, not seconds
     const off = [0, 63, 64, 111, 127].map(c => S4.params.fmt(S4.ctl.spec('p.0.material.52'), S4.ctl.spec('p.0.material.52').curve.to(c))).join();
     ok(off === '-100%,-0.8%,+0.8%,+75%,+100%' && C.parse('p.0.material.52', '+50%') === 95 && C.parse('p.0.material.52', '250 ms') === null, 'DISC OFFSET as a share of the sample', off);
+    // START / LENGTH on the S-4's own grid (MIDI feedback, CC 116-119): 12 beats on 1/8, then 512 steps of 1/16, FREE
+    const was0 = JSON.stringify(st.tracks[0]), region = (k, grid, hi, v) => [grid, hi, v].forEach((x, i) =>
+      [[116, (k === 49 ? 4 : 0) + i], [117, x >> 14], [118, (x >> 7) & 127], [119, x & 127]].forEach(([c, d]) => S4.emit('s4-cc', 14, c, d)));
+    st.tracks[0].devices.material = 'DISC';
+    const sl = k => C.format(`p.0.material.${k}`, C.get(`p.0.material.${k}`)), SL = 'p.0.material.';
+    S4.emit('s4-cc', 1, 48, 127); region(48, 7, 11.5 * 128, 11.5 * 128); region(49, 7, 12 * 128, 2 * 128);
+    ok(sl(48) === '2:3:2' && sl(49) === '0:2' && C.get(SL + 48) === 127, 'START and LENGTH on the S-4\'s grid', [sl(48), sl(49), C.get(SL + 48)]);
+    ok(C.parse(SL + 48, '0:0') === 0 && C.parse(SL + 48, '2:3:2') === 127 && C.parse(SL + 49, '12 beats') === 127 && C.parse(SL + 49, '3') === 127 && C.parse(SL + 49, '1/8') === 0 && C.parse(SL + 49, '1/0') === null, 'a place typed in');
+    region(48, 8, 127.75 * 128, 64.25 * 128);
+    ok(sl(48) === '16:0:1', 'START is exact where the CC is too coarse', sl(48));
+    C.set(SL + 48, 0);
+    ok(sl(48) === '0:0', 'START turned in Live', sl(48));
+    const fine = (g, v) => { region(48, g, 4 * 128, v * 128); return sl(48); };
+    ok([[9, 0.25], [9, 0.375], [10, 0.4375], [9, 0.5], [10, 3.9375]].map(a => fine(...a)).join() === '0:0:1,0:0:1.5,0:0:1.75,0:0:2,0:3:3.75', 'steps of 1/32 and 1/64 have their own values');
+    const gs0 = S4.ctl.spec(SL + 48);
+    ok([...Array(257).keys()].every(i => gs0.parse(gs0.fmt(i / 16)) === i / 16), 'and can be typed in');
+    region(49, 7, 64, 12 * 128);
+    ok(sl(49) === '3:0' && C.get(SL + 49) === 127, 'a LENGTH beyond what START leaves', sl(49));
+    region(48, 0, 8000, 2000);
+    ok(sl(48) === '2 s', 'START in FREE', sl(48));
+    region(48, 1, 0, 0);
+    ok(sl(48) === '0:0', 'a sample shorter than a step', sl(48));
+    Object.assign(st.tracks[0], { region: undefined }, JSON.parse(was0)); take();
     st.tracks[0].modes = { 'MOSAIC.63': 'free' };
     ok(/Hz$/.test(C.format('p.0.granular.63', 64)), 'a FREE rate from the project shows Hz', C.format('p.0.granular.63', 64));
     st.tracks[0].devices.material = 'TAPE'; st.tracks[0].mat = { dev: 'TAPE', grid: 4, steps: 11.25, lengthMode: '1/1', speedMode: '' };
-    ok(C.format('p.0.material.49', 127) === '11 bars' && C.parse('p.0.material.49', '5') === 50, 'TAPE LENGTH in bars at the project tempo (90 BPM)');
+    ok(C.format('p.0.material.49', 127) === '11:0' && C.parse('p.0.material.49', '5') === 50 && C.parse('p.0.material.49', '5:0') === 50, 'TAPE LENGTH in bars:beats at the project tempo (90 BPM)');
     // round 6 (VERIFY.md): on 4/1 at 90 BPM the third step is cut to the 30 s (45 beats); FREE is seconds
+    // and from the S-4 itself: a grid of 1/4 there, then FREE
+    const tape = (grid, hi, v) => [grid, hi, v].forEach((x, i) => [[116, 36 + i], [117, x >> 14], [118, (x >> 7) & 127], [119, x & 127]].forEach(([c, d]) => S4.emit('s4-cc', 14, c, d)));
+    tape(6, 45 * 128, 19 * 128);
+    ok(C.format('p.0.material.49', C.get('p.0.material.49')) === '4:3' && C.parse('p.0.material.49', '11:1') === 127, 'TAPE LENGTH on the S-4\'s grid', C.format('p.0.material.49', C.get('p.0.material.49')));
+    tape(0, 30000, 8750);
+    ok(C.format('p.0.material.49', C.get('p.0.material.49')) === '8.75 s' && C.get('p.0.material.49') === 37, 'TAPE LENGTH in FREE from the S-4', C.format('p.0.material.49', C.get('p.0.material.49')));
+    delete st.tracks[0].region;
     st.tracks[0].mat = { dev: 'TAPE', grid: 16, steps: 2.8125, lengthMode: '4/1', speedMode: '' };
     const tl = S4.ctl.spec('p.0.material.49');
     ok(tl && [0, 33, 37, 102, 107, 127].map(c => tl.curve.to(c)).join() === '16,16,32,32,45,45', 'TAPE LENGTH on 4/1 at 90 BPM: 16, 32, then the 30 s (45 beats)', tl && [0, 33, 37, 102, 107, 127].map(c => tl.curve.to(c)));
