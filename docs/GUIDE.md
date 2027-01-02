@@ -479,7 +479,7 @@ It opens s4tools at `http://localhost:8765/`. If it doesn't find the S-4, give i
 
 - **Download:** tick what you want and press **Download**, or use the arrow at the end of a row. A single file is saved as it is, anything more as a zip.
 - **Upload projects:** choose a `NAME.s4project` folder (or a folder with several in it), or a zip that **Download** made. Dropping them on the page works too. If the S-4 already has a project with that name, you choose: leave it out, or add it under a new name.
-- **Upload samples:** under **Samples**, open the folder they should go into, then choose or drop WAV files, a folder or a zip. Files that are there already stay as they are, and anything that isn't WAV is left out. The S-4 shows them under `02_USER`; open the folder again there if they don't show up.
+- **Upload samples:** under **Samples**, open the folder they should go into, then choose or drop WAV files, a folder or a zip. Files that are there already stay as they are, and anything that isn't WAV is left out. The S-4 shows them under `02_USER`, with no restart; open the folder again there if they don't show up.
 - **Names:** the S-4's drive takes plain letters only, so `Öre.wav` arrives as `Ore.wav`. The page tells you which names it changed.
 - Files never replaces or deletes anything on the S-4. To delete, use the S-4 itself or USB storage mode.
 
